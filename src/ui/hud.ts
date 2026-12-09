@@ -286,7 +286,7 @@ export class Hud {
     const inc = f.income;
     const pop = this.sim.economy.population(this.sim.world, this.sim.squads, this.player);
     const res = RES.map(
-      (k) => `<span class="res ${k}" title="${RES_NAMES[k]}">${ICONS[k]}<b>${Math.floor(r[k])}</b><small>+${inc[k]}</small></span>`,
+      (k) => `<span class="res ${k}" title="${RES_NAMES[k]}">${ICONS[k]}<b>${Math.floor(r[k])}</b><small>+${+(inc[k]).toFixed(1)}</small></span>`,
     ).join('');
     this.top.innerHTML = `<div class="row">${res}
       <span class="res pop ${pop >= POP_CAP ? 'full' : ''}" title="Nüfus">${ICONS.nufus}<b>${pop}</b><small>/${POP_CAP}</small></span>

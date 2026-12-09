@@ -181,6 +181,11 @@ body.spectating #hud .prod .card { opacity: 0.45; pointer-events: none; }
 .point-label .pname { font: 11px var(--serif); color: var(--text); opacity: 0.9; }
 .point-label.zafer .pname { color: #f5d76e; font-weight: 700; }
 .point-label.us .pname { font-weight: 700; font-size: 12px; }
+.point-label .pres { display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 10px; color: #ccc; opacity: 0.85; }
+.point-label .pres .ico { width: 12px; height: 12px; }
+.point-label .pres small { font-size: 10px; color: #9d9; }
+.point-label.akce .pres small { color: #ee9; }
+.point-label.barut .pres small { color: #f99; }
 .point-label .bar { width: 54px; height: 4px; }
 .point-label.contested .pname::after { content: ' ⚔'; color: var(--bad); }
 .point-label.cut .pname::after { content: ' (ikmal kesik)'; color: var(--warn); }

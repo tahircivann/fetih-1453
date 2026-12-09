@@ -12,24 +12,24 @@ const MAX_QUEUE = 5;
  * Osmanlı payı 40 tohumlu ölçümle ayarlandı: eşit gelirde Bizans 39 / 1 kazanıyordu, 13 / 4 ile 17 / 21.
  */
 export const BASE_INCOME: Cost[] = [
-  { asker: 13, akce: 4, barut: 1 },
-  { asker: 8, akce: 2, barut: 1 },
+  { asker: 8, akce: 2.5, barut: 0.6 },
+  { asker: 5, akce: 1.5, barut: 0.6 },
 ];
 /**
  * Seferberlik: rakipten az nokta tutan taraf, eksik nokta başına ek gelir alır (tavanlı).
  * Geride kalan taraf ordusunu yeniden kurabilsin; önde olan yine daha zengin kalır.
  */
-export const MOBILIZE_PER_POINT: Cost = { asker: 1.25, akce: 0.5, barut: 0.2 };
-export const MOBILIZE_CAP: Cost = { asker: 6, akce: 3, barut: 1.2 };
+export const MOBILIZE_PER_POINT: Cost = { asker: 0.8, akce: 0.3, barut: 0.15 };
+export const MOBILIZE_CAP: Cost = { asker: 4, akce: 2, barut: 0.8 };
 /** Seferberlikte üretim hızı: eksik nokta başına +%5, en çok +%40. */
 export const MOBILIZE_BUILD_PER_POINT = 0.05;
 export const MOBILIZE_BUILD_CAP = 0.4;
-const POINT_INCOME: Record<PointKind, Cost> = {
+export const POINT_INCOME: Record<PointKind, Cost> = {
   us: { asker: 0, akce: 0, barut: 0 },
-  asker: { asker: 4, akce: 0, barut: 0 },
-  akce: { asker: 0, akce: 3, barut: 0 },
-  barut: { asker: 0, akce: 0, barut: 2 },
-  zafer: { asker: 1, akce: 1, barut: 0 },
+  asker: { asker: 2.5, akce: 0, barut: 0 },
+  akce: { asker: 0, akce: 2, barut: 0 },
+  barut: { asker: 0, akce: 0, barut: 1.2 },
+  zafer: { asker: 0.5, akce: 0.5, barut: 0 },
 };
 
 export interface QueueItem {
@@ -54,7 +54,7 @@ export interface FactionState {
  */
 export class EconomySystem {
   readonly factions: FactionState[] = [0, 1].map(() => ({
-    resources: { asker: 400, akce: 120, barut: 30 },
+    resources: { asker: 250, akce: 80, barut: 20 },
     income: { asker: 0, akce: 0, barut: 0 },
     mobilization: 0,
     queue: [],

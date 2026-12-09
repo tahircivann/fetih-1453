@@ -3,9 +3,20 @@ import { Faction } from '../sim/ecs/world';
 import type { Simulation } from '../sim/simulation';
 import type { UnitRenderer } from '../render/units';
 import type { UnitTypeId } from '../sim/content/units';
-import { unitIcon } from './icons';
+import type { PointKind } from '../sim/map';
+import { POINT_INCOME } from '../sim/systems/economy';
+import { ICONS, unitIcon } from './icons';
 
 const STATE_TEXT = { normal: '', sarsilmis: 'Sarsılmış', bozgun: 'BOZGUN' } as const;
+
+function pointResLabel(kind: PointKind): string {
+  const inc = POINT_INCOME[kind];
+  const parts: string[] = [];
+  if (inc.asker) parts.push(`${ICONS.asker}<small>+${inc.asker}</small>`);
+  if (inc.akce) parts.push(`${ICONS.akce}<small>+${inc.akce}</small>`);
+  if (inc.barut) parts.push(`${ICONS.barut}<small>+${inc.barut}</small>`);
+  return parts.join(' ');
+}
 
 /** Her takımın üstünde ad, asker sayısı ve moral çubuğu (HTML etiketleri). */
 export class SquadLabels {
@@ -23,7 +34,8 @@ export class SquadLabels {
     for (const p of sim.map.points) {
       const el = document.createElement('div');
       el.className = `point-label ${p.kind}`;
-      el.innerHTML = `<div class="pname">${p.name}</div><div class="bar"><div class="fill"></div></div>`;
+      const resLabel = pointResLabel(p.kind);
+      el.innerHTML = `<div class="pname">${p.name}</div>${resLabel ? `<div class="pres">${resLabel}</div>` : ''}<div class="bar"><div class="fill"></div></div>`;
       root.appendChild(el);
       this.pointEls.push(el);
     }
