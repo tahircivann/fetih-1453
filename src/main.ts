@@ -226,9 +226,11 @@ initAudio();
       case 'TopAtesi': if (throttle('cannon', 200)) {
         const s = sim.squads[e.squadId];
         if (s?.type.projectile === 'gulle') playCannonFire();
-        else if (s?.type.projectile === 'kursun') playRifleShot();
         else if (s?.type.projectile === 'tas') playCatapultLaunch();
       } break;
+      case 'MenzilliAtes':
+        if (e.projectile === 'kursun' && throttle('rifle', 150)) playRifleShot();
+        break;
       case 'SurDovuluyor': if (throttle('wallhit', 300)) playWallHit(); break;
       case 'SurYikildi': playWallCollapse(); break;
       // --- Şimdilik kapalı ---

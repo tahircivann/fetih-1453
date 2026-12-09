@@ -168,6 +168,7 @@ export class Hud {
       case 'TakimEmirAldi':
       case 'TakimHedefeUlasti':
       case 'TakimDurdu':
+      case 'MenzilliAtes':
         return; // günlüğü kalabalıklaştırmasın
       case 'TakimSaldiriyor': text = `${this.squadName(e.squadId)} → ${this.squadName(e.targetId)} saldırısı`; break;
       case 'AskerOldu': text = `<span class="bad">${this.squadName(e.squadId)}: bir asker düştü</span>`; break;

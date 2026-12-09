@@ -74,7 +74,7 @@ export class CombatSystem {
 
   update(world: World, squads: Squad[], tick: number, events: DomainEvent[]) {
     this.retarget(world, squads, tick);
-    this.fire(world, squads, tick);
+    this.fire(world, squads, tick, events);
     this.resolve(world, squads, tick, events);
   }
 
@@ -108,16 +108,16 @@ export class CombatSystem {
     }
   }
 
-  private fire(world: World, squads: Squad[], tick: number) {
+  private fire(world: World, squads: Squad[], tick: number, events: DomainEvent[]) {
     for (const s of squads) {
       if (s.destroyed || isMeleeUnit(s.type) || isSiegeUnit(s.type)) continue;
       const t = s.type;
       const target = s.currentTarget >= 0 ? squads[s.currentTarget] : null;
-      // Salvo: takım ancak herkes doldurduğunda birlikte ateş eder
       let salvoReady = true;
       if (t.salvo) {
         for (const e of s.members) if (world.alive[e] && world.cooldown[e] > 0) salvoReady = false;
       }
+      let firedThisSquad = false;
       for (const e of s.members) {
         if (!world.alive[e]) continue;
         if (world.cooldown[e] > 0) {
@@ -125,12 +125,16 @@ export class CombatSystem {
           continue;
         }
         if (!target || (s.moving && !t.fireOnMove) || (t.salvo && !salvoReady)) continue;
-        if (isEngaged(world, e)) continue; // göğüs göğüse dövüşen ateş edemez
+        if (isEngaged(world, e)) continue;
         const victim = this.pickVictim(world, e, target, t.range * s.rangeMul);
         if (victim < 0) continue;
         this.shoot(world, s, e, target, victim, tick);
         const jitter = t.salvo ? 0 : this.rng.int(-Math.floor(t.cooldown * 0.2), Math.floor(t.cooldown * 0.2) + 1);
         world.cooldown[e] = t.cooldown + jitter;
+        firedThisSquad = true;
+      }
+      if (firedThisSquad) {
+        events.push({ kind: 'MenzilliAtes', tick, squadId: s.id, projectile: t.projectile });
       }
     }
   }
