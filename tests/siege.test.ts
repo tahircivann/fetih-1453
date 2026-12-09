@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import type { DomainEvent } from '../src/sim/events';
+import { createLykosValley } from '../src/sim/map';
+import { buildFlowField, isReachable } from '../src/sim/nav/flowfield';
+import { LocalCommandQueue, Simulation } from '../src/sim/simulation';
+
+const map = createLykosValley();
+
+function newSim(seed = 3) {
+  const queue = new LocalCommandQueue();
+  const events: DomainEvent[] = [];
+  const sim = new Simulation(map, queue, { publish: (e) => events.push(e) }, 512, seed);
+  return { sim, queue, events };
+}
+const wallNear = (sim: Simulation, x: number) =>
+  sim.siege.walls.find((w) => !w.feature.tower && w.feature.minX <= x && w.feature.maxX > x)!;
+
+describe('sur', () => {
+  it('haritayı baştan başa keser: güneyden kuzeye tek yol kapıdan geçer', () => {
+    const { sim } = newSim();
+    const w = sim.map.width;
+    for (let x = 0; x < w; x++) {
+      const open = !sim.map.blocked[100 * w + x];
+      expect(open).toBe(x >= 58 && x < 66);
+    }
+    expect(sim.siege.walls.filter((s) => s.feature.tower).length).toBe(2);
+  });
+});
+
+describe('kuşatma', () => {
+  it('şahi topu sur parçasını yıkar; gedik açılır, yol kısalır, kaynak harita değişmez', () => {
+    const { sim, queue, events } = newSim();
+    const wall = wallNear(sim, 100);
+    const cx = (wall.feature.minX + wall.feature.maxX) / 2;
+    const before = buildFlowField(sim.map, Math.floor(cx), 106).cost[50 * sim.map.width + Math.floor(cx)];
+    const gun = sim.addSquad('sahi', 'Şahi', cx, 40);
+    queue.push({ kind: 'attackWall', squadIds: [gun.id], wallId: wall.id }, 1);
+    let t = 0;
+    while (!wall.feature.destroyed && t++ < 20 * 240) sim.step();
+    expect(wall.feature.destroyed).toBe(true);
+    expect(events.some((e) => e.kind === 'SurHasarAldi')).toBe(true);
+    expect(events.some((e) => e.kind === 'SurYikildi' && e.wallId === wall.id)).toBe(true);
+    expect(events.filter((e) => e.kind === 'TopAtesi').length).toBeGreaterThanOrEqual(4);
+    // Gedikten geçilir, yol kısalır
+    const cell = 101 * sim.map.width + Math.floor(cx);
+    expect(sim.map.blocked[cell]).toBe(0);
+    expect(sim.map.losBlocked[cell]).toBe(0);
+    const field = buildFlowField(sim.map, Math.floor(cx), 106);
+    expect(isReachable(field, sim.map, Math.floor(cx), 50)).toBe(true);
+    expect(field.cost[50 * sim.map.width + Math.floor(cx)]).toBeLessThan(before);
+    // Kaynak harita paylaşılıyor: başka simülasyonlar etkilenmemeli
+    expect(map.blocked[cell]).toBe(1);
+    expect(map.features.some((f) => f.kind === 'wall' && f.destroyed)).toBe(false);
+  });
+
+  it('top, menzili dışındaki sura yaklaşır; en az mesafenin altına girmez', () => {
+    const { sim, queue } = newSim();
+    const wall = wallNear(sim, 30);
+    const gun = sim.addSquad('sahi', 'Şahi', 30, 10);
+    queue.push({ kind: 'attackWall', squadIds: [gun.id], wallId: wall.id }, 1);
+    let fired = -1;
+    for (let i = 0; i < 20 * 120 && fired < 0; i++) {
+      sim.step();
+      if (sim.siege.shots.length) fired = sim.tick;
+    }
+    expect(fired).toBeGreaterThan(0);
+    const z = sim.world.posZ[gun.members[0]];
+    expect(100 - z).toBeLessThanOrEqual(gun.type.range);
+    expect(100 - z).toBeGreaterThanOrEqual(gun.type.siege!.minRange);
+  });
+
+  it('gülle alan hasarı verir ve morali kırar', () => {
+    const { sim, queue, events } = newSim();
+    const gun = sim.addSquad('sahi', 'Şahi', 64, 20);
+    const target = sim.addSquad('milis', 'Milis', 64, 70, 0, -1);
+    queue.push({ kind: 'attack', squadIds: [gun.id], targetId: target.id }, 1);
+    for (let i = 0; i < 20 * 60; i++) sim.step();
+    expect(events.filter((e) => e.kind === 'AskerOldu' && e.squadId === target.id).length).toBeGreaterThan(0);
+    expect(target.lastSuppressedTick).toBeGreaterThan(0);
+  });
+
+  it('mürettebatı eksilen top ateş edemez', () => {
+    const { sim, queue } = newSim();
+    const wall = wallNear(sim, 100);
+    const gun = sim.addSquad('sahi', 'Şahi', 100, 45);
+    for (const e of gun.members.slice(1)) sim.world.alive[e] = 0;
+    queue.push({ kind: 'attackWall', squadIds: [gun.id], wallId: wall.id }, 1);
+    for (let i = 0; i < 20 * 30; i++) sim.step();
+    expect(sim.siege.lastFire.has(gun.id)).toBe(false);
+    expect(wall.hp).toBe(wall.maxHp);
+  });
+
+  it('mancınık sur arkasından (görüş hattı olmadan) dışarıyı döver; top dövemez', () => {
+    const { sim } = newSim();
+    const mang = sim.addSquad('manganon', 'Mancınık', 100, 108, 0, -1);
+    const target = sim.addSquad('okcu', 'Okçu', 100, 70);
+    for (let i = 0; i < 20 * 40; i++) sim.step();
+    expect(sim.siege.lastFire.has(mang.id)).toBe(true);
+
+    const other = newSim();
+    const gun = other.sim.addSquad('sahi', 'Şahi', 100, 70);
+    other.sim.addSquad('toksotes', 'T', 100, 110, 0, -1);
+    for (let i = 0; i < 20 * 40; i++) other.sim.step();
+    expect(other.sim.siege.lastFire.has(gun.id)).toBe(false);
+    expect(target.destroyed || target.members.length > 0).toBe(true);
+  });
+
+  it('kuşatmayla birlikte determinizm korunur', () => {
+    const run = () => {
+      const { sim, queue } = newSim(9);
+      const gun = sim.addSquad('sahi', 'Ş', 40, 40);
+      sim.addSquad('manganon', 'M', 40, 110, 0, -1);
+      sim.addSquad('okcu', 'O', 50, 45);
+      queue.push({ kind: 'attackWall', squadIds: [gun.id], wallId: wallNear(sim, 40).id }, 1);
+      for (let i = 0; i < 20 * 90; i++) sim.step();
+      return sim.stateHash();
+    };
+    expect(run()).toBe(run());
+  });
+});

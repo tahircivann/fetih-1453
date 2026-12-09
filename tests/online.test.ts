@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { SimpleAi } from '../src/ai/simpleAi';
+import { HASH_EVERY, NetCommandQueue, TICKS_PER_TURN, type TurnMsg } from '../src/net/online';
+import { Room, TURN_MS, type RoomConn } from '../src/net/room';
+import { createLykosValley } from '../src/sim/map';
+import { setupStandardMatch } from '../src/sim/scenario';
+import { Simulation } from '../src/sim/simulation';
+
+type Msg = Record<string, any>;
+
+/** Sahte bağlantı: odanın yolladıklarını biriktirir; kapatılabilir. */
+class FakeConn implements RoomConn {
+  open = true;
+  inbox: Msg[] = [];
+  onMsg: (m: Msg) => void = () => {};
+  send(m: object) {
+    // Gerçek bağlantı gibi: kopya (paylaşılan nesne yok)
+    const copy = JSON.parse(JSON.stringify(m));
+    this.inbox.push(copy);
+    this.onMsg(copy);
+  }
+  last(t: string): Msg {
+    return [...this.inbox].reverse().find((m) => m.t === t) as Msg;
+  }
+  all(t: string) {
+    return this.inbox.filter((m) => m.t === t);
+  }
+}
+
+/** Oda kur, katıl, başlat, iki taraf da yeniden bağlansın (sayfa yenileme gibi). */
+function setupRoom(hostFaction = 0, now = 0) {
+  const room = new Room('ABCD', hostFaction);
+  const h = new FakeConn();
+  const g = new FakeConn();
+  room.attachHost(h);
+  room.handle(g, { t: 'join', room: 'abcd' }, now);
+  room.handle(h, { t: 'start' }, now);
+  const jh = h.last('joined');
+  const jg = g.last('joined');
+  // Sayfa yenilenir: eski uçlar kopar, yenileri rejoin yollar
+  room.detach(h, now);
+  room.detach(g, now);
+  const h2 = new FakeConn();
+  const g2 = new FakeConn();
+  room.handle(h2, { t: 'rejoin', token: jh.token }, now);
+  room.handle(g2, { t: 'rejoin', token: jg.token }, now);
+  return { room, h: h2, g: g2, jh, jg, lobby: { h, g } };
+}
+
+describe('çevrim içi oda', () => {
+  it('oda kodu yanlışsa, oda doluysa ve maç başladıysa katılım reddedilir; konuk öbür tarafı alır', () => {
+    const room = new Room('ABCD', 1);
+    const h = new FakeConn();
+    room.attachHost(h);
+    expect(h.last('joined')).toMatchObject({ faction: 1, host: true, room: 'ABCD' });
+    const x = new FakeConn();
+    room.handle(x, { t: 'join', room: 'ZZZZ' });
+    expect(x.last('error').reason).toMatch(/oda yok/);
+    const g = new FakeConn();
+    room.handle(g, { t: 'join', room: 'abcd' });
+    expect(g.last('joined')).toMatchObject({ faction: 0, host: false });
+    const c = new FakeConn();
+    room.handle(c, { t: 'join', room: 'ABCD' });
+    expect(c.last('error').reason).toMatch(/dolu/);
+    // Konuk başlatamaz, kurucu başlatır
+    room.handle(g, { t: 'start' });
+    expect(room.started).toBe(false);
+    room.handle(h, { t: 'start' });
+    expect(room.started).toBe(true);
+    expect(g.last('start')).toBeTruthy();
+  });
+
+  it('lobide ayrılan konuğun yeri boşalır', () => {
+    const room = new Room('ABCD', 0);
+    const h = new FakeConn();
+    room.attachHost(h);
+    const g = new FakeConn();
+    room.handle(g, { t: 'join', room: 'ABCD' });
+    room.detach(g);
+    expect(room.players.length).toBe(1);
+    expect(h.last('room').players.length).toBe(1);
+  });
+
+  it('turlar duvar saatine göre üretilir; iki oyuncu da bağlı değilse saat durur', () => {
+    const { room, h, g } = setupRoom(0, 0);
+    expect(room.isRunning).toBe(true);
+    room.advance(TURN_MS * 10);
+    expect(h.all('turn').length).toBe(10);
+    expect(g.all('turn').map((t) => t.n)).toEqual([...Array(10).keys()]);
+    // Konuk koptu: saat durur, tur üretilmez
+    room.detach(g, TURN_MS * 10);
+    expect(h.last('clock').running).toBe(false);
+    room.advance(TURN_MS * 30);
+    expect(h.all('turn').length).toBe(10);
+    // Geri döner: tüm geçmişi alır, saat kaldığı yerden sürer (aradaki süre oynatılmaz)
+    const g2 = new FakeConn();
+    room.handle(g2, { t: 'rejoin', token: room.players[1].token }, TURN_MS * 40);
+    expect(g2.last('welcome').history.length).toBe(10);
+    room.advance(TURN_MS * 42);
+    expect(g2.all('turn').map((t) => t.n)).toEqual([10, 11]);
+  });
+
+  it('uyuyan sekme uyanınca turlar sınırlı sayıda üretilir, maç sıçramaz', () => {
+    const { room, h } = setupRoom(0, 0);
+    room.advance(TURN_MS * 1000);
+    expect(h.all('turn').length).toBe(50);
+    room.advance(TURN_MS * 1001);
+    expect(h.all('turn').length).toBe(51);
+  });
+
+  it('iki tarayıcı aynı turlarla maçı birebir aynı oynar; rakibin takımına emir geçmez', () => {
+    const { room, h, g } = setupRoom(0, 0);
+    const sides = [
+      { conn: h, faction: 0 },
+      { conn: g, faction: 1 },
+    ].map(({ conn, faction }) => {
+      let sim!: Simulation;
+      const q = new NetCommandQueue((id) => sim.squads[id]?.faction ?? -1);
+      sim = new Simulation(createLykosValley(), q, { publish: () => {} });
+      setupStandardMatch(sim);
+      conn.onMsg = (m) => m.t === 'turn' && q.receive(m as TurnMsg);
+      const ai = new SimpleAi(sim, faction, (c) => room.handle(conn, { t: 'cmd', c }));
+      return { conn, sim, q, ai, hashes: [] as [number, number][] };
+    });
+    // Hileli emir: Osmanlı oyuncusu Bizans takımını yürütmeye ve Bizans adına üretim yapmaya çalışır
+    const biz = sides[0].sim.squads.find((s) => s.faction === 1)!;
+    room.handle(h, { t: 'cmd', c: { kind: 'move', squadIds: [biz.id], x: 10, z: 10, faceX: 0, faceZ: 1 } });
+    room.handle(h, { t: 'cmd', c: { kind: 'produce', faction: 1, unitType: 'azap' } });
+
+    const TARGET = 20 * HASH_EVERY; // 100 sn oyun
+    let now = 0;
+    while (sides.some((s) => s.sim.tick < TARGET)) {
+      now += TURN_MS;
+      room.advance(now);
+      for (const s of sides) {
+        while (s.sim.tick < TARGET && s.q.canStep(s.sim.tick + 1)) {
+          s.ai.update();
+          s.sim.step();
+          if (s.sim.tick % HASH_EVERY === 0) s.hashes.push([s.sim.tick, s.sim.stateHash()]);
+        }
+      }
+    }
+    expect(sides[0].hashes.length).toBe(20);
+    expect(sides[1].hashes).toEqual(sides[0].hashes);
+    const after = sides[1].sim.squads[biz.id];
+    expect(Math.hypot(after.goalX - 10, after.goalZ - 10)).toBeGreaterThan(5);
+    // Hileli üretim Osmanlı'ya (gönderenin tarafına) yazıldı, Bizans'a değil
+    const senders = new Set(h.all('turn').flatMap((t) => t.cmds.map((c: Msg) => c.p)));
+    expect(senders).toEqual(new Set([0, 1]));
+    expect(TICKS_PER_TURN).toBe(2);
+  });
+
+  it('durum özetleri farklıysa iki tarafa senkron kaybı bildirilir', () => {
+    const { room, h, g } = setupRoom(0);
+    room.handle(h, { t: 'hash', tick: 100, h: 1 });
+    room.handle(g, { t: 'hash', tick: 100, h: 1 });
+    expect(h.inbox.some((m) => m.t === 'desync')).toBe(false);
+    room.handle(h, { t: 'hash', tick: 200, h: 1 });
+    room.handle(g, { t: 'hash', tick: 200, h: 2 });
+    expect(h.last('desync').tick).toBe(200);
+    expect(g.last('desync').tick).toBe(200);
+  });
+
+  it('kurucu sayfayı yenileyince oda kayıttan aynen geri kurulur', () => {
+    const { room } = setupRoom(1, 0);
+    room.handle(room.players[0].conn!, { t: 'cmd', c: { kind: 'stop', squadIds: [0] } });
+    room.advance(TURN_MS * 300);
+    const restored = Room.restore(JSON.parse(JSON.stringify(room.snapshot())));
+    expect(restored.turns).toEqual(room.turns);
+    expect(restored.players.map((p) => [p.token, p.faction])).toEqual(room.players.map((p) => [p.token, p.faction]));
+    expect(restored.started).toBe(true);
+    // Kayıt küçük kalır: boş turlar saklanmaz
+    expect(JSON.stringify(room.snapshot()).length).toBeLessThan(600);
+  });
+});

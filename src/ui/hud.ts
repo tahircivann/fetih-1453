@@ -1,0 +1,392 @@
+import { CONTROLS_HTML } from './controls';
+import { isSiegeUnit, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
+import type { DomainEvent } from '../sim/events';
+import type { Simulation } from '../sim/simulation';
+import { POP_CAP } from '../sim/systems/economy';
+import { VICTORY_START } from '../sim/systems/territory';
+import { EMBLEMS, ICONS, unitIcon } from './icons';
+
+const FACTION_NAMES = ['Osmanlı', 'Bizans'];
+const FACTION_CLASS = ['osm', 'biz'];
+const HOTKEYS = ['Z', 'X', 'C', 'V', 'B'];
+const RES = ['asker', 'akce', 'barut'] as const;
+const RES_NAMES = { asker: 'Asker (insan gücü)', akce: 'Akçe', barut: 'Barut' };
+/** Günlük satırı bu kadar saniye sonra solmaya başlar. */
+const LOG_FADE_S = 14;
+
+const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec) % 60).padStart(2, '0')}`;
+
+interface LogLine {
+  html: string;
+  time: string;
+  born: number;
+}
+
+/** HUD adapter'ı: sim durumunu okur, domain event'leri günlüğe ve duyurulara yazar, üretim kartlarını sunar. */
+export class Hud {
+  private top: HTMLDivElement;
+  private victory: HTMLDivElement;
+  private toasts: HTMLDivElement;
+  private sel: HTMLDivElement;
+  private log: HTMLDivElement;
+  private prod: HTMLDivElement;
+  private help: HTMLDivElement;
+  private end: HTMLDivElement;
+  private lines: LogLine[] = [];
+  /** Performans satırı (F3 ya da Ayarlar). */
+  showDev = false;
+  /** F3 ile değişince ayarlara da yazılsın. */
+  onDevToggle: (on: boolean) => void = () => {};
+  /** Menü düğmesi (duraklatma menüsü). */
+  onMenu: () => void = () => {};
+  /** Bitiş ekranından ana menüye. */
+  onMainMenu: () => void = () => {};
+  /** Bitiş ekranı "Yeni maç" (çevrim içinde ana menüye döner). */
+  onNewMatch: () => void = () => location.reload();
+  /** İzleme modunda bitiş ekranı taraf tutmaz. */
+  spectating = false;
+  /** Seçim kartına tıklama: yalnız o takımı seç (shift: seçimden çıkar). */
+  onSelect: (squadId: number, remove: boolean) => void = () => {};
+  /** Seçim kartına çift tıklama: kamerayı takıma götür. */
+  onFocus: (squadId: number) => void = () => {};
+  private readonly playerUnits: UnitTypeId[];
+
+  constructor(
+    root: HTMLElement,
+    private sim: Simulation,
+    private player: number,
+    private onProduce: (unitType: UnitTypeId) => void,
+    private onReinforce: () => void,
+  ) {
+    this.playerUnits = (Object.keys(UNIT_TYPES) as UnitTypeId[]).filter((k) => UNIT_TYPES[k].faction === player);
+    root.innerHTML = `
+      <div class="panel top ${FACTION_CLASS[player]}"></div>
+      <div class="victory"></div>
+      <div class="toasts"></div>
+      <div class="panel log hidden"><h3>Olaylar</h3><div class="lines"></div></div>
+      <div class="panel sel"></div>
+      <div class="panel prod">
+        <h3>Ordugâh · Üretim<span class="helpkey" title="Kontroller"><kbd>F1</kbd></span></h3>
+        <div class="cards">${this.playerUnits
+          .map((id, i) => {
+            const u = UNIT_TYPES[id];
+            const costs = RES.filter((k) => u.cost[k] > 0)
+              .map((k) => `<span class="c" data-res="${k}" title="${RES_NAMES[k]}">${ICONS[k]}${u.cost[k]}</span>`)
+              .join('');
+            return `<button class="card" data-unit="${id}" title="${u.name} · ${u.size} asker · ${Math.round(u.buildTicks / 20)} sn">
+              <kbd>${HOTKEYS[i]}</kbd>${unitIcon(id)}<span class="nm">${u.name}</span><span class="costs">${costs}</span></button>`;
+          })
+          .join('')}</div>
+        <div class="queue"></div>
+      </div>
+      <div class="panel help hidden">
+        <h3>Kontroller</h3>
+        ${CONTROLS_HTML}
+      </div>
+      <button class="panel menubtn" title="Menü (Esc)">${ICONS.menu}</button>
+      <div class="end hidden"></div>`;
+    this.top = root.querySelector('.top')!;
+    this.victory = root.querySelector('.victory')!;
+    this.toasts = root.querySelector('.toasts')!;
+    this.sel = root.querySelector('.sel')!;
+    this.log = root.querySelector('.log .lines')!;
+    this.prod = root.querySelector('.prod')!;
+    this.help = root.querySelector('.help')!;
+    this.end = root.querySelector('.end')!;
+    this.sel.addEventListener('pointerdown', (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('.reinforce')) return this.onReinforce();
+      const card = t.closest('.scard') as HTMLElement | null;
+      if (card) this.onSelect(Number(card.dataset.id), e.shiftKey);
+    });
+    this.sel.addEventListener('dblclick', (e) => {
+      const card = (e.target as HTMLElement).closest('.scard') as HTMLElement | null;
+      if (card) this.onFocus(Number(card.dataset.id));
+    });
+    this.prod.querySelectorAll('.card').forEach((b) =>
+      b.addEventListener('click', () => this.onProduce((b as HTMLButtonElement).dataset.unit as UnitTypeId)),
+    );
+    root.querySelector('.menubtn')!.addEventListener('click', () => this.onMenu());
+    root.querySelector('.helpkey')!.addEventListener('click', () => this.help.classList.toggle('hidden'));
+    window.addEventListener('keydown', (e) => {
+      const i = HOTKEYS.indexOf(e.key.toUpperCase());
+      if (i >= 0 && i < this.playerUnits.length && !e.ctrlKey && !e.metaKey) this.onProduce(this.playerUnits[i]);
+      if (e.code === 'KeyT') this.onReinforce();
+      if (e.code === 'F1') {
+        e.preventDefault();
+        this.help.classList.toggle('hidden');
+      }
+      if (e.code === 'F3') {
+        e.preventDefault();
+        this.showDev = !this.showDev;
+        this.onDevToggle(this.showDev);
+      }
+    });
+  }
+
+  private isGate(wallId: number) {
+    return !!this.sim.siege.walls[wallId]?.feature.gate;
+  }
+
+  private squadName(id: number) {
+    return this.sim.squads[id]?.name ?? '?';
+  }
+
+  /** Ekranın üst ortasında birkaç saniyelik duyuru. */
+  private toast(html: string, cls: string) {
+    const el = document.createElement('div');
+    el.className = `toast ${cls}`;
+    el.innerHTML = html;
+    this.toasts.prepend(el);
+    while (this.toasts.children.length > 3) this.toasts.lastElementChild!.remove();
+    setTimeout(() => el.classList.add('out'), 3200);
+    setTimeout(() => el.remove(), 3800);
+  }
+
+  private announce(e: DomainEvent) {
+    switch (e.kind) {
+      case 'NoktaElegecti': {
+        const p = this.sim.map.points[e.pointId];
+        if (p.kind !== 'zafer' && p.baseOf === undefined) return;
+        const mine = e.faction === this.player;
+        this.toast(`${ICONS.sancak}<span><b>${p.name}</b> ${FACTION_NAMES[e.faction]} eline geçti</span>`, mine ? 'good' : 'bad');
+        return;
+      }
+      case 'SurYikildi':
+        this.toast(`${ICONS.kilic}<span><b>${this.isGate(e.wallId) ? 'Kapı kırıldı' : 'Sur yıkıldı'}</b> — ${this.isGate(e.wallId) ? 'şehir açık' : 'gedik açıldı'}</span>`, this.player === 0 ? 'good' : 'bad');
+        return;
+      case 'TakimYokOldu':
+        if (this.sim.squads[e.squadId].faction !== this.player) return;
+        this.toast(`<span><b>${this.squadName(e.squadId)}</b> yok oldu</span>`, 'bad');
+        return;
+    }
+  }
+
+  onEvent(e: DomainEvent) {
+    let text: string;
+    switch (e.kind) {
+      case 'TakimEmirAldi':
+      case 'TakimHedefeUlasti':
+      case 'TakimDurdu':
+        return; // günlüğü kalabalıklaştırmasın
+      case 'TakimSaldiriyor': text = `${this.squadName(e.squadId)} → ${this.squadName(e.targetId)} saldırısı`; break;
+      case 'AskerOldu': text = `<span class="bad">${this.squadName(e.squadId)}: bir asker düştü</span>`; break;
+      case 'TakimYokOldu': text = `<span class="bad">${this.squadName(e.squadId)} yok oldu</span>`; break;
+      case 'TakimSarsildi': text = `<span class="warn">${this.squadName(e.squadId)} sarsıldı</span>`; break;
+      case 'TakimBozgunaUgradi': text = `<span class="bad">${this.squadName(e.squadId)} BOZGUNA UĞRADI</span>`; break;
+      case 'TakimToparlandi': text = `<span class="good">${this.squadName(e.squadId)} toparlandı</span>`; break;
+      case 'TakimHucumEtti': text = `<b>${this.squadName(e.squadId)} → ${this.squadName(e.targetId)}: HÜCUM!</b>`; break;
+      case 'TakviyeGeldi':
+        if (this.sim.squads[e.squadId].faction !== this.player) return;
+        text = `<span class="good">${this.squadName(e.squadId)}: takviye katıldı</span>`;
+        break;
+      case 'TakviyeReddedildi':
+        if (this.sim.squads[e.squadId].faction !== this.player) return;
+        text = `<span class="warn">${this.squadName(e.squadId)} tamamlanamaz: ${e.reason}</span>`;
+        break;
+      case 'NoktaElegecti': {
+        const cls = e.faction === this.player ? 'good' : 'bad';
+        text = `<span class="${cls}">${FACTION_NAMES[e.faction]}: ${this.sim.map.points[e.pointId].name} ele geçirildi</span>`;
+        break;
+      }
+      case 'NoktaNotrlesti':
+        text = `<span class="${e.previous === this.player ? 'bad' : 'good'}">${this.sim.map.points[e.pointId].name} nötrleşti</span>`;
+        break;
+      case 'UretimBasladi':
+        if (e.faction !== this.player) return;
+        text = `${UNIT_TYPES[e.unitType as UnitTypeId].name} üretimi başladı`;
+        break;
+      case 'UretimTamamlandi':
+        if (e.faction !== this.player) return;
+        text = `<span class="good">${this.squadName(e.squadId)} hazır</span>`;
+        break;
+      case 'UretimReddedildi':
+        if (e.faction !== this.player) return;
+        text = `<span class="warn">Üretilemez: ${e.reason}</span>`;
+        break;
+      case 'TopAtesi':
+        return;
+      case 'SurDovuluyor':
+        text = `${this.squadName(e.squadId)} suru dövüyor`;
+        break;
+      case 'SurHasarAldi':
+        text = `<span class="warn">${this.isGate(e.wallId) ? 'Kapı' : 'Sur parçası'} hasar aldı (%${e.hpPct} sağlam)</span>`;
+        break;
+      case 'SurYikildi':
+        text = this.isGate(e.wallId)
+          ? `<b class="${this.player === 0 ? 'good' : 'bad'}">KAPI KIRILDI — şehir açık!</b>`
+          : `<b class="${this.player === 0 ? 'good' : 'bad'}">SUR YIKILDI — gedik açıldı!</b>`;
+        break;
+      case 'KapiDurumu':
+        text = `<span class="${e.open === (e.faction === this.player) ? 'good' : 'warn'}">${FACTION_NAMES[e.faction]} kapıyı ${e.open ? 'açtı' : 'kapattı'}</span>`;
+        break;
+      case 'KapiZorlaniyor':
+        text = `${this.squadName(e.squadId)} kapıyı zorluyor`;
+        break;
+      case 'MerdivenDayandi':
+        text = `<span class="${this.sim.squads[e.squadId].faction === this.player ? 'good' : 'bad'}">${this.squadName(e.squadId)} sura merdiven dayadı</span>`;
+        break;
+      case 'SuraCikti':
+        text = `${this.squadName(e.squadId)} sura çıktı`;
+        break;
+      case 'SurdanDustu':
+        text = `<span class="bad">${this.squadName(e.squadId)}: ${e.count} asker yıkılan surdan düştü</span>`;
+        break;
+      case 'SurEmriReddedildi':
+        if (e.squadId >= 0 && this.sim.squads[e.squadId].faction !== this.player) return;
+        if (e.squadId < 0) return;
+        text = `<span class="warn">${this.squadName(e.squadId)}: ${e.reason}</span>`;
+        break;
+      case 'MacBitti':
+        this.showEnd(e.winner, e.reason);
+        text = `<b>${FACTION_NAMES[e.winner]} kazandı</b>`;
+        break;
+    }
+    this.announce(e);
+    this.lines.unshift({ html: text, time: clock(e.tick / 20), born: performance.now() });
+    this.lines.length = Math.min(this.lines.length, 7);
+    this.log.parentElement!.classList.remove('hidden');
+    this.renderLog();
+  }
+
+  private renderLog() {
+    const now = performance.now();
+    this.log.innerHTML = this.lines
+      .map((l) => {
+        const age = (now - l.born) / 1000;
+        const o = age < LOG_FADE_S ? 1 : Math.max(0.35, 1 - (age - LOG_FADE_S) / 10);
+        return `<div style="opacity:${o.toFixed(2)}"><span class="t">${l.time}</span>${l.html}</div>`;
+      })
+      .join('');
+  }
+
+  private showEnd(winner: number, reason: 'zafer' | 'imha') {
+    const won = winner === this.player;
+    const title = this.spectating ? `${FACTION_NAMES[winner].toLocaleUpperCase('tr')} KAZANDI` : won ? 'ZAFER' : 'YENİLGİ';
+    const v = this.sim.territory.victory;
+    const lost = [0, 1].map((f) => this.sim.squads.filter((s) => s.faction === f).reduce((a, s) => a + s.members.filter((m) => !this.sim.world.alive[m]).length, 0));
+    this.end.classList.remove('hidden');
+    this.end.innerHTML = `<div class="panel endbox ${FACTION_CLASS[winner]}">
+      <div class="endemblem">${EMBLEMS[winner]}</div>
+      <h2>${title}</h2>
+      <p>${FACTION_NAMES[winner]} ${reason === 'zafer' ? 'zafer sayacını sıfırladı' : 'rakibini imha etti'}.</p>
+      <table class="stats"><tr><th></th><th>Osmanlı</th><th>Bizans</th></tr>
+        <tr><td>Zafer sayacı</td><td>${Math.ceil(v[0])}</td><td>${Math.ceil(v[1])}</td></tr>
+        <tr><td>Kayıp asker</td><td>${lost[0]}</td><td>${lost[1]}</td></tr>
+        <tr><td>Süre</td><td colspan="2">${clock(this.sim.tick / 20)}</td></tr></table>
+      <div class="endbtns"><button data-end="again">Yeni maç</button><button data-end="menu">Ana menü</button></div></div>`;
+    this.end.querySelector('[data-end="again"]')!.addEventListener('click', () => this.onNewMatch());
+    this.end.querySelector('[data-end="menu"]')!.addEventListener('click', () => this.onMainMenu());
+  }
+
+  update(fps: number, simMs: number) {
+    const f = this.sim.economy.factions[this.player];
+    const r = f.resources;
+    const inc = f.income;
+    const pop = this.sim.economy.population(this.sim.world, this.sim.squads, this.player);
+    const res = RES.map(
+      (k) => `<span class="res ${k}" title="${RES_NAMES[k]}">${ICONS[k]}<b>${Math.floor(r[k])}</b><small>+${inc[k]}</small></span>`,
+    ).join('');
+    this.top.innerHTML = `<div class="row">${res}
+      <span class="res pop ${pop >= POP_CAP ? 'full' : ''}" title="Nüfus">${ICONS.nufus}<b>${pop}</b><small>/${POP_CAP}</small></span>
+      <span class="res time" title="Maç süresi">${ICONS.saat}<b>${clock(this.sim.tick / 20)}</b></span></div>${
+        f.mobilization > 0
+          ? `<div class="mobilize" title="Rakip ${f.mobilization} nokta önde: ek gelir ve hızlı üretim">⚑ Seferberlik · rakip ${f.mobilization} nokta önde · üretim +${Math.round(this.sim.economy.buildBonus(f) * 100)}%</div>`
+          : ''
+      }${this.showDev ? `<div class="dev">${fps.toFixed(0)} FPS · sim ${simMs.toFixed(2)} ms</div>` : ''}`;
+
+    this.renderVictory();
+    if (this.lines.length) this.renderLog();
+
+    this.prod.querySelector('.queue')!.innerHTML = f.queue.length
+      ? f.queue
+          .map((q, i) => {
+            const u = UNIT_TYPES[q.unitType];
+            const pct = i === 0 ? (1 - q.remaining / u.buildTicks) * 100 : 0;
+            const left = i === 0 ? `${Math.ceil(q.remaining / 20)} sn` : '';
+            return `<div class="qitem" title="${u.name}">${unitIcon(q.unitType)}<div class="qfill" style="height:${pct}%"></div><span>${left}</span></div>`;
+          })
+          .join('')
+      : '<span class="muted">Üretim sırası boş</span>';
+    this.prod.querySelectorAll('.card').forEach((b) => {
+      const u = UNIT_TYPES[(b as HTMLButtonElement).dataset.unit as UnitTypeId];
+      let ok = true;
+      b.querySelectorAll('.c').forEach((c) => {
+        const k = (c as HTMLElement).dataset.res as (typeof RES)[number];
+        const lack = r[k] < u.cost[k];
+        c.classList.toggle('lack', lack);
+        if (lack) ok = false;
+      });
+      (b as HTMLButtonElement).disabled = !ok;
+    });
+  }
+
+  /** Zafer sayacı: iki taraf karşılıklı çubuklar, ortada zafer noktaları. */
+  private renderVictory() {
+    const terr = this.sim.territory;
+    const v = terr.victory;
+    const held = [0, 1].map((s) => terr.victoryPointsHeld(s));
+    const pips = terr.points
+      .filter((p) => p.kind === 'zafer')
+      .map((p) => {
+        const st = terr.state[p.id];
+        const own = st.owner < 0 ? 'neutral' : FACTION_CLASS[st.owner];
+        return `<span class="pip ${own} ${st.contested === 2 ? 'contested' : ''}" title="${p.name}"></span>`;
+      })
+      .join('');
+    const draining = held[0] === held[1] ? 'Zafer noktaları eşit — sayaçlar duruyor' : `${FACTION_NAMES[held[0] > held[1] ? 1 : 0]} sayacı eriyor`;
+    const side = (s: number) => `<div class="vside ${FACTION_CLASS[s]}">
+        <span class="em">${EMBLEMS[s]}</span><b>${Math.ceil(v[s])}</b>
+        <div class="vbar"><div style="width:${(v[s] / VICTORY_START) * 100}%"></div></div></div>`;
+    this.victory.innerHTML = `<div class="vmain">${side(0)}<div class="pips">${pips}</div>${side(1)}</div><div class="vnote">${draining}</div>`;
+  }
+
+  private squadAction(id: number): string {
+    const s = this.sim.squads[id];
+    const w = this.sim.world;
+    const fighting = s.members.some((e) => w.alive[e] && w.meleeTarget[e] >= 0);
+    if (s.reinforcing) return 'tamamlanıyor';
+    if (s.post >= 0) return s.postPhase === 'held' ? 'surda' : s.postMode === 'ladder' ? (s.postPhase === 'climb' ? 'tırmanıyor' : 'merdiven') : 'sura çıkıyor';
+    if (s.siegeWall >= 0) return this.isGate(s.siegeWall) && !isSiegeUnit(s.type) ? 'kapıyı zorluyor' : 'sur dövüyor';
+    if (fighting) return 'göğüs göğüse';
+    if (s.attackTarget >= 0) return 'saldırıyor';
+    if (s.moving) return 'yürüyor';
+    if (s.currentTarget >= 0) return 'ateş ediyor';
+    return 'bekliyor';
+  }
+
+  updateSelection(selected: ReadonlySet<number>) {
+    if (selected.size === 0) {
+      const html = '<span class="muted empty">Takım seçilmedi — sol tık veya kutu seçimi</span>';
+      if (this.sel.innerHTML !== html) this.sel.innerHTML = html;
+      this.sel.classList.add('none');
+      return;
+    }
+    this.sel.classList.remove('none');
+    const w = this.sim.world;
+    const ids = [...selected];
+    const cards = ids
+      .map((id) => {
+        const s = this.sim.squads[id];
+        const alive = s.members.filter((e) => w.alive[e]).length;
+        const pipsHtml = Array.from({ length: s.type.size }, (_, i) => `<i class="${i < alive ? 'on' : ''}"></i>`).join('');
+        const morale = s.morale;
+        const mcls = morale >= 40 ? 'ok' : morale >= 10 ? 'low' : 'broken';
+        const state = s.moraleState === 'normal' ? '' : `<span class="tag ${s.moraleState}">${s.moraleState === 'sarsilmis' ? 'Sarsılmış' : 'Bozgun'}</span>`;
+        return `<div class="scard ${FACTION_CLASS[s.faction]}" data-id="${id}" title="${s.name} · moral ${morale.toFixed(0)}">
+          ${unitIcon(s.type.id as UnitTypeId)}
+          <div class="info"><div class="nm">${s.name}</div>
+          <div class="pips">${pipsHtml}</div>
+          <div class="mbar ${mcls}"><div style="width:${morale.toFixed(0)}%"></div></div>
+          <div class="act">${state}${this.squadAction(id)}</div></div></div>`;
+      })
+      .join('');
+    const missing = ids.some((id) => {
+      const s = this.sim.squads[id];
+      return s.members.filter((e) => w.alive[e]).length < s.type.size;
+    });
+    const btn = missing ? `<button class="reinforce">Kayıp tamamla <kbd>T</kbd></button>` : '';
+    const html = `<div class="scards ${ids.length > 6 ? 'compact' : ''}">${cards}</div>${btn}`;
+    if (this.sel.innerHTML !== html) this.sel.innerHTML = html;
+  }
+}

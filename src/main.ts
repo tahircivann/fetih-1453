@@ -1,0 +1,407 @@
+import * as THREE from 'three';
+import { SimpleAi } from './ai/simpleAi';
+import { SelectionController } from './input/selection';
+import { RtsCamera } from './render/camera';
+import { PointRenderer } from './render/points';
+import { Effects } from './render/particles';
+import { CoverOverlay, ProjectileRenderer } from './render/projectiles';
+import { SiegeRenderer, WallRenderer } from './render/siege';
+import { createBackdropTerrain, createFeatures, createTerrain, groundUniforms } from './render/terrain';
+import { Water } from './render/water';
+import { RangeIndicator } from './render/range';
+import { createSky } from './render/sky';
+import { createNature } from './render/nature';
+import { createBackdrop } from './render/backdrop';
+import { OrderMarkers, UnitRenderer } from './render/units';
+import type { DomainEvent } from './sim/events';
+import { createLykosValley } from './sim/map';
+import { setupStandardMatch } from './sim/scenario';
+import { LocalCommandQueue, Simulation, TICK_DT } from './sim/simulation';
+import { Hud } from './ui/hud';
+import { ICONS } from './ui/icons';
+import { SquadLabels } from './ui/labels';
+import { Minimap } from './ui/minimap';
+import { Menu } from './ui/menu';
+import { HASH_EVERY, NetCommandQueue, type NetClient, type OnlineEvent } from './net/online';
+import { PeerGuest, PeerHost } from './net/peer';
+import { DIFFICULTIES, QUALITY_PRESETS, SettingsStore, loadMatch, saveMatch, type MatchConfig } from './ui/settings';
+
+// --- Maç kurulumu: ana menüden seçilen (oturumda saklı) ya da adres satırından (?basla, ?izle, ?taraf=1) ---
+const params = new URLSearchParams(location.search);
+const settings = new SettingsStore();
+let match: MatchConfig | null = loadMatch();
+if (!match && (params.has('basla') || params.has('izle') || params.has('taraf'))) {
+  match = { faction: params.get('taraf') === '1' ? 1 : 0, difficulty: 'normal', watch: params.has('izle') };
+}
+/** Açılış ekranı: maç seçilmedi → arka planda iki yapay zekâ savaşır, üstte ana menü. */
+const titleMode = !match;
+const PLAYER = match?.faction ?? 0;
+const AI_FACTION = 1 - PLAYER;
+/** Çevrim içi maç: iki taraf da insan; emirler sunucudan turlar hâlinde gelir. */
+const onlineCfg = match?.online ?? null;
+
+// --- Domain ---
+const map = createLykosValley();
+const queue = new LocalCommandQueue();
+const listeners: ((e: DomainEvent) => void)[] = [];
+const net = onlineCfg ? new NetCommandQueue((id) => sim.squads[id]?.faction ?? -1) : null;
+const sim: Simulation = new Simulation(map, net ?? queue, { publish: (e) => listeners.forEach((l) => l(e)) });
+
+setupStandardMatch(sim);
+if (match && !match.watch && !onlineCfg) sim.economy.factions[AI_FACTION].incomeMul = DIFFICULTIES[match.difficulty].incomeMul;
+const ai = new SimpleAi(sim, AI_FACTION, (cmd) => queue.push(cmd, sim.tick + 1));
+// İzleme modu (?izle ya da HUD düğmesi): oyuncunun tarafını da yapay zekâ yönetir
+const playerAi = new SimpleAi(sim, PLAYER, (cmd) => queue.push(cmd, sim.tick + 1));
+let spectating = titleMode || !!match?.watch;
+let speed = match?.watch ? 2 : 1;
+let paused = false;
+/** Oyuncu emirleri: izlerken (yapay zekâyla çakışmasın) ve duraklatılmışken yutulur. */
+const playerIssue = (cmd: Parameters<typeof queue.push>[0]) => {
+  if (onlineCfg) onlineClient?.send({ t: 'cmd', c: cmd });
+  else if (!spectating && !paused) queue.push(cmd, sim.tick + 1);
+};
+
+// --- Çevrim içi bağlantı ---
+const onlineState = { clock: false, peerConnected: true, desync: -1, error: '' };
+const onlineClient: NetClient | null = onlineCfg
+  ? onlineCfg.host
+    ? new PeerHost({ resumeCode: onlineCfg.room })
+    : new PeerGuest(onlineCfg.room, true)
+  : null;
+if (onlineClient && onlineCfg && net) {
+  onlineClient.onOpen = () => onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token });
+  onlineClient.onEvent = (e: OnlineEvent) => {
+    if (e.t === 'welcome') e.history.forEach((t) => net.receive(t));
+    else if (e.t === 'turn') net.receive(e);
+    else if (e.t === 'clock') onlineState.clock = e.running;
+    else if (e.t === 'room') onlineState.peerConnected = e.players.length === 2 && e.players.every((p) => p.connected);
+    else if (e.t === 'desync') onlineState.desync = e.tick;
+    else if (e.t === 'error') onlineState.error = e.reason;
+    renderWatch();
+  };
+}
+
+// --- Render adapter'ı ---
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const HAZE = new THREE.Color('#d3dbd8');
+scene.background = HAZE;
+scene.fog = new THREE.Fog(HAZE, 150, 380);
+scene.add(new THREE.HemisphereLight('#e6eef7', '#6e5f42', 0.95));
+const sun = new THREE.DirectionalLight('#ffe9c9', 2.35);
+sun.position.set(map.width / 2 - 75, 85, map.depth / 2 - 35);
+sun.target.position.set(map.width / 2, 0, map.depth / 2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera;
+sc.left = sc.bottom = -90;
+sc.right = sc.top = 90;
+sc.far = 300;
+scene.add(sun, sun.target);
+
+const terrain = createTerrain(map);
+const sunDir = sun.position.clone().sub(sun.target.position).normalize();
+const water = new Water(map, sunDir);
+scene.add(createSky(HAZE, sunDir), terrain, createBackdropTerrain(map), water.mesh, createFeatures(map), createNature(map), createBackdrop(map));
+const points = new PointRenderer(sim, map);
+scene.add(points.group);
+const effects = new Effects();
+scene.add(effects.group);
+const units = new UnitRenderer(sim, map, effects);
+scene.add(units.group);
+const markers = new OrderMarkers(map);
+scene.add(markers.group);
+const projectiles = new ProjectileRenderer(sim, map, effects);
+scene.add(projectiles.group);
+const walls = new WallRenderer(sim, map);
+scene.add(walls.group);
+const siegeFx = new SiegeRenderer(sim, map, effects);
+scene.add(siegeFx.group);
+// Örtü sim'in kendi harita kopyasından okunur: yıkılan sur molozu da görünsün
+const coverOverlay = new CoverOverlay(sim.map);
+scene.add(coverOverlay.mesh);
+
+const rts = new RtsCamera(canvas, { width: map.width, depth: map.depth });
+rts.height = 60;
+const home = sim.base(PLAYER);
+rts.lookAt(home.x, home.z + (PLAYER === 0 ? 18 : -18));
+if (PLAYER === 1) rts.yaw = 0;
+if (titleMode) {
+  rts.enabled = false;
+  rts.height = 78;
+  rts.lookAt(map.width / 2, map.depth / 2);
+}
+
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  rts.resize(window.innerWidth, window.innerHeight);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- HUD ve girdi adapter'ları ---
+const hudRoot = document.getElementById('hud')!;
+const hud = new Hud(
+  hudRoot,
+  sim,
+  PLAYER,
+  (unitType) => playerIssue({ kind: 'produce', faction: PLAYER, unitType }),
+  () => {
+    if (selection.selected.size) playerIssue({ kind: 'reinforce', squadIds: [...selection.selected] });
+  },
+);
+// İzleme paneli: kumandayı yapay zekâya bırak / geri al, hız
+const watch = document.createElement('div');
+watch.className = 'panel watch';
+hudRoot.appendChild(watch);
+function renderWatch() {
+  if (onlineCfg) return renderOnlineStatus();
+  hud.spectating = spectating;
+  document.body.classList.toggle('spectating', spectating);
+  watch.innerHTML = spectating
+    ? `${ICONS.goz}<b>İzleme modu</b><span class="muted">iki taraf da yapay zekâ</span><span class="speeds">${[1, 2, 4, 8]
+        .map((s) => `<button data-speed="${s}" class="${s === speed ? 'on' : ''}">${s}×</button>`)
+        .join('')}</span><button data-toggle>Kumandayı al <kbd>İ</kbd></button>`
+    : `<button data-toggle>${ICONS.goz} Yapay zekâya bırak, izle <kbd>İ</kbd></button>`;
+}
+watch.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('button');
+  if (!b) return;
+  if (b.dataset.speed) speed = Number(b.dataset.speed);
+  if (b.hasAttribute('data-toggle')) toggleSpectate();
+  renderWatch();
+});
+/** Çevrim içi durum paneli: oda, ping, rakibin bağlantısı, senkron uyarısı. */
+function renderOnlineStatus() {
+  const c = onlineClient!;
+  const warn = onlineState.error
+    ? `<span class="bad">${onlineState.error}</span>`
+    : onlineState.desync >= 0
+      ? `<span class="bad">Senkron kaybı (${Math.floor(onlineState.desync / 20)}. sn): iki ekrandaki maç farklılaştı</span>`
+      : !c.connected
+        ? `<span class="warn">${c.isHost ? 'Eşleştirme servisine bağlanılıyor…' : 'Odayı kurana bağlanılıyor…'}</span>`
+        : !onlineState.peerConnected
+          ? `<span class="warn">Rakibin bağlantısı koptu — bekleniyor</span>`
+          : !onlineState.clock
+            ? `<span class="warn">Maç başlıyor…</span>`
+            : '';
+  watch.innerHTML = `<span class="dot ${c.connected && onlineState.clock ? 'on' : ''}"></span><b>Çevrim içi</b><span class="muted">oda ${onlineCfg!.room} · ${c.isHost ? 'kurucu' : c.connected ? `${c.ping} ms` : '—'}</span>${warn}`;
+}
+function toggleSpectate() {
+  if (titleMode || onlineCfg) return;
+  spectating = !spectating;
+  if (!spectating) speed = 1;
+  renderWatch();
+}
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyI') toggleSpectate();
+});
+renderWatch();
+listeners.push((e) => hud.onEvent(e));
+const minimap = new Minimap(hudRoot, sim, (x, z) => rts.lookAt(x, z));
+const selection: SelectionController = new SelectionController(
+  canvas,
+  document.getElementById('selection-box') as HTMLDivElement,
+  rts.camera,
+  terrain,
+  sim,
+  units,
+  {
+    issue: playerIssue,
+    onOrder: (x, z, fx, fz) => markers.spawn(x, z, fx, fz),
+    onAttack: (target) => {
+      const t = sim.squads[target];
+      const m = t.members.find((e) => sim.world.alive[e]) ?? t.members[0];
+      markers.spawn(sim.world.posX[m], sim.world.posZ[m], 0, 0, '#e2463a');
+    },
+    onAttackWall: (wallId) => {
+      const f = sim.siege.walls[wallId].feature;
+      markers.spawn((f.minX + f.maxX) / 2, f.minZ - 0.5, 0, 0, '#e2463a');
+    },
+    onSelectionChanged: (): void => hud.updateSelection(selection.selected),
+  },
+  PLAYER,
+  walls.pickables,
+);
+hud.onSelect = (id, remove) => {
+  if (remove) selection.selected.delete(id);
+  else {
+    selection.selected.clear();
+    selection.selected.add(id);
+  }
+  hud.updateSelection(selection.selected);
+};
+hud.onFocus = (id) => {
+  const alive = sim.squads[id].members.filter((e) => sim.world.alive[e]);
+  if (!alive.length) return;
+  const x = alive.reduce((a, e) => a + sim.world.posX[e], 0) / alive.length;
+  const z = alive.reduce((a, e) => a + sim.world.posZ[e], 0) / alive.length;
+  rts.lookAt(x, z);
+};
+hud.updateSelection(selection.selected);
+const ranges = new RangeIndicator(sim, units);
+scene.add(ranges.group);
+const labels = new SquadLabels(document.getElementById('labels')!, sim, units, rts.camera);
+
+// --- Ayarlar: değiştikçe anında uygulanır ---
+const labelsRoot = document.getElementById('labels')!;
+settings.subscribe((s) => {
+  const q = QUALITY_PRESETS[s.quality];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
+  if (sun.shadow.mapSize.x !== q.shadowMap) {
+    sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  }
+  sun.castShadow = s.shadows;
+  resize();
+  rts.speedMul = s.cameraSpeed;
+  rts.edgeScroll = s.edgeScroll;
+  rts.invertRotate = s.invertRotate;
+  labelsRoot.classList.toggle('off', !s.labels);
+  ranges.group.visible = s.rangeRings;
+  document.documentElement.style.setProperty('--ui', String(s.uiScale));
+  hud.showDev = s.perfInfo;
+});
+hud.onDevToggle = (on) => settings.set({ perfInfo: on });
+
+// --- Menü: açılışta ana menü, maç içinde Esc ile duraklatma ---
+const goMainMenu = () => {
+  saveMatch(null);
+  location.href = location.pathname;
+};
+const menu = new Menu(document.body, titleMode ? 'title' : 'pause', settings, {
+  onStart: (m) => {
+    saveMatch(m);
+    location.href = location.pathname;
+  },
+  onResume: () => setPaused(false),
+  onRestart: () => location.reload(),
+  onMainMenu: goMainMenu,
+}, !!onlineCfg);
+function setPaused(p: boolean) {
+  paused = p;
+  rts.enabled = !p && !titleMode;
+  document.body.classList.toggle('paused', p);
+  if (p) menu.show('main');
+  else menu.hide();
+}
+hud.onMenu = () => setPaused(true);
+hud.onMainMenu = goMainMenu;
+if (onlineCfg) hud.onNewMatch = goMainMenu;
+if (titleMode) {
+  document.body.classList.add('title');
+  menu.show('main');
+}
+// Esc: menü açıksa geri / devam; seçim yoksa duraklat (seçim varsa önce seçim temizlenir)
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.code !== 'Escape' && e.code !== 'F10') return;
+    if (menu.isOpen) {
+      menu.back();
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      return;
+    }
+    if (titleMode || sim.winner >= 0) return;
+    if (e.code === 'F10' || selection.selected.size === 0) {
+      e.preventDefault();
+      setPaused(true);
+    }
+  },
+  { capture: true },
+);
+
+// Örtü göstergesi: takım seçiliyken imlecin çevresi
+let pointer = { x: 0, y: 0, moved: false };
+canvas.addEventListener('pointermove', (e) => (pointer = { x: e.clientX, y: e.clientY, moved: true }));
+
+// --- Oyun döngüsü: sabit 20 Hz sim, değişken FPS render ---
+const STEP_MS = TICK_DT * 1000;
+let last = performance.now();
+let acc = 0;
+let fps = 60;
+let simMs = 0;
+let hudTimer = 0;
+let envTime = 0;
+
+function frame(now: number) {
+  const dtMs = Math.min(250, now - last);
+  last = now;
+  acc += dtMs;
+  let steps = 0;
+  if (net) {
+    // Çevrim içi: yalnız turu gelmiş adımlar oynanır. Geride kalınca (sekme arka plandaydı,
+    // sayfa yenilendi) birikmiş adımlar hızla oynanıp yetişilir; tur gelmezse beklenir.
+    const backlog = net.backlog(sim.tick);
+    const budget = backlog > 6 ? Math.min(backlog - 2, 400) : 0;
+    while ((acc >= STEP_MS || steps < budget) && net.canStep(sim.tick + 1) && steps < Math.max(5, budget)) {
+      const t0 = performance.now();
+      sim.step();
+      if (sim.tick % HASH_EVERY === 0) onlineClient!.send({ t: 'hash', tick: sim.tick, h: sim.stateHash() });
+      simMs = simMs * 0.9 + (performance.now() - t0) * 0.1;
+      acc = Math.max(0, acc - STEP_MS);
+      steps++;
+    }
+    if (!net.canStep(sim.tick + 1)) acc = Math.min(acc, STEP_MS);
+  } else {
+    const maxSteps = 5 * speed;
+    acc += dtMs * (speed - 1);
+    if (paused) acc = 0;
+    while (acc >= STEP_MS && steps < maxSteps) {
+      const t0 = performance.now();
+      if (spectating) playerAi.update();
+      ai.update();
+      sim.step();
+      simMs = simMs * 0.9 + (performance.now() - t0) * 0.1;
+      acc -= STEP_MS;
+      steps++;
+    }
+    if (steps === maxSteps) acc = 0;
+  }
+  const alpha = acc / STEP_MS;
+  const dt = dtMs / 1000;
+
+  // Açılış ekranı: kamera vadinin üstünde ağır ağır döner
+  if (titleMode) rts.yaw += dt * 0.035;
+  rts.update(dt);
+  selection.prune();
+  units.update(alpha, selection.selected, dt);
+  projectiles.update(alpha, dt);
+  walls.update();
+  siegeFx.update(alpha, dt);
+  effects.update(dt);
+  envTime += dt;
+  groundUniforms.uTime.value = envTime;
+  water.update(envTime);
+  points.update(dt);
+  markers.update(dt);
+  ranges.update(selection.selected);
+  labels.update(selection.selected);
+  if (pointer.moved || selection.selected.size === 0) {
+    pointer.moved = false;
+    const g = selection.selected.size ? selection.pickGround(pointer.x, pointer.y) : null;
+    coverOverlay.show(g?.x ?? 0, g?.z ?? 0, !!g);
+  }
+  renderer.render(scene, rts.camera);
+
+  fps = fps * 0.95 + (1000 / Math.max(1, dtMs)) * 0.05;
+  hudTimer += dt;
+  if (hudTimer > 0.25) {
+    hudTimer = 0;
+    hud.update(fps, simMs);
+    hud.updateSelection(selection.selected);
+    minimap.update(rts.target.x, rts.target.z);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Geliştirme için konsoldan erişim
+Object.assign(window, { sim, queue, ai, playerAi, selection, rts, effects, hud, menu, settings, net, onlineClient, onlineState });

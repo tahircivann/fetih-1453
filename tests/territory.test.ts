@@ -1,0 +1,141 @@
+import { BASE_INCOME } from '../src/sim/systems/economy';
+import { DRAIN_PER_POINT } from '../src/sim/systems/territory';
+import { describe, expect, it } from 'vitest';
+import { SimpleAi } from '../src/ai/simpleAi';
+import type { DomainEvent } from '../src/sim/events';
+import { createLykosValley, isBlocked } from '../src/sim/map';
+import { LocalCommandQueue, Simulation } from '../src/sim/simulation';
+
+const map = createLykosValley();
+
+function newSim() {
+  const queue = new LocalCommandQueue();
+  const events: DomainEvent[] = [];
+  const sim = new Simulation(map, queue, { publish: (e) => events.push(e) });
+  return { sim, queue, events };
+}
+const run = (sim: Simulation, ticks: number) => {
+  for (let i = 0; i < ticks; i++) sim.step();
+};
+const point = (name: string) => map.points.find((p) => p.name === name)!;
+
+describe('sancak noktaları', () => {
+  it('tüm noktalar geçilebilir hücrelerde ve ikmal ağı bağlı', () => {
+    for (const p of map.points) expect(isBlocked(map, p.x, p.z)).toBe(false);
+    const seen = new Set([0]);
+    const q = [0];
+    while (q.length) for (const n of map.points[q.shift()!].links) if (!seen.has(n)) (seen.add(n), q.push(n));
+    expect(seen.size).toBe(map.points.length);
+  });
+
+  it('nötr nokta ~15 sn\'de ele geçirilir; çekişmeli noktada ilerleme olmaz', () => {
+    const { sim, events } = newSim();
+    const p = point('Harabe Pazarı');
+    sim.addSquad('okcu', 'O', p.x, p.z);
+    run(sim, 20 * 14);
+    expect(sim.territory.state[p.id].owner).toBe(-1);
+    run(sim, 20 * 2);
+    expect(sim.territory.state[p.id].owner).toBe(0);
+    expect(events.some((e) => e.kind === 'NoktaElegecti' && e.pointId === p.id)).toBe(true);
+
+    const c = newSim();
+    const q = point('Orta Köprü');
+    c.sim.addSquad('okcu', 'O', q.x - 3, q.z);
+    c.sim.addSquad('toksotes', 'B', q.x + 3, q.z, 0, -1);
+    c.sim.step();
+    expect(c.sim.territory.state[q.id].contested).toBe(2);
+    expect(c.sim.territory.state[q.id].progress).toBe(0);
+  });
+
+  it('yalnızca üsse bağlı noktalar gelir üretir', () => {
+    const { sim } = newSim();
+    const far = point('Kuzey Bağları');
+    // Bağlantısız bir noktayı doğrudan Osmanlı'ya ver
+    sim.territory.state[far.id].owner = 0;
+    sim.territory.state[far.id].progress = 100;
+    sim.step();
+    expect(sim.territory.state[far.id].connected).toBe(false);
+    const near = point('Harabe Pazarı');
+    sim.territory.state[near.id].owner = 0;
+    sim.territory.state[near.id].progress = 100;
+    run(sim, 20);
+    expect(sim.territory.state[near.id].connected).toBe(true);
+    // Üs taban geliri + Harabe Pazarı (3 akçe); bağlantısız Kuzey Bağları sayılmaz
+    expect(sim.economy.factions[0].income.akce).toBe(BASE_INCOME[0].akce + 3);
+  });
+
+  it('daha çok zafer noktası tutan taraf rakibin sayacını eritir ve maç biter', () => {
+    const { sim, events } = newSim();
+    for (const p of map.points.filter((p) => p.kind === 'zafer')) {
+      sim.territory.state[p.id].owner = 0;
+      sim.territory.state[p.id].progress = 100;
+    }
+    sim.addSquad('okcu', 'O', 64, 10);
+    sim.addSquad('toksotes', 'B', 62, 112, 0, -1);
+    run(sim, 20 * 10);
+    expect(sim.territory.victory[1]).toBeCloseTo(500 - 10 * 3 * DRAIN_PER_POINT, 5);
+    run(sim, 20 * 930);
+    expect(sim.winner).toBe(0);
+    expect(events.some((e) => e.kind === 'MacBitti' && e.winner === 0)).toBe(true);
+  });
+});
+
+describe('ekonomi ve üretim', () => {
+  it('üretim kaynak düşer, süre dolunca takım üste doğar', () => {
+    const { sim, queue, events } = newSim();
+    sim.addSquad('okcu', 'O', 64, 10);
+    sim.addSquad('toksotes', 'B', 62, 112, 0, -1);
+    const before = sim.economy.factions[0].resources.asker;
+    queue.push({ kind: 'produce', faction: 0, unitType: 'okcu' }, 1);
+    sim.step();
+    expect(sim.economy.factions[0].resources.asker).toBe(before - 200);
+    expect(sim.economy.factions[0].queue.length).toBe(1);
+    run(sim, 20 * 18);
+    expect(events.some((e) => e.kind === 'UretimTamamlandi' && e.faction === 0)).toBe(true);
+    expect(sim.squads.filter((s) => s.faction === 0).length).toBe(2);
+  });
+
+  it('yetersiz kaynakta ve karşı tarafın birimi için üretim reddedilir', () => {
+    const { sim, queue, events } = newSim();
+    sim.addSquad('okcu', 'O', 64, 10);
+    queue.push({ kind: 'produce', faction: 0, unitType: 'toksotes' }, 1);
+    queue.push({ kind: 'produce', faction: 0, unitType: 'tufekci' }, 1);
+    queue.push({ kind: 'produce', faction: 0, unitType: 'tufekci' }, 1);
+    sim.step();
+    const rejected = events.filter((e) => e.kind === 'UretimReddedildi');
+    expect(rejected.map((e) => (e.kind === 'UretimReddedildi' ? e.reason : ''))).toEqual(['geçersiz birim', 'asker yetersiz']);
+  });
+});
+
+describe('yapay zeka', () => {
+  it('Bizans yapay zekası 2 dakikada nokta ele geçirir ve birim üretir', () => {
+    const { sim, queue } = newSim();
+    sim.addSquad('okcu', 'O', 64, 10);
+    sim.addSquad('toksotes', 'B1', 56, 110, 0, -1);
+    sim.addSquad('toksotes', 'B2', 68, 110, 0, -1);
+    const ai = new SimpleAi(sim, 1, (c) => queue.push(c, sim.tick + 1));
+    for (let i = 0; i < 20 * 120; i++) {
+      ai.update();
+      sim.step();
+    }
+    const owned = sim.territory.state.filter((s, i) => s.owner === 1 && map.points[i].baseOf === undefined).length;
+    expect(owned).toBeGreaterThanOrEqual(2);
+    expect(sim.squads.filter((s) => s.faction === 1).length).toBeGreaterThan(2);
+  });
+});
+
+describe('harita bütünlüğü', () => {
+  it('her sancak noktasının çevresi (6 m) geçilebilir: üste ya da noktaya kaya düşmez', () => {
+    const m = createLykosValley();
+    for (const p of m.points) {
+      for (let a = 0; a < 16; a++) {
+        for (const r of [0, 3, 6]) {
+          const x = p.x + Math.cos((a / 16) * Math.PI * 2) * r;
+          const z = p.z + Math.sin((a / 16) * Math.PI * 2) * r;
+          const blockedByRock = m.features.some((f) => f.kind === 'rock' && Math.hypot(f.x - x, f.z - z) < f.radius);
+          expect(blockedByRock, `${p.name} (${x.toFixed(0)},${z.toFixed(0)})`).toBe(false);
+        }
+      }
+    }
+  });
+});

@@ -1,0 +1,73 @@
+/** Simülasyona giren tek veri: tick numarasıyla damgalanmış komutlar. */
+export interface MoveCommand {
+  kind: 'move';
+  squadIds: number[];
+  x: number;
+  z: number;
+  /** Takımın varışta bakacağı yön (normalize edilmemiş olabilir). */
+  faceX: number;
+  faceZ: number;
+}
+
+export interface StopCommand {
+  kind: 'stop';
+  squadIds: number[];
+}
+
+/** Hedef takıma saldır: menzile girene kadar yaklaş, sonra ona ateş et. */
+export interface AttackCommand {
+  kind: 'attack';
+  squadIds: number[];
+  targetId: number;
+}
+
+/** Üste birim üretimi (kaynaklar yetiyorsa kuyruğa girer). */
+export interface ProduceCommand {
+  kind: 'produce';
+  faction: number;
+  unitType: string;
+}
+
+/** Kayıp tamamlama: dost bölgede takım tam kadroya ulaşana kadar asker eklenir. */
+export interface ReinforceCommand {
+  kind: 'reinforce';
+  squadIds: number[];
+}
+
+/** Kuşatma silahıyla bir sur parçasını döv. */
+export interface AttackWallCommand {
+  kind: 'attackWall';
+  squadIds: number[];
+  wallId: number;
+}
+
+/**
+ * Sura çık: takım surun iç tarafındaysa merdivenden (mevzi), dış tarafındaysa merdiven dayayarak (yalnızca yakın dövüş piyadesi).
+ */
+export interface MountWallCommand {
+  kind: 'mountWall';
+  squadIds: number[];
+  wallId: number;
+}
+
+/** Şehir kapısını aç / kapat (yalnızca kapının sahibi). */
+export interface GateCommand {
+  kind: 'gate';
+  faction: number;
+  open: boolean;
+}
+
+export type Command =
+  | MoveCommand
+  | StopCommand
+  | AttackCommand
+  | ProduceCommand
+  | ReinforceCommand
+  | AttackWallCommand
+  | MountWallCommand
+  | GateCommand;
+
+export interface StampedCommand {
+  tick: number;
+  command: Command;
+}

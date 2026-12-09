@@ -1,0 +1,314 @@
+import * as THREE from 'three';
+import type { Command } from '../sim/commands';
+import { isMeleeUnit, isSiegeUnit } from '../sim/content/units';
+import { Faction } from '../sim/ecs/world';
+import type { Simulation } from '../sim/simulation';
+import type { UnitRenderer } from '../render/units';
+
+export interface InputCallbacks {
+  /** Komutu bir sonraki tick için kuyruğa koyar. */
+  issue(command: Command): void;
+  onOrder(x: number, z: number, faceX: number, faceZ: number): void;
+  onAttack(targetSquad: number): void;
+  onAttackWall?(wallId: number): void;
+  onSelectionChanged(): void;
+}
+
+const DRAG_PIXELS = 6;
+const SQUAD_SPACING = 8;
+
+/**
+ * Girdi adapter'ı: fare / klavyeyi domain komutlarına çevirir.
+ * Sol tık / sürükle = seçim, sağ tık = hareket, sağ sürükle = yönlü hareket.
+ */
+export class SelectionController {
+  readonly selected = new Set<number>();
+  private groups = new Map<number, number[]>();
+  private raycaster = new THREE.Raycaster();
+  private ndc = new THREE.Vector2();
+  private v = new THREE.Vector3();
+  private leftStart: { x: number; y: number } | null = null;
+  private rightStart: { x: number; z: number; sx: number; sy: number } | null = null;
+  private dragging = false;
+
+  constructor(
+    private dom: HTMLCanvasElement,
+    private box: HTMLDivElement,
+    private camera: THREE.PerspectiveCamera,
+    private terrain: THREE.Mesh,
+    private sim: Simulation,
+    private units: UnitRenderer,
+    private cb: InputCallbacks,
+    private playerFaction: Faction = Faction.Osmanli,
+    private wallMeshes: THREE.Object3D[] = [],
+  ) {
+    dom.addEventListener('contextmenu', (e) => e.preventDefault());
+    dom.addEventListener('pointerdown', (e) => this.onDown(e));
+    window.addEventListener('pointermove', (e) => this.onMove(e));
+    window.addEventListener('pointerup', (e) => this.onUp(e));
+    window.addEventListener('keydown', (e) => this.onKey(e));
+  }
+
+  /** Ekran noktasından araziye ışın. */
+  pickGround(clientX: number, clientY: number): THREE.Vector3 | null {
+    const r = this.dom.getBoundingClientRect();
+    this.ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const hit = this.raycaster.intersectObject(this.terrain, false)[0];
+    return hit ? hit.point.clone() : null;
+  }
+
+  /** Seçili kuşatma takımları. */
+  private siegeSelected(): number[] {
+    return [...this.selected].filter((id) => isSiegeUnit(this.sim.squads[id].type));
+  }
+
+  /** Seçili piyade (kuşatma silahı olmayan) takımları. */
+  private infantrySelected(): number[] {
+    return [...this.selected].filter((id) => !isSiegeUnit(this.sim.squads[id].type));
+  }
+
+  /** Sura sağ tık: kuşatma silahı döver; piyade kapıyı zorlar (yakın dövüş) ya da sura çıkar. */
+  private wallOrder(wall: number): boolean {
+    const siege = this.siegeSelected();
+    const inf = this.infantrySelected();
+    const isGate = wall === this.sim.rampart.gateId;
+    let issued = false;
+    if (siege.length) {
+      this.cb.issue({ kind: 'attackWall', squadIds: siege, wallId: wall });
+      issued = true;
+    }
+    if (inf.length && isGate) {
+      const melee = inf.filter((id) => isMeleeUnit(this.sim.squads[id].type));
+      if (melee.length) {
+        this.cb.issue({ kind: 'attackWall', squadIds: melee, wallId: wall });
+        issued = true;
+      }
+    } else if (inf.length && this.sim.rampart.canPost(wall)) {
+      // Takım başına bir parça: tıklanan ve yanındakiler (aynı parçaya iki dost takım çıkamaz)
+      inf.forEach((id) => this.cb.issue({ kind: 'mountWall', squadIds: [id], wallId: wall }));
+      issued = true;
+    }
+    if (issued) this.cb.onAttackWall?.(wall);
+    return issued;
+  }
+
+  /** İmlecin altındaki ayakta sur parçası (yoksa -1). */
+  wallAt(clientX: number, clientY: number): number {
+    const r = this.dom.getBoundingClientRect();
+    this.ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const hit = this.raycaster.intersectObjects(this.wallMeshes, false)[0];
+    if (hit && typeof hit.object.userData.wallId === 'number' && this.sim.siege.isStanding(hit.object.userData.wallId)) return hit.object.userData.wallId;
+    return -1;
+  }
+
+  private onDown(e: PointerEvent) {
+    if (e.button === 0) {
+      this.leftStart = { x: e.clientX, y: e.clientY };
+      this.dragging = false;
+    } else if (e.button === 2) {
+      const p = this.pickGround(e.clientX, e.clientY);
+      if (p) this.rightStart = { x: p.x, z: p.z, sx: e.clientX, sy: e.clientY };
+    }
+  }
+
+  private onMove(e: PointerEvent) {
+    let cursor = 'default';
+    if (this.selected.size) {
+      if (this.enemyAt(e.clientX, e.clientY) >= 0) cursor = 'crosshair';
+      else {
+        const wall = this.wallAt(e.clientX, e.clientY);
+        if (wall >= 0) {
+          if (this.siegeSelected().length || wall === this.sim.rampart.gateId) cursor = 'crosshair';
+          else if (this.sim.rampart.canPost(wall)) cursor = 'n-resize'; // sura çık
+        }
+      }
+    }
+    this.dom.style.cursor = cursor;
+    if (!this.leftStart) return;
+    const dx = e.clientX - this.leftStart.x;
+    const dy = e.clientY - this.leftStart.y;
+    if (!this.dragging && Math.hypot(dx, dy) > DRAG_PIXELS) this.dragging = true;
+    if (this.dragging) {
+      const b = this.box;
+      b.style.display = 'block';
+      b.style.left = `${Math.min(e.clientX, this.leftStart.x)}px`;
+      b.style.top = `${Math.min(e.clientY, this.leftStart.y)}px`;
+      b.style.width = `${Math.abs(dx)}px`;
+      b.style.height = `${Math.abs(dy)}px`;
+    }
+  }
+
+  private onUp(e: PointerEvent) {
+    if (e.button === 0 && this.leftStart) {
+      if (!e.shiftKey) this.selected.clear();
+      if (this.dragging) this.selectInBox(this.leftStart.x, this.leftStart.y, e.clientX, e.clientY);
+      else this.selectAtPoint(e.clientX, e.clientY);
+      this.box.style.display = 'none';
+      this.leftStart = null;
+      this.dragging = false;
+      this.cb.onSelectionChanged();
+    } else if (e.button === 2 && this.rightStart) {
+      const start = this.rightStart;
+      this.rightStart = null;
+      if (this.selected.size === 0) return;
+      const end = this.pickGround(e.clientX, e.clientY);
+      let faceX = 0;
+      let faceZ = 0;
+      const dragged = Math.hypot(e.clientX - start.sx, e.clientY - start.sy) > DRAG_PIXELS * 2;
+      if (!dragged) {
+        const enemy = this.enemyAt(e.clientX, e.clientY);
+        // Kuşatma silahı seçiliyse sur önceliklidir; piyade için önce düşman
+        const wall = this.wallAt(e.clientX, e.clientY);
+        if (wall >= 0 && (this.siegeSelected().length || enemy < 0) && this.wallOrder(wall)) return;
+        if (enemy >= 0) {
+          this.cb.issue({ kind: 'attack', squadIds: [...this.selected], targetId: enemy });
+          this.cb.onAttack(enemy);
+          return;
+        }
+      }
+      if (end && dragged && Math.hypot(end.x - start.x, end.z - start.z) > 1.5) {
+        faceX = end.x - start.x;
+        faceZ = end.z - start.z;
+      }
+      this.orderMove(start.x, start.z, faceX, faceZ);
+    }
+  }
+
+  private ownSquad(id: number) {
+    const s = this.sim.squads[id];
+    return !!s && s.faction === this.playerFaction && !s.destroyed;
+  }
+
+  /** İmlecin altındaki düşman takımı (yoksa -1). */
+  enemyAt(x: number, y: number): number {
+    const w = this.sim.world;
+    let best = -1;
+    let bestD = 30;
+    for (let e = 0; e < w.count; e++) {
+      if (!w.alive[e]) continue;
+      const sq = this.sim.squads[w.squad[e]];
+      if (sq.faction === this.playerFaction) continue;
+      const p = this.project(e);
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (p.visible && d < bestD) {
+        bestD = d;
+        best = sq.id;
+      }
+    }
+    return best;
+  }
+
+  /** Seçimden yok olmuş takımları çıkarır. */
+  prune() {
+    let changed = false;
+    for (const id of this.selected) {
+      if (this.sim.squads[id].destroyed) {
+        this.selected.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) this.cb.onSelectionChanged();
+  }
+
+  private project(e: number): { x: number; y: number; visible: boolean } {
+    this.v.set(this.units.drawX[e], this.units.drawY[e] + 0.9, this.units.drawZ[e]).project(this.camera);
+    const r = this.dom.getBoundingClientRect();
+    return {
+      x: r.left + ((this.v.x + 1) / 2) * r.width,
+      y: r.top + ((1 - this.v.y) / 2) * r.height,
+      visible: this.v.z < 1,
+    };
+  }
+
+  private selectInBox(x0: number, y0: number, x1: number, y1: number) {
+    const minX = Math.min(x0, x1);
+    const maxX = Math.max(x0, x1);
+    const minY = Math.min(y0, y1);
+    const maxY = Math.max(y0, y1);
+    const w = this.sim.world;
+    for (let e = 0; e < w.count; e++) {
+      if (!w.alive[e] || !this.ownSquad(w.squad[e])) continue;
+      const p = this.project(e);
+      if (p.visible && p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY) this.selected.add(w.squad[e]);
+    }
+  }
+
+  private selectAtPoint(x: number, y: number) {
+    const w = this.sim.world;
+    let best = -1;
+    let bestD = 28;
+    for (let e = 0; e < w.count; e++) {
+      if (!w.alive[e] || !this.ownSquad(w.squad[e])) continue;
+      const p = this.project(e);
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (p.visible && d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    if (best >= 0) this.selected.add(w.squad[best]);
+  }
+
+  /** Birden fazla takım: hedef hattına yan yana dizilir. */
+  private orderMove(x: number, z: number, faceX: number, faceZ: number) {
+    const ids = [...this.selected].filter((id) => this.sim.canCommand(this.sim.squads[id])).sort((a, b) => a - b);
+    if (!ids.length) return;
+    let fx = faceX;
+    let fz = faceZ;
+    if (Math.hypot(fx, fz) < 1e-6) {
+      // Seçili takımların merkezinden hedefe doğru
+      let cx = 0;
+      let cz = 0;
+      let n = 0;
+      for (const id of ids) {
+        for (const m of this.sim.squads[id].members) {
+          cx += this.sim.world.posX[m];
+          cz += this.sim.world.posZ[m];
+          n++;
+        }
+      }
+      fx = x - cx / n;
+      fz = z - cz / n;
+    }
+    const len = Math.hypot(fx, fz) || 1;
+    fx /= len;
+    fz /= len;
+    const rx = -fz;
+    const rz = fx;
+    ids.forEach((id, i) => {
+      const off = (i - (ids.length - 1) / 2) * SQUAD_SPACING;
+      const tx = x + rx * off;
+      const tz = z + rz * off;
+      this.cb.issue({ kind: 'move', squadIds: [id], x: tx, z: tz, faceX: fx, faceZ: fz });
+    });
+    this.cb.onOrder(x, z, fx, fz);
+  }
+
+  private onKey(e: KeyboardEvent) {
+    const digit = /^Digit([1-9])$/.exec(e.code);
+    if (digit) {
+      const n = Number(digit[1]);
+      if (e.ctrlKey || e.metaKey) {
+        this.groups.set(n, [...this.selected]);
+        e.preventDefault();
+      } else if (this.groups.has(n)) {
+        this.selected.clear();
+        for (const id of this.groups.get(n)!) this.selected.add(id);
+      }
+      this.cb.onSelectionChanged();
+    } else if (e.code === 'KeyK') {
+      // Kapıyı aç / kapat (yalnızca kapının sahibi)
+      const gate = this.sim.rampart.gate();
+      if (gate && gate.feature.owner === this.playerFaction && !gate.feature.destroyed) {
+        this.cb.issue({ kind: 'gate', faction: this.playerFaction, open: !gate.feature.open });
+      }
+    } else if (e.code === 'KeyH' && this.selected.size) {
+      this.cb.issue({ kind: 'stop', squadIds: [...this.selected] });
+    } else if (e.code === 'Escape') {
+      this.selected.clear();
+      this.cb.onSelectionChanged();
+    }
+  }
+}

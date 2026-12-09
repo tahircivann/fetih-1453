@@ -1,0 +1,270 @@
+import { ARMOR_TABLE, isSiegeUnit, type ProjectileKind } from '../content/units';
+import type { World } from '../ecs/world';
+import type { DomainEvent } from '../events';
+import { Cover, coverAgainst, hasLineOfSight, recomputeCover, type GameMap, type WallObstacle } from '../map';
+import type { Rng } from '../rng';
+import type { Squad } from '../squad';
+
+/** Yıkılabilir sur parçası: harita özelliğine (WallObstacle) bağlı can durumu. */
+export interface WallSegment {
+  id: number;
+  feature: WallObstacle;
+  hp: number;
+  maxHp: number;
+}
+
+/** Uçuştaki gülle / taş. Render bunları okuyup yay çizer, düştüğü yerde toz kaldırır. */
+export interface SiegeShot {
+  id: number;
+  kind: ProjectileKind;
+  shooterSquad: number;
+  faction: number;
+  fromX: number;
+  fromZ: number;
+  toX: number;
+  toZ: number;
+  fireTick: number;
+  arriveTick: number;
+  /** Hedef sur parçası (−1 = takıma atış). */
+  wallId: number;
+  /** Gülle surun gövdesine isabet etti mi. */
+  wallHit: boolean;
+  wallDamage: number;
+  splashRadius: number;
+  splashDamage: number;
+  suppression: number;
+  indirect: boolean;
+}
+
+/** Yakın zamanda düşen atış (render: toz bulutu). */
+export interface Impact {
+  id: number;
+  x: number;
+  z: number;
+  tick: number;
+  wall: boolean;
+}
+
+const SEGMENT_HP_PER_M = 250;
+const TOWER_HP = 2600;
+const GATE_HP = 2400;
+const FIRST_SHOT_DELAY = 60;
+const WALL_HIT_MARGIN = 0.9;
+const INDIRECT_COVER = 0.75;
+const HEAVY_COVER_SPLASH = 0.5;
+/** Alan hasarının moral etkisi bu yarıçapın katı kadar uzağa yayılır. */
+const SUPPRESSION_REACH = 2;
+
+/**
+ * Kuşatma sistemi: topçu / mancınık atışları, alan hasarı ve sur parçalarının yıkılması.
+ * Sur yıkılınca harita engelleri ve örtü güncellenir, yol bulma önbelleği temizlenir.
+ */
+export class SiegeSystem {
+  readonly walls: WallSegment[] = [];
+  readonly shots: SiegeShot[] = [];
+  readonly impacts: Impact[] = [];
+  /** Takımın son atış tick'i (render: geri tepme, duman). */
+  readonly lastFire = new Map<number, number>();
+  private cooldown = new Map<number, number>();
+  private nextId = 1;
+
+  constructor(
+    private map: GameMap,
+    private rng: Rng,
+    private onMapChanged: () => void,
+  ) {
+    for (const f of map.features) {
+      if (f.kind !== 'wall' || !f.destructible) continue;
+      const maxHp = f.tower ? TOWER_HP : f.gate ? GATE_HP : (f.maxX - f.minX) * SEGMENT_HP_PER_M;
+      this.walls.push({ id: this.walls.length, feature: f, hp: f.destroyed ? 0 : maxHp, maxHp });
+    }
+  }
+
+  isStanding(id: number): boolean {
+    const w = this.walls[id];
+    return !!w && !w.feature.destroyed;
+  }
+
+  /** Sur parçasının verilen noktaya en yakın kenar noktası. */
+  wallPoint(wall: WallSegment, x: number, z: number): [number, number] {
+    const f = wall.feature;
+    return [Math.max(f.minX, Math.min(f.maxX, x)), Math.max(f.minZ, Math.min(f.maxZ, z))];
+  }
+
+  /** Noktaya (yarıçap içinde) değen ayakta sur parçası. */
+  wallAt(x: number, z: number, margin = 1.2): WallSegment | null {
+    for (const w of this.walls) {
+      if (w.feature.destroyed) continue;
+      const f = w.feature;
+      if (x >= f.minX - margin && x <= f.maxX + margin && z >= f.minZ - margin && z <= f.maxZ + margin) return w;
+    }
+    return null;
+  }
+
+  update(world: World, squads: Squad[], tick: number, events: DomainEvent[], kill: (sq: Squad, e: number) => void) {
+    this.fire(world, squads, tick, events);
+    this.resolve(world, squads, tick, events, kill);
+    while (this.impacts.length && tick - this.impacts[0].tick > 60) this.impacts.shift();
+  }
+
+  private fire(world: World, squads: Squad[], tick: number, events: DomainEvent[]) {
+    for (const s of squads) {
+      const t = s.type;
+      if (!isSiegeUnit(t) || s.destroyed) continue;
+      const cd = this.cooldown.get(s.id) ?? FIRST_SHOT_DELAY;
+      if (cd > 0) {
+        this.cooldown.set(s.id, cd - 1);
+        continue;
+      }
+      if (s.moving || s.moraleState === 'bozgun') continue;
+      const [cx, cz, crew] = centroid(world, s);
+      if (crew < t.siege.crew) continue;
+
+      let aimX = 0;
+      let aimZ = 0;
+      let wallId = -1;
+      if (s.siegeWall >= 0 && !this.isStanding(s.siegeWall)) s.siegeWall = -1;
+      if (s.siegeWall >= 0) {
+        const wall = this.walls[s.siegeWall];
+        const [px, pz] = this.wallPoint(wall, cx, cz);
+        const d = Math.hypot(px - cx, pz - cz);
+        if (d > t.range || d < t.siege.minRange) continue;
+        // Surun gövdesine nişan al (kenarın 0.6 m içi)
+        const f = wall.feature;
+        aimX = Math.max(f.minX + 0.6, Math.min(f.maxX - 0.6, px));
+        aimZ = Math.max(f.minZ + 0.6, Math.min(f.maxZ - 0.6, pz));
+        wallId = wall.id;
+      } else if (s.currentTarget >= 0) {
+        const target = squads[s.currentTarget];
+        if (target.destroyed) continue;
+        const [tx, tz, n] = centroid(world, target);
+        if (!n) continue;
+        const d = Math.hypot(tx - cx, tz - cz);
+        if (d > t.range || d < t.siege.minRange) continue;
+        const onWall = target.members.some((e) => world.alive[e] && world.onWall[e] >= 0);
+        if (!t.siege.indirect && !hasLineOfSight(this.map, cx, cz, tx, tz, 0, onWall ? 3 : 0)) continue;
+        aimX = tx;
+        aimZ = tz;
+      } else {
+        continue;
+      }
+
+      const dist = Math.hypot(aimX - cx, aimZ - cz);
+      const spread = dist * t.siege.scatter * (s.moraleState === 'sarsilmis' ? 1.6 : 1) * (crew < t.size ? 1.25 : 1);
+      const a = this.rng.range(0, Math.PI * 2);
+      const r = spread * Math.sqrt(this.rng.next());
+      const toX = aimX + Math.cos(a) * r;
+      const toZ = aimZ + Math.sin(a) * r;
+      let wallHit = false;
+      if (wallId >= 0) {
+        const f = this.walls[wallId].feature;
+        wallHit = toX >= f.minX - WALL_HIT_MARGIN && toX <= f.maxX + WALL_HIT_MARGIN && toZ >= f.minZ - WALL_HIT_MARGIN && toZ <= f.maxZ + WALL_HIT_MARGIN;
+      }
+      this.shots.push({
+        id: this.nextId++,
+        kind: t.projectile,
+        shooterSquad: s.id,
+        faction: s.faction,
+        fromX: cx,
+        fromZ: cz,
+        toX,
+        toZ,
+        fireTick: tick,
+        arriveTick: tick + Math.max(2, Math.ceil((dist / t.projectileSpeed) * 20)),
+        wallId,
+        wallHit,
+        wallDamage: t.siege.wallDamage,
+        splashRadius: t.siege.splashRadius,
+        splashDamage: t.siege.splashDamage,
+        suppression: t.suppression,
+        indirect: t.siege.indirect,
+      });
+      this.cooldown.set(s.id, t.cooldown);
+      this.lastFire.set(s.id, tick);
+      events.push({ kind: 'TopAtesi', tick, squadId: s.id });
+    }
+  }
+
+  private resolve(world: World, squads: Squad[], tick: number, events: DomainEvent[], kill: (sq: Squad, e: number) => void) {
+    let write = 0;
+    for (const p of this.shots) {
+      if (p.arriveTick > tick) {
+        this.shots[write++] = p;
+        continue;
+      }
+      this.impacts.push({ id: p.id, x: p.toX, z: p.toZ, tick, wall: p.wallHit });
+      if (p.wallHit && this.isStanding(p.wallId)) this.damageWall(this.walls[p.wallId], p.wallDamage, tick, events);
+      this.splash(world, squads, p, tick, kill);
+    }
+    this.shots.length = write;
+  }
+
+  private splash(world: World, squads: Squad[], p: SiegeShot, tick: number, kill: (sq: Squad, e: number) => void) {
+    const r = p.splashRadius;
+    for (const s of squads) {
+      if (s.destroyed || s.faction === p.faction) continue;
+      let near = false;
+      for (const e of s.members) {
+        if (!world.alive[e]) continue;
+        const d = Math.hypot(world.posX[e] - p.toX, world.posZ[e] - p.toZ);
+        if (d > r * SUPPRESSION_REACH) continue;
+        near = true;
+        if (d > r) continue;
+        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor];
+        const cover = coverAgainst(this.map, world.posX[e], world.posZ[e], p.fromX, p.fromZ);
+        if (p.indirect) {
+          if (cover !== Cover.Yok) dmg *= INDIRECT_COVER;
+        } else if (cover === Cover.Agir) dmg *= HEAVY_COVER_SPLASH;
+        world.hp[e] -= dmg;
+        if (world.hp[e] <= 0) kill(s, e);
+      }
+      if (near) {
+        s.morale = Math.max(0, s.morale - p.suppression);
+        s.lastSuppressedTick = tick;
+      }
+    }
+  }
+
+  /** Sur parçasına hasar; can bitince parça yıkılır ve gedik açılır. */
+  damageWall(wall: WallSegment, amount: number, tick: number, events: DomainEvent[]) {
+    const before = wall.hp / wall.maxHp;
+    wall.hp = Math.max(0, wall.hp - amount);
+    const after = wall.hp / wall.maxHp;
+    if (wall.hp <= 0) {
+      this.breach(wall);
+      const f = wall.feature;
+      events.push({ kind: 'SurYikildi', tick, wallId: wall.id, x: (f.minX + f.maxX) / 2, z: (f.minZ + f.maxZ) / 2 });
+      return;
+    }
+    for (const th of [0.75, 0.5, 0.25]) {
+      if (before > th && after <= th) events.push({ kind: 'SurHasarAldi', tick, wallId: wall.id, hpPct: Math.round(after * 100) });
+    }
+  }
+
+  private breach(wall: WallSegment) {
+    const f = wall.feature;
+    f.destroyed = true;
+    const { width } = this.map;
+    for (let z = f.minZ; z < f.maxZ; z++) {
+      for (let x = f.minX; x < f.maxX; x++) {
+        this.map.blocked[z * width + x] = 0;
+        this.map.losBlocked[z * width + x] = 0;
+      }
+    }
+    recomputeCover(this.map);
+    this.onMapChanged();
+  }
+}
+
+function centroid(world: World, s: Squad): [number, number, number] {
+  let x = 0;
+  let z = 0;
+  let n = 0;
+  for (const e of s.members) {
+    if (!world.alive[e]) continue;
+    x += world.posX[e];
+    z += world.posZ[e];
+    n++;
+  }
+  return n ? [x / n, z / n, n] : [s.goalX, s.goalZ, 0];
+}

@@ -1,0 +1,354 @@
+import type { NetClient, OnlineEvent } from '../net/online';
+import { PeerGuest, PeerHost } from '../net/peer';
+import { CONTROLS_HTML } from './controls';
+import { EMBLEMS, ICONS } from './icons';
+import { DIFFICULTIES, QUALITY_PRESETS, type Difficulty, type MatchConfig, type Quality, type Settings, type SettingsStore } from './settings';
+
+/** Ana menü (oyun açılışı) ya da duraklatma menüsü (maç içinde Esc). */
+export type MenuMode = 'title' | 'pause';
+type Screen = 'main' | 'setup' | 'settings' | 'controls' | 'online';
+
+export interface MenuActions {
+  onStart: (m: MatchConfig) => void;
+  onResume: () => void;
+  onRestart: () => void;
+  onMainMenu: () => void;
+}
+
+const SIDES = [
+  {
+    name: 'Osmanlı',
+    role: 'Kuşatan taraf',
+    text: 'Vadiyi ele geçir, Şahi Topu ile surda gedik aç, Yeniçeri ile şehre hücum et.',
+  },
+  {
+    name: 'Bizans',
+    role: 'Savunan taraf',
+    text: 'Surları ve kapıyı tut, mancınıkla kuşatma hattını dağıt, vadideki noktaları bırakma.',
+  },
+];
+
+export class Menu {
+  private el: HTMLDivElement;
+  private screen: Screen = 'main';
+  private open = false;
+  private faction = 0;
+  private difficulty: Difficulty = 'normal';
+  /** Çevrim içi lobi: menüde açılan bağlantı ve oda durumu. */
+  private client: NetClient | null = null;
+  private busy = false;
+  private lobby: {
+    room?: string;
+    token?: string;
+    faction?: number;
+    host?: boolean;
+    players: { faction: number; connected: boolean }[];
+    error: string;
+  } = { players: [], error: '' };
+
+  constructor(
+    root: HTMLElement,
+    private mode: MenuMode,
+    private store: SettingsStore,
+    private actions: MenuActions,
+    /** Duraklatma menüsü çevrim içi maçta: oyun durmaz, yeniden başlatma yok. */
+    private online = false,
+  ) {
+    this.el = document.createElement('div');
+    this.el.id = 'menu';
+    this.el.className = `menu ${mode} hidden`;
+    root.appendChild(this.el);
+    this.el.addEventListener('click', (e) => this.onClick(e));
+    this.el.addEventListener('input', (e) => this.onInput(e));
+    this.el.addEventListener('keydown', (e) => {
+      const t = e.target as HTMLElement;
+      if (!t.matches('input.code')) return;
+      e.stopPropagation(); // oyun kısayolları (Z, X, H…) yazarken tetiklenmesin
+      if (e.key === 'Enter') (this.el.querySelector('[data-act="join"]') as HTMLButtonElement | null)?.click();
+    });
+  }
+
+  get isOpen() {
+    return this.open;
+  }
+
+  show(screen: Screen = 'main') {
+    this.open = true;
+    this.screen = screen;
+    this.el.classList.remove('hidden');
+    this.render();
+  }
+
+  hide() {
+    this.open = false;
+    this.el.classList.add('hidden');
+  }
+
+  /** Esc: alt ekrandan geri, duraklatma ana ekranından oyuna dön. true = olay tüketildi. */
+  back(): boolean {
+    if (!this.open) return false;
+    if (this.screen === 'online') this.leaveLobby();
+    if (this.screen !== 'main') this.show('main');
+    else if (this.mode === 'pause') this.actions.onResume();
+    return true;
+  }
+
+  private render() {
+    const body =
+      this.screen === 'setup'
+        ? this.setupHtml()
+        : this.screen === 'settings'
+          ? this.settingsHtml(this.store.get())
+          : this.screen === 'controls'
+            ? this.controlsHtml()
+            : this.screen === 'online'
+              ? this.onlineHtml()
+              : this.mode === 'title'
+              ? this.titleHtml()
+              : this.pauseHtml();
+    this.el.innerHTML = body;
+  }
+
+  private titleHtml() {
+    return `<div class="mtitle">
+        <div class="memblems"><span class="osm">${EMBLEMS[0]}</span><span class="biz">${EMBLEMS[1]}</span></div>
+        <h1>Fetih <span>1453</span></h1>
+        <p class="sub">Lykos Vadisi · Konstantinopolis surları önünde</p>
+      </div>
+      <nav class="panel mnav">
+        <button data-go="setup" class="primary">Savaşa başla</button>
+        <button data-go="online">${ICONS.kilic} Çevrim içi oyna</button>
+        <button data-act="watch">${ICONS.goz} Yapay zekâ savaşını izle</button>
+        <button data-go="settings">${ICONS.ayar} Ayarlar</button>
+        <button data-go="controls">Kontroller</button>
+      </nav>
+      <p class="mfoot muted">Prototip · arka planda iki yapay zekâ çarpışıyor</p>`;
+  }
+
+  private pauseHtml() {
+    if (this.online)
+      return `<nav class="panel mnav pausebox">
+        <h3>Menü</h3>
+        <p class="muted mnote">Çevrim içi maçta oyun durmaz.</p>
+        <button data-act="resume" class="primary">Oyuna dön <kbd>Esc</kbd></button>
+        <button data-go="settings">${ICONS.ayar} Ayarlar</button>
+        <button data-go="controls">Kontroller</button>
+        <button data-act="mainmenu">Maçtan ayrıl</button>
+      </nav>`;
+    return `<nav class="panel mnav pausebox">
+        <h3>Duraklatıldı</h3>
+        <button data-act="resume" class="primary">Devam et <kbd>Esc</kbd></button>
+        <button data-go="settings">${ICONS.ayar} Ayarlar</button>
+        <button data-go="controls">Kontroller</button>
+        <button data-act="restart">Maçı yeniden başlat</button>
+        <button data-act="mainmenu">Ana menüye dön</button>
+      </nav>`;
+  }
+
+  private setupHtml() {
+    const sides = SIDES.map(
+      (s, i) => `<button class="side ${i === 0 ? 'osm' : 'biz'} ${this.faction === i ? 'on' : ''}" data-faction="${i}">
+        <span class="sem">${EMBLEMS[i]}</span><b>${s.name}</b><i>${s.role}</i><span class="muted">${s.text}</span></button>`,
+    ).join('');
+    const diffs = (Object.keys(DIFFICULTIES) as Difficulty[])
+      .map((d) => `<button data-diff="${d}" class="${this.difficulty === d ? 'on' : ''}">${DIFFICULTIES[d].label}</button>`)
+      .join('');
+    return `<div class="panel mbox">
+        <h3>Yeni savaş</h3>
+        <div class="field"><label>Taraf</label></div>
+        <div class="sides">${sides}</div>
+        <div class="field"><label>Zorluk</label><span class="seg">${diffs}</span><span class="muted note">${DIFFICULTIES[this.difficulty].note}</span></div>
+        <div class="field"><label>Harita</label><span>Lykos Vadisi</span><span class="muted note">nehir, köprüler, Theodosius surları</span></div>
+        <div class="actions"><button data-go="main">Geri</button><button data-act="start" class="primary">Başla</button></div>
+      </div>`;
+  }
+
+  private settingsHtml(s: Settings) {
+    const seg = (key: keyof Settings, opts: [string, string][], cur: string) =>
+      `<span class="seg">${opts.map(([v, l]) => `<button data-set="${key}" data-val="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</span>`;
+    const toggle = (key: keyof Settings, on: boolean) =>
+      `<button class="toggle ${on ? 'on' : ''}" data-set="${key}" data-val="${!on}" aria-pressed="${on}"><span></span></button>`;
+    const slider = (key: keyof Settings, v: number, min: number, max: number, step: number, fmt: (x: number) => string) =>
+      `<input type="range" data-slider="${key}" min="${min}" max="${max}" step="${step}" value="${v}"><output>${fmt(v)}</output>`;
+    const q = (Object.keys(QUALITY_PRESETS) as Quality[]).map((k) => [k, QUALITY_PRESETS[k].label] as [string, string]);
+    return `<div class="panel mbox settings">
+        <h3>Ayarlar</h3>
+        <h4>Görüntü</h4>
+        <div class="field"><label>Kalite</label>${seg('quality', q, s.quality)}<span class="muted note">çözünürlük ve gölge keskinliği</span></div>
+        <div class="field"><label>Gölgeler</label>${toggle('shadows', s.shadows)}</div>
+        <h4>Kamera</h4>
+        <div class="field"><label>Kaydırma hızı</label>${slider('cameraSpeed', s.cameraSpeed, 0.5, 2, 0.1, (x) => `${x.toFixed(1)}×`)}</div>
+        <div class="field"><label>Kenar kaydırma</label>${toggle('edgeScroll', s.edgeScroll)}<span class="muted note">fare ekran kenarına gidince kamera kayar</span></div>
+        <div class="field"><label>Döndürmeyi ters çevir</label>${toggle('invertRotate', s.invertRotate)}<span class="muted note">Q/E ve orta tuş</span></div>
+        <h4>Arayüz</h4>
+        <div class="field"><label>Arayüz boyutu</label>${slider('uiScale', s.uiScale, 0.8, 1.25, 0.05, (x) => `%${Math.round(x * 100)}`)}</div>
+        <div class="field"><label>Takım etiketleri</label>${toggle('labels', s.labels)}</div>
+        <div class="field"><label>Menzil çemberi</label>${toggle('rangeRings', s.rangeRings)}<span class="muted note">seçili menzilli takımda</span></div>
+        <div class="field"><label>Performans bilgisi</label>${toggle('perfInfo', s.perfInfo)}<span class="muted note">FPS ve simülasyon süresi (F3)</span></div>
+        <div class="actions"><button data-act="reset">Varsayılanlar</button><button data-go="main" class="primary">Tamam</button></div>
+      </div>`;
+  }
+
+  private onlineHtml() {
+    const L = this.lobby;
+    const c = this.client;
+    const err = L.error ? `<p class="bad">${L.error}</p>` : '';
+    if (!L.room) {
+      const offline = this.busy && c && !L.error ? `<p class="muted">Bağlanılıyor…</p>` : '';
+      const sides = SIDES.map(
+        (s, i) => `<button data-faction="${i}" class="${this.faction === i ? 'on' : ''}">${s.name}</button>`,
+      ).join('');
+      return `<div class="panel mbox online">
+        <h3>Çevrim içi oyna</h3>
+        ${offline}${err}
+        <h4>Oda kur</h4>
+        <div class="field"><label>Senin tarafın</label><span class="seg">${sides}</span><button data-act="create" class="primary">Oda kur</button></div>
+        <h4>Arkadaşının odasına katıl</h4>
+        <div class="field"><label>Oda kodu</label><input class="code" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false"><button data-act="join" class="primary">Katıl</button></div>
+        <p class="muted mnote">Odayı kuran, oyunun adresini ve oda kodunu arkadaşına gönderir; arkadaşı adresi açıp kodla katılır.
+        Bağlantı iki tarayıcı arasında doğrudan kurulur, araya sunucu girmez. Odayı kuranın sekmesi maç boyunca açık kalmalı.
+        En iyi sonuç için ikiniz de Chrome kullanın.</p>
+        <div class="actions"><button data-act="leave">Geri</button></div>
+      </div>`;
+    }
+    const slot = (f: number) => {
+      const p = L.players.find((x) => x.faction === f);
+      const who = !p ? '<span class="muted">bekleniyor…</span>' : f === L.faction ? '<b>sen</b>' : p.connected ? '<b>rakip hazır</b>' : '<span class="warn">bağlantı koptu</span>';
+      return `<div class="pslot ${f === 0 ? 'osm' : 'biz'}"><span class="sem">${EMBLEMS[f]}</span><b>${SIDES[f].name}</b>${who}</div>`;
+    };
+    const full = L.players.length === 2;
+    return `<div class="panel mbox online">
+        <h3>Oda ${L.room}</h3>
+        ${err}
+        <div class="roomcode">${L.room}</div>
+        ${
+          L.host
+            ? `<p class="center">Abine bu adresi ve kodu gönder:<br><span class="link">${location.origin}</span> <button data-act="copy">Kopyala</button></p>`
+            : ''
+        }
+        <div class="pslots">${slot(0)}${slot(1)}</div>
+        <div class="actions"><button data-act="leave">Odadan çık</button>${
+          L.host
+            ? `<button data-act="begin" class="primary" ${full ? '' : 'disabled'}>Maçı başlat</button>`
+            : '<span class="muted">Odayı kuranın başlatması bekleniyor…</span>'
+        }</div>
+      </div>`;
+  }
+
+  /** Lobi bağlantısını kurar (kurucu ya da konuk) ve olaylarını dinler. */
+  private attach(c: NetClient) {
+    this.client?.close();
+    this.client = c;
+    this.busy = true;
+    c.onEvent = (e: OnlineEvent) => {
+      if (this.client !== c) return;
+      const L = this.lobby;
+      if (e.t === 'joined') {
+        Object.assign(L, { room: e.room, token: e.token, faction: e.faction, host: e.host, error: '' });
+        this.busy = false;
+      } else if (e.t === 'room') L.players = e.players;
+      else if (e.t === 'error') {
+        L.error = e.reason;
+        this.busy = false;
+        if (!L.room) {
+          c.close();
+          this.client = null;
+        }
+      } else if (e.t === 'closed' && L.room) {
+        L.error = L.host ? 'Rakibin bağlantısı koptu.' : 'Odayı kuranla bağlantı koptu.';
+        if (!L.host) {
+          c.close();
+          this.client = null;
+          Object.assign(L, { room: undefined, token: undefined, players: [] });
+        }
+      } else if (e.t === 'start' && L.room && L.token && L.faction !== undefined) {
+        this.actions.onStart({ faction: L.faction, difficulty: 'normal', online: { room: L.room, token: L.token, host: !!L.host } });
+        return;
+      }
+      if (this.open && this.screen === 'online') this.render();
+    };
+    this.render();
+  }
+
+  private leaveLobby() {
+    this.client?.close();
+    this.client = null;
+    this.lobby = { players: [], error: '' };
+    this.busy = false;
+  }
+
+  private controlsHtml() {
+    return `<div class="panel mbox controls"><h3>Kontroller</h3>${CONTROLS_HTML}
+        <div class="actions"><button data-go="main" class="primary">Geri</button></div></div>`;
+  }
+
+  private onClick(e: Event) {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    const d = b.dataset;
+    if (d.go) return this.show(d.go as Screen);
+    if (d.faction) {
+      this.faction = Number(d.faction);
+      return this.render();
+    }
+    if (d.diff) {
+      this.difficulty = d.diff as Difficulty;
+      return this.render();
+    }
+    if (d.set) {
+      const key = d.set as keyof Settings;
+      const v = d.val === 'true' ? true : d.val === 'false' ? false : d.val;
+      this.store.set({ [key]: v } as Partial<Settings>);
+      return this.render();
+    }
+    switch (d.act) {
+      case 'start':
+        return this.actions.onStart({ faction: this.faction, difficulty: this.difficulty });
+      case 'watch':
+        return this.actions.onStart({ faction: 0, difficulty: 'normal', watch: true });
+      case 'resume':
+        return this.actions.onResume();
+      case 'restart':
+        return this.actions.onRestart();
+      case 'mainmenu':
+        return this.actions.onMainMenu();
+      case 'create':
+        this.lobby.error = '';
+        return this.attach(new PeerHost({ faction: this.faction }));
+      case 'join': {
+        const code = (this.el.querySelector('input.code') as HTMLInputElement | null)?.value.trim().toUpperCase() ?? '';
+        if (code.length !== 4) {
+          this.lobby.error = 'Oda kodu 4 harf.';
+          return this.render();
+        }
+        this.lobby.error = '';
+        const g = new PeerGuest(code);
+        g.send({ t: 'join', room: code });
+        return this.attach(g);
+      }
+      case 'begin':
+        return this.client?.send({ t: 'start' });
+      case 'copy':
+        void navigator.clipboard?.writeText(`${location.origin}  (oda kodu: ${this.lobby.room})`);
+        b.textContent = 'Kopyalandı';
+        return;
+      case 'leave':
+        this.leaveLobby();
+        return this.show('main');
+      case 'reset':
+        this.store.reset();
+        return this.render();
+    }
+  }
+
+  /** Kaydırıcılar sürüklenirken anında uygulanır; ekran yeniden çizilmez (sürükleme kopmasın). */
+  private onInput(e: Event) {
+    const t = e.target as HTMLInputElement;
+    if (!t.dataset.slider) return;
+    const key = t.dataset.slider as keyof Settings;
+    const v = Number(t.value);
+    this.store.set({ [key]: v } as Partial<Settings>);
+    const out = t.nextElementSibling as HTMLOutputElement | null;
+    if (out) out.textContent = key === 'uiScale' ? `%${Math.round(v * 100)}` : `${v.toFixed(1)}×`;
+  }
+}

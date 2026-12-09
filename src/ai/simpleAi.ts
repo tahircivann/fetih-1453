@@ -1,0 +1,537 @@
+import type { Command } from '../sim/commands';
+import { isMeleeUnit, isSiegeUnit, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
+import { isReachable, nearestWalkable } from '../sim/nav/flowfield';
+import type { PointKind, StrategicPoint } from '../sim/map';
+import type { Simulation } from '../sim/simulation';
+import type { Squad } from '../sim/squad';
+import { BASE_GARRISON_RANGE } from '../sim/systems/defense';
+
+const THINK_INTERVAL = 40;
+const ENGAGE_RANGE = 28;
+/** Topçu, bu kadar gedik açılana kadar sur döver. */
+const WANTED_BREACHES = 2;
+const MAX_SIEGE = 2;
+/** Saldırmak için bölgedeki dost gücün düşman gücüne en az oranı. */
+const ENGAGE_RATIO = 0.75;
+const POWER_RADIUS = 25;
+const MIN_INFANTRY_FOR_SIEGE = 5;
+/** Sur savunması: kapı bu yakınlıktaki düşmana karşı kapanır, bu uzaklıkta kimse kalmayınca açılır. */
+const GATE_CLOSE_RANGE = 30;
+const GATE_OPEN_RANGE = 42;
+/** Surun bu kadar önüne gelen düşman, okçuları sura çıkarır. */
+const WALL_THREAT_RANGE = 25;
+const MAX_POSTED = 2;
+const MAX_CLIMBERS = 2;
+/** Toplanma: sahadaki gücü rakibinkinin bu oranının altındaysa takımlar üs önünde toplanır, birlikte çıkar. */
+const RALLY_RATIO = 0.6;
+const WAVE_SIZE = 3;
+const RALLY_RADIUS = 12;
+/** Birlikte çıkan dalga bu kadar süre toplanmaya geri çağrılmaz. */
+const WAVE_TICKS = 20 * 90;
+/** Merdiven, kule muhafızlarından bu kadar uzak bir parçaya dayanır. */
+const LADDER_TOWER_CLEARANCE = 10;
+/** Düşman ordugâh muhafızının yapay zekâ hesabındaki gücü (asker değeri cinsinden). */
+const GARRISON_POWER = 700;
+const POINT_VALUE: Record<PointKind, number> = { us: 0, zafer: 3, asker: 2, akce: 2, barut: 1.5 };
+
+/**
+ * Basit yapay zeka (strateji katmanı): noktaları değerine ve uzaklığına göre puanlar,
+ * takımları noktalara dağıtır, yakındaki düşmana saldırır, kaynak yettikçe üretir.
+ * Sim durumunu yalnızca okur, komutları oyuncu gibi kuyruğa verir → determinizm bozulmaz.
+ */
+export class SimpleAi {
+  private assigned = new Map<number, number>();
+  /** Toplanmadan birlikte çıkan takımlar → çıkış tick'i. */
+  private wave = new Map<number, number>();
+  private buildOrder: UnitTypeId[];
+
+  constructor(
+    private sim: Simulation,
+    readonly faction: number,
+    private issue: (command: Command) => void,
+  ) {
+    this.buildOrder =
+      faction === 1 ? ['milis', 'toksotes', 'skutatos', 'arbaletli', 'manganon'] : ['azap', 'okcu', 'yeniceri', 'tufekci', 'sahi'];
+  }
+
+  update() {
+    const tick = this.sim.tick;
+    if (tick % THINK_INTERVAL !== 0 || this.sim.winner >= 0) return;
+    this.produce();
+    this.reinforce();
+    if (this.faction === 1) this.defendWalls();
+    this.command();
+  }
+
+  // --- Sur savunması (Bizans) ---
+
+  /** Surun dış tarafında, sura yakın düşman askerlerinin merkezi ve sayısı. */
+  private wallThreat(): { x: number; n: number } {
+    const w = this.sim.world;
+    let x = 0;
+    let n = 0;
+    for (const o of this.sim.squads) {
+      if (o.faction === this.faction || o.destroyed) continue;
+      for (const e of o.members) {
+        if (!w.alive[e]) continue;
+        const z = w.posZ[e];
+        if (z < 100 && z > 100 - WALL_THREAT_RANGE) {
+          x += w.posX[e];
+          n++;
+        }
+      }
+    }
+    return { x: n ? x / n : 64, n };
+  }
+
+  /** Kapı, mevzi ve merdivene karşılık. */
+  private defendWalls() {
+    const r = this.sim.rampart;
+    const gate = r.gate();
+    if (gate && !gate.feature.destroyed && gate.feature.owner === this.faction) {
+      const f = gate.feature;
+      const gx = (f.minX + f.maxX) / 2;
+      const gz = f.minZ - 4;
+      const enemy = this.power(gx, gz, 1 - this.faction, GATE_CLOSE_RANGE);
+      const own = this.power(gx, gz, this.faction, GATE_CLOSE_RANGE);
+      if (f.open && enemy > 0 && enemy > own * ENGAGE_RATIO) this.issue({ kind: 'gate', faction: this.faction, open: false });
+      else if (!f.open && (this.power(gx, gz, 1 - this.faction, GATE_OPEN_RANGE) === 0 || own > enemy * 1.5)) {
+        this.issue({ kind: 'gate', faction: this.faction, open: true });
+      }
+    }
+    const threat = this.wallThreat();
+    const own = this.ownSquads();
+    // Merdivene karşılık: o parçaya içerideki en yakın piyadeyi çıkar
+    for (const o of this.sim.squads) {
+      if (o.faction === this.faction || o.destroyed || o.post < 0 || o.postMode !== 'ladder') continue;
+      if (own.some((s) => s.post === o.post)) continue;
+      const wall = this.sim.siege.walls[o.post];
+      const [fx, fz] = r.footPoint(wall, true);
+      let best: Squad | null = null;
+      let bestD = 40;
+      for (const s of own) {
+        if (isSiegeUnit(s.type) || s.post >= 0 || s.currentTarget >= 0) continue;
+        const [cx, cz] = this.centroid(s);
+        if (!r.isInside(wall, cx, cz)) continue;
+        const d = Math.hypot(cx - fx, cz - fz) - (isMeleeUnit(s.type) ? 10 : 0);
+        if (d < bestD) {
+          bestD = d;
+          best = s;
+        }
+      }
+      if (best) {
+        this.assigned.delete(best.id);
+        this.issue({ kind: 'mountWall', squadIds: [best.id], wallId: o.post });
+      }
+    }
+    // Okçuları sura çıkar: düşman sura yaklaşıyorsa içerideki boştaki menzilli takımlar
+    const posted = own.filter((s) => s.post >= 0).length;
+    if (threat.n < 3 || posted >= MAX_POSTED) return;
+    for (const s of own) {
+      if (posted >= MAX_POSTED) break;
+      if (isSiegeUnit(s.type) || isMeleeUnit(s.type) || s.post >= 0) continue;
+      const [cx, cz] = this.centroid(s);
+      if (cz < 103) continue;
+      let best = -1;
+      let bestD = Infinity;
+      for (const w of this.sim.siege.walls) {
+        if (!r.canPost(w.id) || own.some((o) => o.post === w.id)) continue;
+        const d = Math.abs((w.feature.minX + w.feature.maxX) / 2 - threat.x) + Math.abs((w.feature.minX + w.feature.maxX) / 2 - cx) * 0.3;
+        if (d < bestD) {
+          bestD = d;
+          best = w.id;
+        }
+      }
+      if (best >= 0) {
+        this.assigned.delete(s.id);
+        this.issue({ kind: 'mountWall', squadIds: [s.id], wallId: best });
+        return; // her düşünmede bir takım
+      }
+    }
+  }
+
+  /** %60'ın altına düşmüş takımları, dost bölgedeyse tamamla. */
+  private reinforce() {
+    for (const s of this.ownSquads()) {
+      if (s.reinforcing) continue;
+      const alive = s.members.filter((e) => this.sim.world.alive[e]).length;
+      if (alive < s.type.size * 0.6 && !this.sim.reinforceBlocked(s, this.sim.tick)) {
+        this.issue({ kind: 'reinforce', squadIds: [s.id] });
+      }
+    }
+  }
+
+  private ownSquads(): Squad[] {
+    return this.sim.squads.filter((s) => s.faction === this.faction && this.sim.canCommand(s));
+  }
+
+  private produce() {
+    const f = this.sim.economy.factions[this.faction];
+    if (f.queue.length >= 2 || this.ownSquads().length >= 8) return;
+    const built = this.sim.squads.filter((s) => s.faction === this.faction).length;
+    let next = this.buildOrder[built % this.buildOrder.length];
+    const siege =
+      this.sim.squads.filter((s) => s.faction === this.faction && !s.destroyed && isSiegeUnit(s.type)).length +
+      f.queue.filter((q) => isSiegeUnit(UNIT_TYPES[q.unitType])).length;
+    const infantry = this.sim.squads.filter((s) => s.faction === this.faction && !s.destroyed && !isSiegeUnit(s.type)).length;
+    // Kuşatma silahı ancak onu koruyacak piyade varken
+    if (isSiegeUnit(UNIT_TYPES[next]) && (siege >= MAX_SIEGE || infantry < MIN_INFANTRY_FOR_SIEGE)) next = this.buildOrder[built % (this.buildOrder.length - 1)];
+    const r = f.resources;
+    const affordable = (id: UnitTypeId) => {
+      const c = UNIT_TYPES[id].cost;
+      return r.asker >= c.asker && r.akce >= c.akce && r.barut >= c.barut;
+    };
+    if (!affordable(next)) {
+      // Sıradaki birime akçe / barut yetmiyor ama asker birikiyorsa: alınabilen en pahalı piyadeyi üret
+      const alt = this.buildOrder
+        .filter((id) => !isSiegeUnit(UNIT_TYPES[id]) && affordable(id))
+        .sort((a, b) => UNIT_TYPES[b].cost.asker + UNIT_TYPES[b].cost.akce - (UNIT_TYPES[a].cost.asker + UNIT_TYPES[a].cost.akce))[0];
+      if (!alt || r.asker < UNIT_TYPES[next].cost.asker * 2) return;
+      next = alt;
+    }
+    this.issue({ kind: 'produce', faction: this.faction, unitType: next });
+  }
+
+  private centroid(s: Squad): [number, number] {
+    const w = this.sim.world;
+    let x = 0;
+    let z = 0;
+    let n = 0;
+    for (const e of s.members) {
+      if (!w.alive[e]) continue;
+      x += w.posX[e];
+      z += w.posZ[e];
+      n++;
+    }
+    return [x / n, z / n];
+  }
+
+  private command() {
+    const terr = this.sim.territory;
+    const counts = new Map<number, number>();
+    for (const [sq, p] of this.assigned) {
+      if (this.sim.squads[sq].destroyed) this.assigned.delete(sq);
+      else counts.set(p, (counts.get(p) ?? 0) + 1);
+    }
+
+    const rally = this.updateRally();
+    for (const s of this.ownSquads()) {
+      if (isSiegeUnit(s.type)) {
+        this.commandSiege(s);
+        continue;
+      }
+      if (s.post >= 0) {
+        this.commandPosted(s);
+        continue;
+      }
+      if (s.siegeWall >= 0) continue; // kapıyı zorluyor
+      if (s.currentTarget >= 0 || s.attackTarget >= 0) continue; // çatışmada
+      const [cx, cz] = this.centroid(s);
+
+      // Yakındaki düşmana saldır — ama bölgede düşman açıkça güçlüyse tek başına dalma, toplan
+      const enemy = this.nearestEnemy(cx, cz);
+      if (enemy && enemy.d < ENGAGE_RANGE) {
+        const [ex, ez] = this.centroid(enemy.squad);
+        if (this.power(ex, ez, this.faction) >= this.enemyPower(ex, ez) * ENGAGE_RATIO) {
+          this.issue({ kind: 'attack', squadIds: [s.id], targetId: enemy.squad.id });
+          continue;
+        }
+        if (this.fallBack(s, cx, cz)) continue;
+      }
+
+      // Geride kalan taraf: dalgaya katılmamış takımlar üs önünde toplanır
+      if (rally && !this.wave.has(s.id)) {
+        const [rx, rz] = this.rallyPoint();
+        this.assigned.delete(s.id);
+        if (Math.hypot(cx - rx, cz - rz) > RALLY_RADIUS * 0.6 && !s.moving) {
+          const enemyBase = this.sim.base(1 - this.faction);
+          this.issue({ kind: 'move', squadIds: [s.id], x: rx, z: rz, faceX: enemyBase.x - rx, faceZ: enemyBase.z - rz });
+        }
+        continue;
+      }
+
+      const current = this.assigned.get(s.id);
+      if (current !== undefined) {
+        const st = terr.state[current];
+        const p = terr.points[current];
+        const done = st.owner === this.faction && st.contested !== 1 - this.faction;
+        const near = Math.hypot(cx - p.x, cz - p.z) < 5;
+        // Yol kapandı (kapı kapandı): sura dayanıp beklemek yerine merdiven ya da başka hedef
+        if (!done && !near && !this.reachable(p, cx, cz)) {
+          if (this.enterCity(s, p, cx, cz)) continue;
+          this.assigned.delete(s.id);
+          counts.set(current, (counts.get(current) ?? 1) - 1);
+        } else if (!done && (s.moving || near)) continue;
+        else if (!done && !s.moving && !near) {
+          this.moveTo(s, p);
+          continue;
+        } else if (this.assigned.has(s.id)) {
+          this.assigned.delete(s.id);
+          counts.set(current, (counts.get(current) ?? 1) - 1);
+        }
+      }
+
+      const target = this.pickPoint(cx, cz, counts, s);
+      if (target) {
+        this.assigned.set(s.id, target.id);
+        counts.set(target.id, (counts.get(target.id) ?? 0) + 1);
+        if (!this.enterCity(s, target, cx, cz)) this.moveTo(s, target);
+      }
+    }
+  }
+
+  /** Tarafın sahadaki toplam gücü (bozgundakiler hariç). */
+  private totalPower(faction: number): number {
+    return this.power(0, 0, faction, Infinity);
+  }
+
+  /** Toplanma yeri: ordugâhın 14 m önü. */
+  private rallyPoint(): [number, number] {
+    const b = this.sim.base(this.faction);
+    const e = this.sim.base(1 - this.faction);
+    const len = Math.hypot(e.x - b.x, e.z - b.z) || 1;
+    return [b.x + ((e.x - b.x) / len) * 14, b.z + ((e.z - b.z) / len) * 14];
+  }
+
+  /**
+   * Toplanma: güç oranı düşükse true. Üs önünde WAVE_SIZE takım birikince hepsi aynı hedefe birlikte çıkar.
+   */
+  private updateRally(): boolean {
+    const tick = this.sim.tick;
+    for (const [id, t] of this.wave) if (this.sim.squads[id].destroyed || tick - t > WAVE_TICKS) this.wave.delete(id);
+    const rally = this.totalPower(this.faction) < this.totalPower(1 - this.faction) * RALLY_RATIO;
+    if (!rally) {
+      this.wave.clear();
+      return false;
+    }
+    const [rx, rz] = this.rallyPoint();
+    const gathered = this.ownSquads().filter((s) => {
+      if (isSiegeUnit(s.type) || s.post >= 0 || this.wave.has(s.id)) return false;
+      const [cx, cz] = this.centroid(s);
+      return Math.hypot(cx - rx, cz - rz) < RALLY_RADIUS;
+    });
+    if (gathered.length < WAVE_SIZE) return true;
+    const counts = new Map<number, number>();
+    const target = this.pickPoint(rx, rz, counts, gathered.find((s) => !isMeleeUnit(s.type)));
+    if (!target) return true;
+    for (const s of gathered) {
+      this.wave.set(s.id, tick);
+      this.assigned.set(s.id, target.id);
+      this.moveTo(s, target);
+    }
+    return true;
+  }
+
+  /** Nokta, takımın bulunduğu yerden yürüyerek ulaşılabilir mi (kapı kapalı, gedik yoksa şehir kapalıdır). */
+  private reachable(p: StrategicPoint, x: number, z: number): boolean {
+    const [px, pz] = nearestWalkable(this.sim.map, p.x, p.z);
+    return isReachable(this.sim.flow.get(Math.floor(px), Math.floor(pz)), this.sim.map, x, z);
+  }
+
+  /**
+   * Kapalı şehre giriş: yakın dövüş takımı, kuleler susturulmuşsa kapıyı zorlar; değilse kulelerden uzak bir parçaya merdiven dayar.
+   * Komut verildiyse true.
+   */
+  private enterCity(s: Squad, p: StrategicPoint, cx: number, cz: number): boolean {
+    if (!isMeleeUnit(s.type) || this.reachable(p, cx, cz)) return false;
+    // Aynı anda en fazla iki takım tırmanır / kapı zorlar
+    const busy = this.ownSquads().filter((o) => o.id !== s.id && (o.postMode === 'ladder' || o.siegeWall === this.sim.rampart.gateId)).length;
+    if (busy >= MAX_CLIMBERS) return false;
+    const r = this.sim.rampart;
+    const siege = this.sim.siege;
+    const towers = siege.walls.filter((w) => w.feature.tower);
+    const gate = r.gate();
+    if (gate && !gate.feature.destroyed && towers.every((t) => t.feature.destroyed)) {
+      this.issue({ kind: 'attackWall', squadIds: [s.id], wallId: gate.id });
+      return true;
+    }
+    let best = -1;
+    let bestScore = Infinity;
+    for (const w of siege.walls) {
+      const f = w.feature;
+      if (!r.canPost(w.id) || f.tower) continue;
+      const wx = (f.minX + f.maxX) / 2;
+      const nearTower = towers.some((t) => !t.feature.destroyed && Math.max(t.feature.minX - f.maxX, f.minX - t.feature.maxX) < LADDER_TOWER_CLEARANCE);
+      if (nearTower) continue;
+      const score = Math.abs(wx - p.x) + Math.abs(wx - cx) * 0.5;
+      if (score < bestScore) {
+        bestScore = score;
+        best = w.id;
+      }
+    }
+    if (best < 0) return false;
+    this.issue({ kind: 'mountWall', squadIds: [s.id], wallId: best });
+    return true;
+  }
+
+  /** Mevzideki takım: tırmanış bitince şehre in; savunmadaki okçu tehdit kalmayınca surdan iner. */
+  private commandPosted(s: Squad) {
+    if (s.postPhase !== 'held') return;
+    if (s.postMode === 'ladder') {
+      const pid = this.assigned.get(s.id);
+      const p = pid !== undefined ? this.sim.territory.points[pid] : this.sim.base(1 - this.faction);
+      this.moveTo(s, p);
+      return;
+    }
+    if (this.faction === 1 && this.wallThreat().n === 0) {
+      // Tehdit geçti: sur üstündeki düşman tırmanıcı da yoksa in
+      const climbers = this.sim.squads.some((o) => o.faction !== this.faction && !o.destroyed && o.post === s.post);
+      if (!climbers) this.issue({ kind: 'move', squadIds: [s.id], x: s.goalX, z: s.goalZ + 4, faceX: 0, faceZ: -1 });
+    }
+  }
+
+  /**
+   * Kuşatma silahları: Osmanlı topu yeterince gedik açılana kadar düşman mahallelerinin önündeki suru döver;
+   * sonra topçu desteği verir. Bizans mancınığı önce düşman toplarını, sonra en yakın düşmanı döver.
+   */
+  private commandSiege(s: Squad) {
+    if (s.siegeWall >= 0 || s.attackTarget >= 0) return;
+    const [cx, cz] = this.centroid(s);
+    const siege = this.sim.siege;
+    const breaches = siege.walls.filter((w) => w.feature.destroyed).length;
+    if (this.faction === 0 && breaches < WANTED_BREACHES) {
+      // Hedef: sur arkasındaki, bizim olmayan noktaların önündeki parça
+      const terr = this.sim.territory;
+      const targets = terr.points.filter((p) => p.z > 100 && terr.state[p.id].owner !== this.faction);
+      let best = -1;
+      let bestScore = Infinity;
+      for (const w of siege.walls) {
+        if (w.feature.destroyed || w.feature.tower) continue;
+        const wx = (w.feature.minX + w.feature.maxX) / 2;
+        const toPoint = Math.min(...targets.map((p) => Math.abs(p.x - wx)), 60);
+        const score = toPoint + Math.hypot(wx - cx, 100 - cz) * 0.3;
+        if (score < bestScore) {
+          bestScore = score;
+          best = w.id;
+        }
+      }
+      if (best >= 0) {
+        this.issue({ kind: 'attackWall', squadIds: [s.id], wallId: best });
+        return;
+      }
+    }
+    let target: Squad | null = null;
+    let bestD = s.type.range;
+    for (const o of this.sim.squads) {
+      if (o.faction === this.faction || o.destroyed) continue;
+      const [ox, oz] = this.centroid(o);
+      // Düşman kuşatma silahlarına öncelik
+      const d = Math.hypot(ox - cx, oz - cz) - (isSiegeUnit(o.type) ? 25 : 0);
+      if (d < bestD) {
+        bestD = d;
+        target = o;
+      }
+    }
+    if (target) {
+      this.issue({ kind: 'attack', squadIds: [s.id], targetId: target.id });
+      return;
+    }
+    // Hedef yoksa: Bizans surun arkasında, Osmanlı en ileri dost noktanın gerisinde bekler
+    if (s.moving) return;
+    if (this.faction === 1) {
+      const hx = 62 + ((s.id % 3) - 1) * 14;
+      if (Math.hypot(cx - hx, cz - 108) > 6) this.issue({ kind: 'move', squadIds: [s.id], x: hx, z: 108, faceX: 0, faceZ: -1 });
+      return;
+    }
+    const terr = this.sim.territory;
+    const own = terr.points.filter((p) => terr.state[p.id].owner === this.faction && terr.state[p.id].connected);
+    const front = own.reduce((a, p) => (p.z > a.z ? p : a), own[0]);
+    if (front && Math.hypot(cx - front.x, cz - (front.z - 10)) > 8) {
+      this.issue({ kind: 'move', squadIds: [s.id], x: front.x, z: front.z - 10, faceX: 0, faceZ: 1 });
+    }
+  }
+
+  private pickPoint(x: number, z: number, counts: Map<number, number>, squad?: Squad): StrategicPoint | null {
+    const terr = this.sim.territory;
+    let best: StrategicPoint | null = null;
+    let bestScore = -Infinity;
+    for (const p of terr.points) {
+      if (p.baseOf !== undefined) continue;
+      const st = terr.state[p.id];
+      const threatened = st.owner === this.faction && (st.contested === 1 - this.faction || Math.abs(st.progress) < 100);
+      if (st.owner === this.faction && !threatened) continue;
+      // Menzilli takım kapalı şehre giremez (merdivenle yalnızca yakın dövüş piyadesi çıkar)
+      if (squad && !this.reachable(p, x, z)) {
+        if (!isMeleeUnit(squad.type)) continue;
+        const climbers = this.ownSquads().filter((o) => o.postMode === 'ladder' || o.siegeWall === this.sim.rampart.gateId).length;
+        if (climbers >= MAX_CLIMBERS) continue;
+      }
+      // İkmal hattını uzatan noktalar önce
+      const linked = p.links.some((l) => terr.state[l].owner === this.faction && terr.state[l].connected);
+      // Rakip zafer noktasında öndeyse sayaç bizden eriyor: zafer noktaları acil
+      const urgent = p.kind === 'zafer' && terr.victoryPointsHeld(1 - this.faction) > terr.victoryPointsHeld(this.faction) ? 3 : 0;
+      // Noktada bizden güçlü düşman varsa oraya tek tek yürüme
+      const own = this.power(p.x, p.z, this.faction) + (counts.get(p.id) ?? 0) * 450;
+      const enemy = this.enemyPower(p.x, p.z);
+      const danger = enemy > own * ENGAGE_RATIO ? Math.min(6, (enemy - own) / 400) : 0;
+      const score =
+        POINT_VALUE[p.kind] + urgent - danger + (linked ? 1.5 : 0) + (threatened ? 2 : 0) - Math.hypot(p.x - x, p.z - z) / 25 - 1.5 * (counts.get(p.id) ?? 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  /** Bölgedeki düşman gücü: askerler + ordugâh muhafızı (menzilindeyse). */
+  private enemyPower(x: number, z: number): number {
+    const b = this.sim.base(1 - this.faction);
+    const guard = Math.hypot(b.x - x, b.z - z) < BASE_GARRISON_RANGE ? GARRISON_POWER : 0;
+    return this.power(x, z, 1 - this.faction) + guard;
+  }
+
+  /** Bölgedeki (POWER_RADIUS) bir tarafın gücü: yaşayan askerlerin maliyet değeri toplamı. */
+  private power(x: number, z: number, faction: number, radius = POWER_RADIUS): number {
+    const w = this.sim.world;
+    let p = 0;
+    for (const o of this.sim.squads) {
+      if (o.faction !== faction || o.destroyed || o.moraleState === 'bozgun') continue;
+      const per = (o.type.cost.asker + o.type.cost.akce * 1.5) / o.type.size;
+      for (const e of o.members) {
+        if (w.alive[e] && Math.hypot(w.posX[e] - x, w.posZ[e] - z) < radius) p += per;
+      }
+    }
+    return p;
+  }
+
+  /** Geri çekil: en yakın bağlantılı dost noktaya (takviye ve toplanma yeri). */
+  private fallBack(s: Squad, cx: number, cz: number): boolean {
+    const terr = this.sim.territory;
+    let best: StrategicPoint | null = null;
+    let bestD = Infinity;
+    for (const p of terr.points) {
+      const st = terr.state[p.id];
+      if (st.owner !== this.faction || !st.connected) continue;
+      const d = Math.hypot(p.x - cx, p.z - cz);
+      if (d > 6 && d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    if (!best || s.moving) return !!best;
+    this.assigned.delete(s.id);
+    this.moveTo(s, best);
+    return true;
+  }
+
+  private nearestEnemy(x: number, z: number): { squad: Squad; d: number } | null {
+    const w = this.sim.world;
+    let best: { squad: Squad; d: number } | null = null;
+    for (const o of this.sim.squads) {
+      if (o.faction === this.faction || o.destroyed) continue;
+      for (const e of o.members) {
+        if (!w.alive[e]) continue;
+        const d = Math.hypot(w.posX[e] - x, w.posZ[e] - z);
+        if (!best || d < best.d) best = { squad: o, d };
+      }
+    }
+    return best;
+  }
+
+  private moveTo(s: Squad, p: StrategicPoint) {
+    const enemyBase = this.sim.base(1 - this.faction);
+    const off = ((s.id % 3) - 1) * 3;
+    this.issue({ kind: 'move', squadIds: [s.id], x: p.x + off, z: p.z, faceX: enemyBase.x - p.x, faceZ: enemyBase.z - p.z });
+  }
+}

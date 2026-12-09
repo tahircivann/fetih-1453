@@ -1,0 +1,116 @@
+import type { World } from '../ecs/world';
+import type { DomainEvent } from '../events';
+import type { GameMap, StrategicPoint } from '../map';
+import type { Squad } from '../squad';
+
+export const CAPTURE_RADIUS = 6;
+/** Nötr noktayı almak 15 sn (300 tick). */
+const CAPTURE_PER_TICK = 100 / 300;
+export const VICTORY_START = 500;
+export const DRAIN_PER_POINT = 0.2; // saniyede, fark başına (3 nokta farkı ≈ 14 dk, 2 nokta ≈ 21 dk)
+
+/**
+ * Nokta durumu. progress: +100 = tamamen Osmanlı, −100 = tamamen Bizans.
+ * owner: 0 Osmanlı, 1 Bizans, −1 nötr.
+ */
+export interface PointState {
+  owner: number;
+  progress: number;
+  /** Bu tick'te noktayı tutmaya çalışan taraf (−1 yok, 2 = çekişmeli). */
+  contested: number;
+  /** Tarafın üssüne ikmal hattıyla bağlı mı. */
+  connected: boolean;
+}
+
+/**
+ * Bölge sistemi: sancak noktalarının ele geçirilmesi, ikmal ağı bağlantısı ve zafer sayacı.
+ * Yalnızca sahibinin üssüne kesintisiz bağlı noktalar gelir üretir.
+ */
+export class TerritorySystem {
+  readonly state: PointState[];
+  readonly victory = [VICTORY_START, VICTORY_START];
+
+  constructor(private map: GameMap) {
+    this.state = map.points.map((p) => ({
+      owner: p.baseOf ?? -1,
+      progress: p.baseOf === 0 ? 100 : p.baseOf === 1 ? -100 : 0,
+      contested: -1,
+      connected: p.baseOf !== undefined,
+    }));
+  }
+
+  get points(): StrategicPoint[] {
+    return this.map.points;
+  }
+
+  update(world: World, squads: Squad[], tick: number, events: DomainEvent[]) {
+    for (const p of this.map.points) {
+      if (p.baseOf !== undefined) continue;
+      const st = this.state[p.id];
+      const present = [0, 0];
+      for (const s of squads) {
+        if (s.destroyed || s.moraleState === 'bozgun') continue;
+        if (this.squadNear(world, s, p)) present[s.faction]++;
+      }
+      st.contested = present[0] && present[1] ? 2 : present[0] ? 0 : present[1] ? 1 : -1;
+      if (st.contested !== 0 && st.contested !== 1) continue;
+      const side = st.contested;
+      const n = present[side];
+      const rate = CAPTURE_PER_TICK * Math.min(1.5, 1 + 0.25 * (n - 1));
+      st.progress = Math.max(-100, Math.min(100, st.progress + (side === 0 ? rate : -rate)));
+
+      // Düşman noktası: önce sıfıra indirilip nötrleşir, sonra ele geçirilir
+      if (st.owner !== -1 && st.owner !== side && (side === 0 ? st.progress >= 0 : st.progress <= 0)) {
+        events.push({ kind: 'NoktaNotrlesti', tick, pointId: p.id, previous: st.owner });
+        st.owner = -1;
+      }
+      if (st.owner === -1 && Math.abs(st.progress) >= 100) {
+        st.owner = side;
+        events.push({ kind: 'NoktaElegecti', tick, pointId: p.id, faction: side });
+      }
+    }
+    this.updateConnections();
+    if (tick % 20 === 0) this.drainVictory();
+  }
+
+  private squadNear(world: World, s: Squad, p: StrategicPoint): boolean {
+    for (const e of s.members) {
+      if (!world.alive[e] || world.onWall[e] >= 0) continue;
+      if (Math.hypot(world.posX[e] - p.x, world.posZ[e] - p.z) <= CAPTURE_RADIUS) return true;
+    }
+    return false;
+  }
+
+  /** Her tarafın üssünden kendi noktaları üzerinden BFS. */
+  private updateConnections() {
+    for (const st of this.state) st.connected = false;
+    for (const base of this.map.points) {
+      if (base.baseOf === undefined) continue;
+      const side = base.baseOf;
+      const queue = [base.id];
+      this.state[base.id].connected = true;
+      while (queue.length) {
+        const id = queue.shift()!;
+        for (const n of this.map.points[id].links) {
+          const st = this.state[n];
+          if (st.owner === side && !st.connected) {
+            st.connected = true;
+            queue.push(n);
+          }
+        }
+      }
+    }
+  }
+
+  victoryPointsHeld(side: number): number {
+    let n = 0;
+    for (const p of this.map.points) if (p.kind === 'zafer' && this.state[p.id].owner === side) n++;
+    return n;
+  }
+
+  private drainVictory() {
+    const diff = this.victoryPointsHeld(0) - this.victoryPointsHeld(1);
+    if (diff > 0) this.victory[1] = Math.max(0, this.victory[1] - diff * DRAIN_PER_POINT);
+    else if (diff < 0) this.victory[0] = Math.max(0, this.victory[0] + diff * DRAIN_PER_POINT);
+  }
+}

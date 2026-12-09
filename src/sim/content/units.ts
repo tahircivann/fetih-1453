@@ -1,0 +1,169 @@
+import { Faction } from '../ecs/world';
+
+/** İçerik bounded context'i: birim tanımları (ileride JSON'dan yüklenecek). Değerler ilk denge tahminidir. */
+export type ArmorType = 'hafif' | 'orta' | 'agir';
+export type DamageType = 'delici' | 'mermi' | 'kesici';
+export type ProjectileKind = 'ok' | 'kursun' | 'civata' | 'gulle' | 'tas';
+
+export interface UnitType {
+  id: string;
+  name: string;
+  faction: Faction;
+  size: number;
+  hp: number;
+  armor: ArmorType;
+  /** Menzil (m). */
+  range: number;
+  /** Atışlar arası süre (tick, 20 tick = 1 sn). */
+  cooldown: number;
+  /** 0–1, açık alanda ve yakın mesafede isabet. */
+  accuracy: number;
+  damage: number;
+  damageType: DamageType;
+  /** İsabet etsin etmesin hedef takımın moralinden düşen miktar. */
+  suppression: number;
+  projectile: ProjectileKind;
+  /** Mermi hızı (m/sn). */
+  projectileSpeed: number;
+  /** Hareket halinde ateş edebilir mi (ok: evet, cezalı; tüfek: hayır). */
+  fireOnMove: boolean;
+  /** Tüm takım aynı anda ateş eder. */
+  salvo: boolean;
+  cost: Cost;
+  /** Üretim süresi (tick). */
+  buildTicks: number;
+  /** Yakın dövüş: her birim dövüşebilir; menzilliler zayıf hançer / kısa kılıçla. */
+  melee: MeleeStats;
+  /** Kalkan taşır (görsel). */
+  shield: boolean;
+  /** Yürüme hızı çarpanı (varsayılan 1). */
+  speed?: number;
+  /** Kuşatma silahı: takım tek bir topu / mancınığı kullanır. */
+  siege?: SiegeStats;
+}
+
+export interface SiegeStats {
+  /** Sur parçasına isabette verilen hasar. */
+  wallDamage: number;
+  /** Alan hasarı yarıçapı (m) ve merkezdeki hasar. */
+  splashRadius: number;
+  splashDamage: number;
+  /** En kısa atış mesafesi (m). */
+  minRange: number;
+  /** Eğik atış: görüş hattı gerekmez (mancınık). */
+  indirect: boolean;
+  /** Mesafe başına sapma (m/m). */
+  scatter: number;
+  /** Silahı kullanmak için gereken en az mürettebat. */
+  crew: number;
+}
+
+/** Kuşatma silahı mı? */
+export function isSiegeUnit(t: UnitType): t is UnitType & { siege: SiegeStats } {
+  return t.siege !== undefined;
+}
+
+export interface MeleeStats {
+  damage: number;
+  /** Darbeler arası süre (tick). */
+  cooldown: number;
+  /** 0–1 isabet. */
+  skill: number;
+}
+
+/** Menzilsiz (saf yakın dövüş) birim mi? */
+export function isMeleeUnit(t: UnitType): boolean {
+  return t.range === 0;
+}
+
+const SIDEARM: MeleeStats = { damage: 6, cooldown: 30, skill: 0.4 };
+
+export interface Cost {
+  asker: number;
+  akce: number;
+  barut: number;
+}
+
+export const UNIT_TYPES = {
+  okcu: {
+    id: 'okcu', name: 'Okçu Ortası', faction: Faction.Osmanli, size: 6, hp: 80, armor: 'hafif',
+    range: 40, cooldown: 40, accuracy: 0.5, damage: 18, damageType: 'delici', suppression: 1.5,
+    projectile: 'ok', projectileSpeed: 32, fireOnMove: true, salvo: false,
+    cost: { asker: 200, akce: 40, barut: 0 }, buildTicks: 20 * 18,
+    melee: SIDEARM, shield: false,
+  },
+  tufekci: {
+    id: 'tufekci', name: 'Tüfekçi Yeniçeri', faction: Faction.Osmanli, size: 6, hp: 90, armor: 'orta',
+    range: 34, cooldown: 140, accuracy: 0.45, damage: 48, damageType: 'mermi', suppression: 5,
+    projectile: 'kursun', projectileSpeed: 180, fireOnMove: false, salvo: true,
+    cost: { asker: 280, akce: 80, barut: 10 }, buildTicks: 20 * 25,
+    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: false,
+  },
+  toksotes: {
+    id: 'toksotes', name: 'Toksotes', faction: Faction.Bizans, size: 5, hp: 80, armor: 'hafif',
+    range: 37, cooldown: 40, accuracy: 0.5, damage: 16, damageType: 'delici', suppression: 1.5,
+    projectile: 'ok', projectileSpeed: 32, fireOnMove: true, salvo: false,
+    cost: { asker: 200, akce: 50, barut: 0 }, buildTicks: 20 * 18,
+    melee: SIDEARM, shield: false,
+  },
+  arbaletli: {
+    id: 'arbaletli', name: 'Ceneviz Arbaletli', faction: Faction.Bizans, size: 4, hp: 110, armor: 'orta',
+    range: 35, cooldown: 80, accuracy: 0.6, damage: 40, damageType: 'delici', suppression: 3,
+    projectile: 'civata', projectileSpeed: 60, fireOnMove: false, salvo: false,
+    cost: { asker: 240, akce: 90, barut: 0 }, buildTicks: 20 * 22,
+    melee: { damage: 8, cooldown: 30, skill: 0.45 }, shield: true,
+  },
+  azap: {
+    id: 'azap', name: 'Azap Ortası', faction: Faction.Osmanli, size: 7, hp: 80, armor: 'hafif',
+    range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
+    projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
+    cost: { asker: 160, akce: 0, barut: 0 }, buildTicks: 20 * 15,
+    melee: { damage: 12, cooldown: 24, skill: 0.47 }, shield: true,
+  },
+  yeniceri: {
+    id: 'yeniceri', name: 'Yeniçeri Kılıç Ortası', faction: Faction.Osmanli, size: 6, hp: 110, armor: 'orta',
+    range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
+    projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
+    cost: { asker: 300, akce: 100, barut: 0 }, buildTicks: 20 * 26,
+    melee: { damage: 18, cooldown: 22, skill: 0.65 }, shield: false,
+  },
+  milis: {
+    id: 'milis', name: 'Şehir Milisi', faction: Faction.Bizans, size: 6, hp: 85, armor: 'hafif',
+    range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
+    projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
+    cost: { asker: 165, akce: 0, barut: 0 }, buildTicks: 20 * 14,
+    melee: { damage: 13, cooldown: 24, skill: 0.5 }, shield: true,
+  },
+  skutatos: {
+    id: 'skutatos', name: 'Skutatoi', faction: Faction.Bizans, size: 5, hp: 120, armor: 'agir',
+    range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
+    projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
+    cost: { asker: 260, akce: 60, barut: 0 }, buildTicks: 20 * 24,
+    melee: { damage: 17, cooldown: 25, skill: 0.6 }, shield: true,
+  },
+  sahi: {
+    id: 'sahi', name: 'Şahi Topu', faction: Faction.Osmanli, size: 4, hp: 80, armor: 'hafif',
+    range: 75, cooldown: 20 * 14, accuracy: 0.7, damage: 0, damageType: 'mermi', suppression: 25,
+    projectile: 'gulle', projectileSpeed: 70, fireOnMove: false, salvo: false,
+    cost: { asker: 300, akce: 150, barut: 60 }, buildTicks: 20 * 35,
+    melee: SIDEARM, shield: false, speed: 0.55,
+    siege: { wallDamage: 420, splashRadius: 3.5, splashDamage: 70, minRange: 20, indirect: false, scatter: 0.04, crew: 2 },
+  },
+  manganon: {
+    id: 'manganon', name: 'Mancınık', faction: Faction.Bizans, size: 4, hp: 80, armor: 'hafif',
+    range: 65, cooldown: 20 * 15, accuracy: 0.6, damage: 0, damageType: 'mermi', suppression: 18,
+    projectile: 'tas', projectileSpeed: 28, fireOnMove: false, salvo: false,
+    cost: { asker: 260, akce: 120, barut: 0 }, buildTicks: 20 * 30,
+    melee: SIDEARM, shield: false, speed: 0.6,
+    siege: { wallDamage: 120, splashRadius: 4, splashDamage: 50, minRange: 15, indirect: true, scatter: 0.08, crew: 2 },
+  },
+} satisfies Record<string, UnitType>;
+
+export type UnitTypeId = keyof typeof UNIT_TYPES;
+
+/** Hasar türü × zırh çarpanı. */
+export const ARMOR_TABLE: Record<DamageType, Record<ArmorType, number>> = {
+  delici: { hafif: 1, orta: 0.8, agir: 0.6 },
+  mermi: { hafif: 1, orta: 1, agir: 0.9 },
+  kesici: { hafif: 1, orta: 0.8, agir: 0.55 },
+};
