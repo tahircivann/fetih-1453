@@ -97,6 +97,66 @@ function rnd(min: number, max: number) { return min + Math.random() * (max - min
 
 // --- Ses efektleri ---
 
+export function playRifleShot() {
+  const c = ensureCtx();
+  const t = c.currentTime;
+  const vary = rnd(0.9, 1.1);
+
+  // Ani patlama: barut ateşleme (kısa, keskin)
+  const crack = shapedNoise(c, 0.04, (i, len) => {
+    const p = i / len;
+    return Math.exp(-15 * p);
+  });
+  const crackHp = c.createBiquadFilter();
+  crackHp.type = 'highpass';
+  crackHp.frequency.value = 1500 * vary;
+  const crackG = c.createGain();
+  crackG.gain.value = 0.4;
+  crack.connect(crackHp).connect(crackG).connect(sfxGain!);
+  sendToReverb(crackG);
+  crack.start(t);
+  crack.stop(t + 0.04);
+
+  // Orta frekans patlama gövdesi
+  const body = shapedNoise(c, 0.08, (i, len) => Math.exp(-10 * i / len));
+  const bodyBp = c.createBiquadFilter();
+  bodyBp.type = 'bandpass';
+  bodyBp.frequency.value = 800 * vary;
+  bodyBp.Q.value = 1.5;
+  const bodyG = c.createGain();
+  bodyG.gain.value = 0.3;
+  body.connect(bodyBp).connect(bodyG).connect(sfxGain!);
+  body.start(t);
+  body.stop(t + 0.08);
+
+  // Alt basınç: namlu patlaması
+  const sub = c.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(120 * vary, t);
+  sub.frequency.exponentialRampToValueAtTime(50, t + 0.12);
+  const subG = c.createGain();
+  subG.gain.setValueAtTime(0.2, t);
+  subG.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  sub.connect(subG).connect(sfxGain!);
+  sub.start(t);
+  sub.stop(t + 0.12);
+
+  // Duman kuyruğu
+  const tail = shapedNoise(c, 0.2, (i, len) => {
+    const p = i / len;
+    return p < 0.05 ? p / 0.05 : Math.exp(-5 * (p - 0.05));
+  });
+  const tailBp = c.createBiquadFilter();
+  tailBp.type = 'bandpass';
+  tailBp.frequency.value = 400;
+  tailBp.Q.value = 0.8;
+  const tailG = c.createGain();
+  tailG.gain.value = 0.1;
+  tail.connect(tailBp).connect(tailG).connect(sfxGain!);
+  tail.start(t + 0.01);
+  tail.stop(t + 0.21);
+}
+
 export function playSwordClash() {
   const c = ensureCtx();
   const t = c.currentTime;

@@ -17,7 +17,7 @@ import type { DomainEvent } from './sim/events';
 import { createLykosValley } from './sim/map';
 import { setupStandardMatch } from './sim/scenario';
 import { LocalCommandQueue, Simulation, TICK_DT } from './sim/simulation';
-import { initAudio, playArrowShoot, playCannonFire, playCatapultLaunch, playCharge, playDeath, playDefeat, playOrderGiven, playPointCaptured, playRouted, playSwordClash, playVictory, playWallCollapse, playWallHit, startMusic, isMusicPlaying } from './audio/engine';
+import { initAudio, playCannonFire, playCatapultLaunch, playRifleShot, playWallCollapse, playWallHit, startMusic, isMusicPlaying } from './audio/engine';
 import { Hud } from './ui/hud';
 import { ICONS } from './ui/icons';
 import { SquadLabels } from './ui/labels';
@@ -27,6 +27,11 @@ import { HASH_EVERY, NetCommandQueue, type NetClient, type OnlineEvent } from '.
 import { PeerGuest, PeerHost } from './net/peer';
 import { setSfxVolume, setMusicVolume, setMuted } from './audio/engine';
 import { DIFFICULTIES, QUALITY_PRESETS, SettingsStore, loadMatch, saveMatch, type MatchConfig } from './ui/settings';
+
+// --- Ses test paneli: ?ses parametresiyle açılır ---
+if (new URLSearchParams(location.search).has('ses')) {
+  import('./ui/soundTest').then((m) => m.mountSoundTestPanel());
+}
 
 // --- Maç kurulumu: ana menüden seçilen (oturumda saklı) ya da adres satırından (?basla, ?izle, ?taraf=1) ---
 const params = new URLSearchParams(location.search);
@@ -218,29 +223,24 @@ initAudio();
   };
   listeners.push((e) => {
     switch (e.kind) {
-      case 'TakimEmirAldi': if (sim.squads[e.squadId]?.faction === PLAYER) playOrderGiven(); break;
-      case 'TakimSaldiriyor': if (throttle('sword', 150)) playSwordClash(); break;
-      case 'TakimHucumEtti': if (throttle('charge', 400)) playCharge(); break;
       case 'TopAtesi': if (throttle('cannon', 200)) {
         const s = sim.squads[e.squadId];
-        if (s?.type.projectile === 'gulle') playCannonFire(); else playCatapultLaunch();
+        if (s?.type.projectile === 'gulle') playCannonFire();
+        else if (s?.type.projectile === 'kursun') playRifleShot();
+        else if (s?.type.projectile === 'tas') playCatapultLaunch();
       } break;
-      case 'AskerOldu': if (throttle('death', 80)) playDeath(); break;
-      case 'TakimBozgunaUgradi': if (throttle('rout', 500)) playRouted(); break;
       case 'SurDovuluyor': if (throttle('wallhit', 300)) playWallHit(); break;
       case 'SurYikildi': playWallCollapse(); break;
-      case 'NoktaElegecti': playPointCaptured(); break;
-      case 'MacBitti':
-        if (e.winner === PLAYER) playVictory(); else playDefeat();
-        break;
+      // --- Şimdilik kapalı ---
+      // case 'TakimEmirAldi': if (sim.squads[e.squadId]?.faction === PLAYER) playOrderGiven(); break;
+      // case 'TakimSaldiriyor': if (throttle('sword', 150)) playSwordClash(); break;
+      // case 'TakimHucumEtti': if (throttle('charge', 400)) playCharge(); break;
+      // case 'AskerOldu': if (throttle('death', 80)) playDeath(); break;
+      // case 'TakimBozgunaUgradi': if (throttle('rout', 500)) playRouted(); break;
+      // case 'NoktaElegecti': playPointCaptured(); break;
+      // case 'MacBitti': if (e.winner === PLAYER) playVictory(); else playDefeat(); break;
     }
   });
-
-  setInterval(() => {
-    if (paused || !sim.combat) return;
-    const hasArrows = sim.combat.projectiles.some((p) => p.kind === 'ok' && p.arriveTick > sim.tick);
-    if (hasArrows && throttle('arrow', 200)) playArrowShoot();
-  }, 250);
 }
 
 // Müzik: ilk savaş etkileşiminde başlar
