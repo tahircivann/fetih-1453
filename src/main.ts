@@ -17,6 +17,7 @@ import type { DomainEvent } from './sim/events';
 import { createLykosValley } from './sim/map';
 import { setupStandardMatch } from './sim/scenario';
 import { LocalCommandQueue, Simulation, TICK_DT } from './sim/simulation';
+import { initAudio, playArrowShoot, playCannonFire, playCatapultLaunch, playCharge, playDeath, playDefeat, playOrderGiven, playPointCaptured, playRouted, playSwordClash, playVictory, playWallCollapse, playWallHit, startMusic, isMusicPlaying } from './audio/engine';
 import { Hud } from './ui/hud';
 import { ICONS } from './ui/icons';
 import { SquadLabels } from './ui/labels';
@@ -24,6 +25,7 @@ import { Minimap } from './ui/minimap';
 import { Menu } from './ui/menu';
 import { HASH_EVERY, NetCommandQueue, type NetClient, type OnlineEvent } from './net/online';
 import { PeerGuest, PeerHost } from './net/peer';
+import { setSfxVolume, setMusicVolume, setMuted } from './audio/engine';
 import { DIFFICULTIES, QUALITY_PRESETS, SettingsStore, loadMatch, saveMatch, type MatchConfig } from './ui/settings';
 
 // --- Maç kurulumu: ana menüden seçilen (oturumda saklı) ya da adres satırından (?basla, ?izle, ?taraf=1) ---
@@ -203,6 +205,51 @@ window.addEventListener('keydown', (e) => {
 });
 renderWatch();
 listeners.push((e) => hud.onEvent(e));
+
+// --- Ses sistemi: domain event'leri sese çevirir ---
+initAudio();
+{
+  const lastPlayed: Record<string, number> = {};
+  const throttle = (key: string, minGap: number): boolean => {
+    const now = performance.now();
+    if (now - (lastPlayed[key] ?? 0) < minGap) return false;
+    lastPlayed[key] = now;
+    return true;
+  };
+  listeners.push((e) => {
+    switch (e.kind) {
+      case 'TakimEmirAldi': if (sim.squads[e.squadId]?.faction === PLAYER) playOrderGiven(); break;
+      case 'TakimSaldiriyor': if (throttle('sword', 150)) playSwordClash(); break;
+      case 'TakimHucumEtti': if (throttle('charge', 400)) playCharge(); break;
+      case 'TopAtesi': if (throttle('cannon', 200)) {
+        const s = sim.squads[e.squadId];
+        if (s?.type.projectile === 'gulle') playCannonFire(); else playCatapultLaunch();
+      } break;
+      case 'AskerOldu': if (throttle('death', 80)) playDeath(); break;
+      case 'TakimBozgunaUgradi': if (throttle('rout', 500)) playRouted(); break;
+      case 'SurDovuluyor': if (throttle('wallhit', 300)) playWallHit(); break;
+      case 'SurYikildi': playWallCollapse(); break;
+      case 'NoktaElegecti': playPointCaptured(); break;
+      case 'MacBitti':
+        if (e.winner === PLAYER) playVictory(); else playDefeat();
+        break;
+    }
+  });
+
+  setInterval(() => {
+    if (paused || !sim.combat) return;
+    const hasArrows = sim.combat.projectiles.some((p) => p.kind === 'ok' && p.arriveTick > sim.tick);
+    if (hasArrows && throttle('arrow', 200)) playArrowShoot();
+  }, 250);
+}
+
+// Müzik: ilk savaş etkileşiminde başlar
+listeners.push((e) => {
+  if (!isMusicPlaying() && (e.kind === 'TakimSaldiriyor' || e.kind === 'TopAtesi' || e.kind === 'TakimHucumEtti')) {
+    startMusic();
+  }
+});
+
 const minimap = new Minimap(hudRoot, sim, (x, z) => rts.lookAt(x, z));
 const selection: SelectionController = new SelectionController(
   canvas,
@@ -265,6 +312,9 @@ settings.subscribe((s) => {
   rts.invertRotate = s.invertRotate;
   labelsRoot.classList.toggle('off', !s.labels);
   ranges.group.visible = s.rangeRings;
+  setSfxVolume(s.sfxVolume);
+  setMusicVolume(s.musicVolume);
+  setMuted(s.muted);
   document.documentElement.style.setProperty('--ui', String(s.uiScale));
   hud.showDev = s.perfInfo;
 });

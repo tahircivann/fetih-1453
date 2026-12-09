@@ -14,6 +14,9 @@ export interface Settings {
   rangeRings: boolean;
   uiScale: number; // 0.8–1.25
   perfInfo: boolean;
+  sfxVolume: number; // 0–1
+  musicVolume: number; // 0–1
+  muted: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -26,6 +29,9 @@ export const DEFAULT_SETTINGS: Settings = {
   rangeRings: true,
   uiScale: 1,
   perfInfo: false,
+  sfxVolume: 0.6,
+  musicVolume: 0.3,
+  muted: false,
 };
 
 /** Kalite kademesinin çözünürlük ve gölge haritası karşılığı. */
@@ -64,6 +70,9 @@ function clampSettings(s: Settings): Settings {
     quality: q.includes(s.quality) ? s.quality : DEFAULT_SETTINGS.quality,
     cameraSpeed: Math.min(2, Math.max(0.5, Number(s.cameraSpeed) || 1)),
     uiScale: Math.min(1.25, Math.max(0.8, Number(s.uiScale) || 1)),
+    sfxVolume: Math.min(1, Math.max(0, Number(s.sfxVolume) ?? 0.6)),
+    musicVolume: Math.min(1, Math.max(0, Number(s.musicVolume) ?? 0.3)),
+    muted: !!s.muted,
   };
 }
 

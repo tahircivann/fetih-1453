@@ -180,6 +180,10 @@ export class Menu {
         <div class="field"><label>Kaydırma hızı</label>${slider('cameraSpeed', s.cameraSpeed, 0.5, 2, 0.1, (x) => `${x.toFixed(1)}×`)}</div>
         <div class="field"><label>Kenar kaydırma</label>${toggle('edgeScroll', s.edgeScroll)}<span class="muted note">fare ekran kenarına gidince kamera kayar</span></div>
         <div class="field"><label>Döndürmeyi ters çevir</label>${toggle('invertRotate', s.invertRotate)}<span class="muted note">Q/E ve orta tuş</span></div>
+        <h4>Ses</h4>
+        <div class="field"><label>Sessiz</label>${toggle('muted', s.muted)}</div>
+        <div class="field"><label>Efekt sesi</label>${slider('sfxVolume', s.sfxVolume, 0, 1, 0.05, (x) => `%${Math.round(x * 100)}`)}</div>
+        <div class="field"><label>Müzik</label>${slider('musicVolume', s.musicVolume, 0, 1, 0.05, (x) => `%${Math.round(x * 100)}`)}</div>
         <h4>Arayüz</h4>
         <div class="field"><label>Arayüz boyutu</label>${slider('uiScale', s.uiScale, 0.8, 1.25, 0.05, (x) => `%${Math.round(x * 100)}`)}</div>
         <div class="field"><label>Takım etiketleri</label>${toggle('labels', s.labels)}</div>
@@ -349,6 +353,6 @@ export class Menu {
     const v = Number(t.value);
     this.store.set({ [key]: v } as Partial<Settings>);
     const out = t.nextElementSibling as HTMLOutputElement | null;
-    if (out) out.textContent = key === 'uiScale' ? `%${Math.round(v * 100)}` : `${v.toFixed(1)}×`;
+    if (out) out.textContent = key === 'cameraSpeed' ? `${v.toFixed(1)}×` : `%${Math.round(v * 100)}`;
   }
 }
