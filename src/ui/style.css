@@ -107,6 +107,27 @@ kbd { display: inline-block; min-width: 16px; text-align: center; background: #3
 .toast.good { border-left: 3px solid var(--good); } .toast.good .ico { color: var(--good); }
 .toast.bad { border-left: 3px solid var(--bad); } .toast.bad .ico { color: var(--bad); }
 .toast.loot { border-left: 3px solid var(--gold); color: var(--gold); }
+.toast.tech { border-left: 3px solid #5cb8d2; color: #5cb8d2; }
+
+/* Teknoloji paneli */
+.tech { position: absolute; right: 8px; bottom: 260px; width: 220px; pointer-events: auto; background: var(--ink); border: 1px solid var(--gold-dim); border-radius: 6px; padding: 6px 8px; }
+.tech h3 { margin: 0 0 6px; font: 600 12px/1 var(--serif); color: var(--gold); display: flex; justify-content: space-between; align-items: center; }
+.tcards { display: flex; flex-direction: column; gap: 4px; }
+.tcard { display: flex; flex-direction: column; gap: 2px; background: var(--ink2); border: 1px solid #3a3022; border-radius: 4px; padding: 5px 7px; cursor: pointer; text-align: left; color: var(--text); font-size: 11px; }
+.tcard:hover:not(:disabled) { border-color: var(--gold-dim); }
+.tcard:disabled { opacity: 0.5; cursor: default; }
+.tcard.done { opacity: 0.6; border-color: var(--good); }
+.tcard.done .tnm::after { content: ' ✓'; color: var(--good); }
+.tcard.active { border-color: #5cb8d2; }
+.tnm { font-weight: 600; color: var(--gold); font-size: 12px; }
+.tdesc { color: var(--muted); font-size: 10px; }
+.tcosts { display: flex; gap: 6px; }
+.tcosts .c { display: flex; align-items: center; gap: 2px; font-size: 10px; }
+.ttime { color: var(--muted); font-size: 10px; }
+.tprog { margin-top: 4px; }
+.tprogbar { height: 4px; background: #3a3022; border-radius: 2px; overflow: hidden; }
+.tprogbar > div { height: 100%; background: #5cb8d2; transition: width 0.3s; }
+.tprog span { font-size: 10px; color: #5cb8d2; }
 .toast.out { opacity: 0; transform: translateY(-6px); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px) scale(0.97); } }
 

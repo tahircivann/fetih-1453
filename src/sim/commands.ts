@@ -57,6 +57,13 @@ export interface GateCommand {
   open: boolean;
 }
 
+/** Teknoloji araştır. */
+export interface ResearchCommand {
+  kind: 'research';
+  faction: number;
+  techId: string;
+}
+
 export type Command =
   | MoveCommand
   | StopCommand
@@ -65,7 +72,8 @@ export type Command =
   | ReinforceCommand
   | AttackWallCommand
   | MountWallCommand
-  | GateCommand;
+  | GateCommand
+  | ResearchCommand;
 
 export interface StampedCommand {
   tick: number;

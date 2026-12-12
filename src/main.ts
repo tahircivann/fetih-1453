@@ -164,6 +164,7 @@ const hud = new Hud(
   () => {
     if (selection.selected.size) playerIssue({ kind: 'reinforce', squadIds: [...selection.selected] });
   },
+  (techId) => playerIssue({ kind: 'research', faction: PLAYER, techId }),
 );
 // İzleme paneli: kumandayı yapay zekâya bırak / geri al, hız
 const watch = document.createElement('div');

@@ -16,6 +16,7 @@ import { RampartSystem, type SquadOrders } from './systems/rampart';
 import { SiegeSystem } from './systems/siege';
 import { TerritorySystem } from './systems/territory';
 import { HeadquartersSystem } from './systems/headquarters';
+import { TechSystem } from './systems/tech';
 import { hasClearLine, MovementSystem } from './systems/movement';
 
 export const TICK_RATE = 20;
@@ -51,6 +52,7 @@ export class Simulation {
   readonly defense: DefenseSystem;
   readonly rampart: RampartSystem;
   readonly hq: HeadquartersSystem;
+  readonly tech: TechSystem;
   /** Simülasyonun kendi harita kopyası (sur yıkılınca değişir). */
   readonly map: GameMap;
   /** Kazanan taraf (−1 = sürüyor). */
@@ -84,6 +86,7 @@ export class Simulation {
     this.defense = new DefenseSystem(map, this.siege, this.rng);
     this.rampart = new RampartSystem(map, this.siege, () => this.onMapChanged());
     this.hq = new HeadquartersSystem(map);
+    this.tech = new TechSystem();
     this.movement.topAt = (x, z) => this.rampart.walkwayAt(x, z);
     this.combat.wallCover = (id, fx, fz, onWall) => this.rampart.wallCover(id, fx, fz, onWall);
     this.siege.onSplash = (faction, x, z, dmg, tick, events) => {
@@ -99,6 +102,7 @@ export class Simulation {
       res.barut += loot.barut;
       events.push({ kind: 'Yagma', tick, faction: killer, ...loot });
     };
+    this.combat.damageMul = (faction, unitTypeId) => this.tech.damageMul(faction, unitTypeId as UnitTypeId);
   }
 
   /** Sur sisteminin takım hareketleri için kullandığı emirler. */
@@ -172,8 +176,9 @@ export class Simulation {
     };
     this.squads.push(squad);
     this.computeSlots(squad, type.size);
+    const hp = type.hp * this.tech.hpMul(type.faction, typeId);
     for (let i = 0; i < type.size; i++) {
-      const e = this.world.spawn(squad.slotX[i], squad.slotZ[i], type.faction, squad.id, i, type.hp);
+      const e = this.world.spawn(squad.slotX[i], squad.slotZ[i], type.faction, squad.id, i, hp);
       // Okçular dağınık ateş etsin diye başlangıç gecikmesi
       this.world.cooldown[e] = type.salvo ? 0 : this.rng.int(0, type.cooldown);
       squad.members.push(e);
@@ -202,6 +207,7 @@ export class Simulation {
       this.checkArrivals(t);
       this.territory.update(w, this.squads, t, this.pending);
       this.economy.update(w, this.squads, this.territory, t, this.pending, this.spawnProduced);
+      this.tech.update(t, this.pending);
       this.updateReinforcements(t);
       this.hq.update(w, this.squads, t, this.pending, (sq, e) => this.combat.kill(w, sq, e, t, this.pending));
       this.checkVictory(t);
@@ -224,6 +230,12 @@ export class Simulation {
       const reason = this.economy.produce(this.world, this.squads, cmd.faction, cmd.unitType);
       if (reason) this.pending.push({ kind: 'UretimReddedildi', tick, faction: cmd.faction, unitType: cmd.unitType, reason });
       else this.pending.push({ kind: 'UretimBasladi', tick, faction: cmd.faction, unitType: cmd.unitType });
+      return;
+    }
+    if (cmd.kind === 'research') {
+      const reason = this.tech.research(cmd.faction, cmd.techId, this.economy.factions[cmd.faction].resources);
+      if (reason) this.pending.push({ kind: 'TeknolojReddedildi', tick, faction: cmd.faction, techId: cmd.techId, reason });
+      else this.pending.push({ kind: 'TeknolojBasladi', tick, faction: cmd.faction, techId: cmd.techId });
       return;
     }
     if (cmd.kind === 'gate') {
@@ -340,7 +352,8 @@ export class Simulation {
       // Yeni asker takımın arkasında katılır
       const [cx, cz] = this.centroid(s);
       const [x, z] = nearestWalkable(this.map, cx - s.faceX * 3, cz - s.faceZ * 3);
-      const e = this.world.spawn(x, z, s.faction, s.id, s.members.length, s.type.hp);
+      const reinforceHp = s.type.hp * this.tech.hpMul(s.faction, s.type.id as UnitTypeId);
+      const e = this.world.spawn(x, z, s.faction, s.id, s.members.length, reinforceHp);
       s.members.push(e);
       this.computeSlots(s, this.aliveCount(s));
       this.assignSlots(s);

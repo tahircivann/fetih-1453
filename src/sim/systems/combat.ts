@@ -67,6 +67,7 @@ export class CombatSystem {
   /** Sur üstündeki hedefin örtüsü (sur sistemi bağlar). */
   wallCover: (wallId: number, fromX: number, fromZ: number, shooterOnWall: boolean) => Cover = () => Cover.Yok;
   onKill: (deadFaction: number, tick: number, events: DomainEvent[]) => void = () => {};
+  damageMul: (faction: number, unitTypeId: string) => number = () => 1;
 
   constructor(
     private map: GameMap,
@@ -176,7 +177,7 @@ export class CombatSystem {
       accuracy += ELEVATION_BONUS;
     }
 
-    let damage = t.damage * ARMOR_TABLE[t.damageType][target.type.armor];
+    let damage = t.damage * ARMOR_TABLE[t.damageType][target.type.armor] * this.damageMul(s.faction, s.type.id);
     if (cover === Cover.Agir) damage *= HEAVY_COVER_DAMAGE;
     else if (cover === Cover.Hafif) damage *= LIGHT_COVER_DAMAGE;
 

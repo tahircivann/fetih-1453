@@ -5,6 +5,7 @@ import type { Simulation } from '../sim/simulation';
 import { POP_CAP } from '../sim/systems/economy';
 import { VICTORY_START } from '../sim/systems/territory';
 import { HQ_MAX_HP } from '../sim/systems/headquarters';
+import { TECHS } from '../sim/systems/tech';
 import { EMBLEMS, ICONS, unitIcon } from './icons';
 
 const FACTION_NAMES = ['Osmanlı', 'Bizans'];
@@ -33,6 +34,7 @@ export class Hud {
   private army: HTMLDivElement;
   private log: HTMLDivElement;
   private prod: HTMLDivElement;
+  private techPanel: HTMLDivElement;
   private help: HTMLDivElement;
   private end: HTMLDivElement;
   private lines: LogLine[] = [];
@@ -62,6 +64,7 @@ export class Hud {
     private player: number,
     private onProduce: (unitType: UnitTypeId) => void,
     private onReinforce: () => void,
+    private onResearch: (techId: string) => void = () => {},
   ) {
     this.playerUnits = (Object.keys(UNIT_TYPES) as UnitTypeId[]).filter((k) => UNIT_TYPES[k].faction === player);
     root.innerHTML = `
@@ -89,6 +92,18 @@ export class Hud {
         <h3>Kontroller</h3>
         ${CONTROLS_HTML}
       </div>
+      <div class="panel tech">
+        <h3>Teknoloji<span class="helpkey"><kbd>F2</kbd></span></h3>
+        <div class="tcards">${this.playerTechs().map((id) => {
+          const t = TECHS[id];
+          const costs = (['akce', 'barut'] as const).filter(k => t.cost[k] > 0)
+            .map(k => `<span class="c" data-res="${k}">${ICONS[k]}${t.cost[k]}</span>`).join('');
+          return `<button class="tcard" data-tech="${id}" title="${t.description}">
+            <span class="tnm">${t.name}</span><span class="tdesc">${t.description}</span><span class="tcosts">${costs}</span>
+            <span class="ttime">${Math.round(t.researchTicks / 20)} sn</span></button>`;
+        }).join('')}</div>
+        <div class="tprog"></div>
+      </div>
       <button class="panel menubtn" title="Menü (Esc)">${ICONS.menu}</button>
       <div class="end hidden"></div>`;
     this.top = root.querySelector('.top')!;
@@ -98,6 +113,7 @@ export class Hud {
     this.army = root.querySelector('.army')!;
     this.log = root.querySelector('.log .lines')!;
     this.prod = root.querySelector('.prod')!;
+    this.techPanel = root.querySelector('.tech')!;
     this.help = root.querySelector('.help')!;
     this.end = root.querySelector('.end')!;
     this.sel.addEventListener('pointerdown', (e) => {
@@ -121,6 +137,9 @@ export class Hud {
     this.prod.querySelectorAll('.card').forEach((b) =>
       b.addEventListener('click', () => this.onProduce((b as HTMLButtonElement).dataset.unit as UnitTypeId)),
     );
+    this.techPanel.querySelectorAll('.tcard').forEach((b) =>
+      b.addEventListener('click', () => this.onResearch((b as HTMLButtonElement).dataset.tech!)),
+    );
     root.querySelector('.menubtn')!.addEventListener('click', () => this.onMenu());
     root.querySelector('.helpkey')!.addEventListener('click', () => this.help.classList.toggle('hidden'));
     window.addEventListener('keydown', (e) => {
@@ -131,12 +150,20 @@ export class Hud {
         e.preventDefault();
         this.help.classList.toggle('hidden');
       }
+      if (e.code === 'F2') {
+        e.preventDefault();
+        this.techPanel.classList.toggle('hidden');
+      }
       if (e.code === 'F3') {
         e.preventDefault();
         this.showDev = !this.showDev;
         this.onDevToggle(this.showDev);
       }
     });
+  }
+
+  private playerTechs(): string[] {
+    return Object.keys(TECHS).filter(id => TECHS[id].faction === this.player);
   }
 
   private isGate(wallId: number) {
@@ -266,6 +293,20 @@ export class Hud {
           }
         }
         return;
+      case 'TeknolojBasladi':
+        if (e.faction !== this.player) return;
+        text = `<span class="good">${TECHS[e.techId]?.name ?? e.techId} araştırılıyor</span>`;
+        break;
+      case 'TeknolojiTamamlandi':
+        if (e.faction === this.player) {
+          this.toast(`<span>🔬 ${TECHS[e.techId]?.name ?? e.techId} tamamlandı!</span>`, 'tech');
+        }
+        text = `<span class="good"><b>${TECHS[e.techId]?.name ?? e.techId}</b> araştırması tamamlandı</span>`;
+        break;
+      case 'TeknolojReddedildi':
+        if (e.faction !== this.player) return;
+        text = `<span class="warn">Araştırılamaz: ${e.reason}</span>`;
+        break;
       case 'MerkezAtesi':
         return;
       case 'MerkezHasarAldi': {
@@ -360,6 +401,25 @@ export class Hud {
       });
       (b as HTMLButtonElement).disabled = !ok;
     });
+
+    const tech = this.sim.tech.factions[this.player];
+    this.techPanel.querySelectorAll('.tcard').forEach((b) => {
+      const id = (b as HTMLButtonElement).dataset.tech!;
+      const done = tech.researched.has(id);
+      const active = tech.current === id;
+      (b as HTMLButtonElement).disabled = done || tech.current !== null;
+      b.classList.toggle('done', done);
+      b.classList.toggle('active', active);
+    });
+    const progEl = this.techPanel.querySelector('.tprog')!;
+    if (tech.current) {
+      const def = TECHS[tech.current];
+      const pct = def ? ((def.researchTicks - tech.remaining) / def.researchTicks) * 100 : 0;
+      const left = Math.ceil(tech.remaining / 20);
+      progEl.innerHTML = `<div class="tprogbar"><div style="width:${pct}%"></div></div><span>${def?.name ?? ''} · ${left} sn</span>`;
+    } else {
+      progEl.innerHTML = '';
+    }
   }
 
   /** Zafer sayacı: iki taraf karşılıklı çubuklar, ortada zafer noktaları. */
