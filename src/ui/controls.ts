@@ -12,5 +12,5 @@ export const CONTROLS_HTML = `
   <div><kbd>Esc</kbd> menü / duraklat · <kbd>İ</kbd> izleme modu · <kbd>F3</kbd> performans bilgisi</div>
   <p class="muted">Yakın dövüş birimleri (Azap, Yeniçeri) koşarak çarparsa ilk darbe hücum bonusu alır. Göğüs göğüse dövüşen okçu ateş edemez.</p>
   <p class="muted">Sancak noktasında 15 sn durarak ele geçir. Noktalar ancak ordugâha bağlıysa gelir verir.
-  Daha çok zafer noktası (altın tepeli direk) tutan taraf rakibin 500 puanlık sayacını eritir.</p>
+  Daha çok zafer noktası (altın tepeli direk) tutan taraf rakibin 250 puanlık sayacını eritir.</p>
 `;

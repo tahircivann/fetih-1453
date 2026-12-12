@@ -6,8 +6,8 @@ import type { Squad } from '../squad';
 export const CAPTURE_RADIUS = 6;
 /** Nötr noktayı almak 15 sn (300 tick). */
 const CAPTURE_PER_TICK = 100 / 300;
-export const VICTORY_START = 500;
-export const DRAIN_PER_POINT = 0.2; // saniyede, fark başına (3 nokta farkı ≈ 14 dk, 2 nokta ≈ 21 dk)
+export const VICTORY_START = 250;
+export const DRAIN_PER_POINT = 0.3; // saniyede, fark başına (3 nokta farkı ≈ 5 dk, 2 nokta ≈ 7 dk)
 
 /**
  * Nokta durumu. progress: +100 = tamamen Osmanlı, −100 = tamamen Bizans.

@@ -9,12 +9,14 @@ import { ICONS, unitIcon } from './icons';
 
 const STATE_TEXT = { normal: '', sarsilmis: 'Sarsılmış', bozgun: 'BOZGUN' } as const;
 
+const RES_NAMES: Record<string, string> = { asker: 'Asker', akce: 'Akçe', barut: 'Barut' };
+
 function pointResLabel(kind: PointKind): string {
   const inc = POINT_INCOME[kind];
   const parts: string[] = [];
-  if (inc.asker) parts.push(`${ICONS.asker}<small>+${inc.asker}</small>`);
-  if (inc.akce) parts.push(`${ICONS.akce}<small>+${inc.akce}</small>`);
-  if (inc.barut) parts.push(`${ICONS.barut}<small>+${inc.barut}</small>`);
+  if (inc.asker) parts.push(`${ICONS.asker}<small>${RES_NAMES.asker} +${inc.asker}/sn</small>`);
+  if (inc.akce) parts.push(`${ICONS.akce}<small>${RES_NAMES.akce} +${inc.akce}/sn</small>`);
+  if (inc.barut) parts.push(`${ICONS.barut}<small>${RES_NAMES.barut} +${inc.barut}/sn</small>`);
   return parts.join(' ');
 }
 
