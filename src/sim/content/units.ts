@@ -143,19 +143,19 @@ export const UNIT_TYPES = {
   },
   sahi: {
     id: 'sahi', name: 'Şahi Topu', faction: Faction.Osmanli, size: 4, hp: 80, armor: 'hafif',
-    range: 75, cooldown: 20 * 14, accuracy: 0.7, damage: 0, damageType: 'mermi', suppression: 25,
+    range: 75, cooldown: 20 * 20, accuracy: 0.7, damage: 0, damageType: 'mermi', suppression: 20,
     projectile: 'gulle', projectileSpeed: 70, fireOnMove: false, salvo: false,
     cost: { asker: 300, akce: 150, barut: 60 }, buildTicks: 20 * 35,
     melee: SIDEARM, shield: false, speed: 0.55,
-    siege: { wallDamage: 420, splashRadius: 3.5, splashDamage: 70, minRange: 20, indirect: false, scatter: 0.04, crew: 2 },
+    siege: { wallDamage: 420, splashRadius: 3.5, splashDamage: 55, minRange: 20, indirect: false, scatter: 0.04, crew: 2 },
   },
   manganon: {
     id: 'manganon', name: 'Mancınık', faction: Faction.Bizans, size: 4, hp: 80, armor: 'hafif',
-    range: 65, cooldown: 20 * 15, accuracy: 0.6, damage: 0, damageType: 'mermi', suppression: 18,
+    range: 65, cooldown: 20 * 22, accuracy: 0.6, damage: 0, damageType: 'mermi', suppression: 15,
     projectile: 'tas', projectileSpeed: 28, fireOnMove: false, salvo: false,
     cost: { asker: 260, akce: 120, barut: 0 }, buildTicks: 20 * 30,
     melee: SIDEARM, shield: false, speed: 0.6,
-    siege: { wallDamage: 120, splashRadius: 4, splashDamage: 50, minRange: 15, indirect: true, scatter: 0.08, crew: 2 },
+    siege: { wallDamage: 120, splashRadius: 4, splashDamage: 40, minRange: 15, indirect: true, scatter: 0.08, crew: 2 },
   },
 } satisfies Record<string, UnitType>;
 
