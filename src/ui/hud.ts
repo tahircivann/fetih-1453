@@ -10,7 +10,8 @@ const FACTION_NAMES = ['Osmanlı', 'Bizans'];
 const FACTION_CLASS = ['osm', 'biz'];
 const HOTKEYS = ['Z', 'X', 'C', 'V', 'B'];
 const RES = ['asker', 'akce', 'barut'] as const;
-const RES_NAMES = { asker: 'Asker (insan gücü)', akce: 'Akçe', barut: 'Barut' };
+const RES_NAMES: Record<string, string> = { asker: 'Asker (insan gücü)', akce: 'Akçe', barut: 'Barut' };
+const RES_SHORT: Record<string, string> = { asker: 'Asker', akce: 'Akçe', barut: 'Barut' };
 /** Günlük satırı bu kadar saniye sonra solmaya başlar. */
 const LOG_FADE_S = 14;
 
@@ -286,7 +287,7 @@ export class Hud {
     const inc = f.income;
     const pop = this.sim.economy.population(this.sim.world, this.sim.squads, this.player);
     const res = RES.map(
-      (k) => `<span class="res ${k}" title="${RES_NAMES[k]}">${ICONS[k]}<b>${Math.floor(r[k])}</b><small>+${+(inc[k]).toFixed(1)}</small></span>`,
+      (k) => `<span class="res ${k}" title="${RES_NAMES[k]}">${ICONS[k]}<span class="rlabel">${RES_SHORT[k]}</span><b>${Math.floor(r[k])}</b><small>+${+(inc[k]).toFixed(1)}</small></span>`,
     ).join('');
     this.top.innerHTML = `<div class="row">${res}
       <span class="res pop ${pop >= POP_CAP ? 'full' : ''}" title="Nüfus">${ICONS.nufus}<b>${pop}</b><small>/${POP_CAP}</small></span>

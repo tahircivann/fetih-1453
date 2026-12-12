@@ -48,6 +48,7 @@ kbd { display: inline-block; min-width: 16px; text-align: center; background: #3
 .res { display: flex; align-items: center; gap: 5px; padding: 2px 8px 2px 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.28); font-variant-numeric: tabular-nums; }
 .res b { font-size: 15px; font-weight: 600; min-width: 26px; }
 .res small { color: var(--muted); font-size: 11px; }
+.res .rlabel { font-size: 10px; color: var(--muted); opacity: 0.8; }
 .res.asker .ico { color: #e7d3a8; }
 .res.akce .ico { color: #d9d9d0; }
 .res.barut .ico { color: #b99a74; }
