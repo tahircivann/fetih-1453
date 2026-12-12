@@ -12,8 +12,8 @@ const MAX_QUEUE = 5;
  * Asker geliri eşit, Osmanlı biraz daha çok barut, Bizans biraz daha çok akçe alır.
  */
 export const BASE_INCOME: Cost[] = [
-  { asker: 3.5, akce: 1, barut: 0.5 },
-  { asker: 3.5, akce: 1.5, barut: 0.2 },
+  { asker: 3.5, akce: 1.2, barut: 0.5 },
+  { asker: 3.5, akce: 1.2, barut: 0.2 },
 ];
 /**
  * Seferberlik: rakipten az nokta tutan taraf, eksik nokta başına ek gelir alır (tavanlı).
