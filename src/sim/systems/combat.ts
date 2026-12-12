@@ -66,6 +66,7 @@ export class CombatSystem {
   private nextId = 1;
   /** Sur üstündeki hedefin örtüsü (sur sistemi bağlar). */
   wallCover: (wallId: number, fromX: number, fromZ: number, shooterOnWall: boolean) => Cover = () => Cover.Yok;
+  onKill: (deadFaction: number, tick: number, events: DomainEvent[]) => void = () => {};
 
   constructor(
     private map: GameMap,
@@ -275,6 +276,7 @@ export class CombatSystem {
     world.meleeTarget[e] = -1;
     squad.morale = Math.max(0, squad.morale - SQUAD_DEATH_MORALE / squad.type.size);
     events.push({ kind: 'AskerOldu', tick, squadId: squad.id, entity: e });
+    this.onKill(squad.faction, tick, events);
     if (aliveMembers(world, squad).length === 0) {
       squad.destroyed = true;
       squad.moving = false;

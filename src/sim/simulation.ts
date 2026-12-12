@@ -90,6 +90,15 @@ export class Simulation {
       const enemy = 1 - faction;
       this.hq.splashDamage(enemy, x, z, dmg, tick, events);
     };
+    this.combat.onKill = (deadFaction, tick, events) => {
+      const killer = 1 - deadFaction;
+      const loot = { asker: 4, akce: 1.5, barut: 0.2 };
+      const res = this.economy.factions[killer].resources;
+      res.asker += loot.asker;
+      res.akce += loot.akce;
+      res.barut += loot.barut;
+      events.push({ kind: 'Yagma', tick, faction: killer, ...loot });
+    };
   }
 
   /** Sur sisteminin takım hareketleri için kullandığı emirler. */

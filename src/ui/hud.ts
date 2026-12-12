@@ -36,6 +36,8 @@ export class Hud {
   private help: HTMLDivElement;
   private end: HTMLDivElement;
   private lines: LogLine[] = [];
+  private lootAccum = { asker: 0, akce: 0, barut: 0 };
+  private lastLootToast = 0;
   /** Performans satırı (F3 ya da Ayarlar). */
   showDev = false;
   /** F3 ile değişince ayarlara da yazılsın. */
@@ -251,6 +253,19 @@ export class Hud {
         if (e.squadId < 0) return;
         text = `<span class="warn">${this.squadName(e.squadId)}: ${e.reason}</span>`;
         break;
+      case 'Yagma':
+        if (e.faction === this.player) {
+          this.lootAccum.asker += e.asker;
+          this.lootAccum.akce += e.akce;
+          this.lootAccum.barut += e.barut;
+          if (e.tick - this.lastLootToast >= 40) {
+            const a = this.lootAccum;
+            this.toast(`<span>⚔ Yağma: +${Math.floor(a.asker)} asker · +${a.akce.toFixed(1)} akçe · +${a.barut.toFixed(1)} barut</span>`, 'loot');
+            this.lootAccum = { asker: 0, akce: 0, barut: 0 };
+            this.lastLootToast = e.tick;
+          }
+        }
+        return;
       case 'MerkezAtesi':
         return;
       case 'MerkezHasarAldi': {

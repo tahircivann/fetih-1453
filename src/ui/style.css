@@ -106,6 +106,7 @@ kbd { display: inline-block; min-width: 16px; text-align: center; background: #3
 .toast b { color: var(--gold); }
 .toast.good { border-left: 3px solid var(--good); } .toast.good .ico { color: var(--good); }
 .toast.bad { border-left: 3px solid var(--bad); } .toast.bad .ico { color: var(--bad); }
+.toast.loot { border-left: 3px solid var(--gold); color: var(--gold); }
 .toast.out { opacity: 0; transform: translateY(-6px); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px) scale(0.97); } }
 
