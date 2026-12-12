@@ -4,6 +4,7 @@ import type { DomainEvent } from '../sim/events';
 import type { Simulation } from '../sim/simulation';
 import { POP_CAP } from '../sim/systems/economy';
 import { VICTORY_START } from '../sim/systems/territory';
+import { HQ_MAX_HP } from '../sim/systems/headquarters';
 import { EMBLEMS, ICONS, unitIcon } from './icons';
 
 const FACTION_NAMES = ['Osmanlı', 'Bizans'];
@@ -239,6 +240,16 @@ export class Hud {
         if (e.squadId < 0) return;
         text = `<span class="warn">${this.squadName(e.squadId)}: ${e.reason}</span>`;
         break;
+      case 'MerkezHasarAldi': {
+        const cls = e.faction === this.player ? 'bad' : 'good';
+        text = `<span class="${cls}">${FACTION_NAMES[e.faction]} merkezi hasar aldı (%${e.hpPct})</span>`;
+        break;
+      }
+      case 'MerkezYikildi': {
+        const cls = e.faction === this.player ? 'bad' : 'good';
+        text = `<b class="${cls}">${FACTION_NAMES[e.faction]} MERKEZİ YIKILDI!</b>`;
+        break;
+      }
       case 'MacBitti':
         this.showEnd(e.winner, e.reason);
         text = `<b>${FACTION_NAMES[e.winner]} kazandı</b>`;
@@ -262,7 +273,7 @@ export class Hud {
       .join('');
   }
 
-  private showEnd(winner: number, reason: 'zafer' | 'imha') {
+  private showEnd(winner: number, reason: 'zafer' | 'imha' | 'merkez') {
     const won = winner === this.player;
     const title = this.spectating ? `${FACTION_NAMES[winner].toLocaleUpperCase('tr')} KAZANDI` : won ? 'ZAFER' : 'YENİLGİ';
     const v = this.sim.territory.victory;
@@ -271,7 +282,7 @@ export class Hud {
     this.end.innerHTML = `<div class="panel endbox ${FACTION_CLASS[winner]}">
       <div class="endemblem">${EMBLEMS[winner]}</div>
       <h2>${title}</h2>
-      <p>${FACTION_NAMES[winner]} ${reason === 'zafer' ? 'zafer sayacını sıfırladı' : 'rakibini imha etti'}.</p>
+      <p>${FACTION_NAMES[winner]} ${reason === 'zafer' ? 'zafer sayacını sıfırladı' : reason === 'merkez' ? 'düşman merkezini yıktı' : 'rakibini imha etti'}.</p>
       <table class="stats"><tr><th></th><th>Osmanlı</th><th>Bizans</th></tr>
         <tr><td>Zafer sayacı</td><td>${Math.ceil(v[0])}</td><td>${Math.ceil(v[1])}</td></tr>
         <tr><td>Kayıp asker</td><td>${lost[0]}</td><td>${lost[1]}</td></tr>
@@ -340,7 +351,13 @@ export class Hud {
     const side = (s: number) => `<div class="vside ${FACTION_CLASS[s]}">
         <span class="em">${EMBLEMS[s]}</span><b>${Math.ceil(v[s])}</b>
         <div class="vbar"><div style="width:${(v[s] / VICTORY_START) * 100}%"></div></div></div>`;
-    this.victory.innerHTML = `<div class="vmain">${side(0)}<div class="pips">${pips}</div>${side(1)}</div><div class="vnote">${draining}</div>`;
+    const hq = this.sim.hq;
+    const hqBar = (s: number) => {
+      const pct = Math.max(0, hq.hp[s] / HQ_MAX_HP) * 100;
+      const cls = pct <= 25 ? 'danger' : pct <= 50 ? 'warn' : '';
+      return `<div class="hqbar ${FACTION_CLASS[s]} ${cls}" title="Merkez: ${Math.ceil(hq.hp[s])}/${HQ_MAX_HP}"><span class="hqlbl">Merkez</span><div class="hqfill" style="width:${pct}%"></div></div>`;
+    };
+    this.victory.innerHTML = `<div class="vmain">${side(0)}<div class="pips">${pips}</div>${side(1)}</div><div class="hqrow">${hqBar(0)}${hqBar(1)}</div><div class="vnote">${draining}</div>`;
   }
 
   private squadAction(id: number): string {

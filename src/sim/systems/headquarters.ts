@@ -1,0 +1,70 @@
+import type { World } from '../ecs/world';
+import type { DomainEvent } from '../events';
+import type { GameMap } from '../map';
+import type { Squad } from '../squad';
+import { isMeleeUnit } from '../content/units';
+
+export const HQ_MAX_HP = 5000;
+const HQ_RADIUS = 5;
+const MELEE_DPS = 8;
+const MELEE_COOLDOWN = 20;
+
+export class HeadquartersSystem {
+  readonly hp: number[];
+  readonly maxHp = HQ_MAX_HP;
+  readonly x: number[];
+  readonly z: number[];
+  private meleeCd = [0, 0];
+
+  constructor(map: GameMap) {
+    this.hp = [HQ_MAX_HP, HQ_MAX_HP];
+    const bases = map.points.filter((p) => p.baseOf !== undefined).sort((a, b) => a.baseOf! - b.baseOf!);
+    this.x = bases.map((b) => b.x);
+    this.z = bases.map((b) => b.z);
+  }
+
+  update(world: World, squads: Squad[], tick: number, events: DomainEvent[]) {
+    for (let faction = 0; faction < 2; faction++) {
+      if (this.hp[faction] <= 0) continue;
+      const enemy = 1 - faction;
+      if (this.meleeCd[faction] > 0) { this.meleeCd[faction]--; continue; }
+      let attackers = 0;
+      for (const s of squads) {
+        if (s.destroyed || s.faction !== enemy || s.moraleState === 'bozgun') continue;
+        if (!isMeleeUnit(s.type)) continue;
+        for (const e of s.members) {
+          if (!world.alive[e]) continue;
+          if (Math.hypot(world.posX[e] - this.x[faction], world.posZ[e] - this.z[faction]) <= HQ_RADIUS) {
+            attackers++;
+          }
+        }
+      }
+      if (attackers > 0) {
+        const dmg = MELEE_DPS * Math.min(attackers, 12);
+        this.applyDamage(faction, dmg, tick, events);
+        this.meleeCd[faction] = MELEE_COOLDOWN;
+      }
+    }
+  }
+
+  splashDamage(faction: number, x: number, z: number, damage: number, tick: number, events: DomainEvent[]) {
+    if (this.hp[faction] <= 0) return;
+    const d = Math.hypot(x - this.x[faction], z - this.z[faction]);
+    if (d > HQ_RADIUS) return;
+    this.applyDamage(faction, damage * 0.8, tick, events);
+  }
+
+  private applyDamage(faction: number, amount: number, tick: number, events: DomainEvent[]) {
+    const before = this.hp[faction] / this.maxHp;
+    this.hp[faction] = Math.max(0, this.hp[faction] - amount);
+    const after = this.hp[faction] / this.maxHp;
+    for (const th of [0.75, 0.5, 0.25]) {
+      if (before > th && after <= th) {
+        events.push({ kind: 'MerkezHasarAldi', tick, faction, hpPct: Math.round(after * 100) });
+      }
+    }
+    if (this.hp[faction] <= 0) {
+      events.push({ kind: 'MerkezYikildi', tick, faction });
+    }
+  }
+}

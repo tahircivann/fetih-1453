@@ -78,6 +78,14 @@ kbd { display: inline-block; min-width: 16px; text-align: center; background: #3
 .pip.contested { animation: blink 0.8s infinite alternate; }
 @keyframes blink { to { opacity: 0.35; } }
 .vnote { display: inline-block; margin-top: 3px; padding: 1px 10px; font-size: 11px; color: var(--muted); background: rgba(20, 16, 11, 0.7); border-radius: 3px; text-shadow: 0 1px 2px #000; }
+.hqrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; padding: 0 10px; }
+.hqbar { position: relative; height: 10px; background: rgba(0,0,0,0.55); border-radius: 3px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,0.6); }
+.hqbar .hqlbl { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); font-size: 8px; font-weight: 700; color: rgba(255,255,255,0.7); z-index: 1; text-shadow: 0 1px 2px #000; letter-spacing: 0.5px; text-transform: uppercase; }
+.hqbar .hqfill { height: 100%; transition: width 0.4s; }
+.hqbar.osm .hqfill { background: linear-gradient(90deg, var(--osm-dark), var(--osm)); }
+.hqbar.biz .hqfill { background: linear-gradient(90deg, var(--biz), var(--biz-dark)); }
+.hqbar.warn .hqfill { animation: blink 1s infinite alternate; }
+.hqbar.danger .hqfill { animation: blink 0.4s infinite alternate; }
 
 /* Duyurular */
 #hud .toasts { position: absolute; top: 82px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }

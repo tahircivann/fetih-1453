@@ -15,6 +15,7 @@ import { MoraleSystem } from './systems/morale';
 import { RampartSystem, type SquadOrders } from './systems/rampart';
 import { SiegeSystem } from './systems/siege';
 import { TerritorySystem } from './systems/territory';
+import { HeadquartersSystem } from './systems/headquarters';
 import { hasClearLine, MovementSystem } from './systems/movement';
 
 export const TICK_RATE = 20;
@@ -49,6 +50,7 @@ export class Simulation {
   readonly siege: SiegeSystem;
   readonly defense: DefenseSystem;
   readonly rampart: RampartSystem;
+  readonly hq: HeadquartersSystem;
   /** Simülasyonun kendi harita kopyası (sur yıkılınca değişir). */
   readonly map: GameMap;
   /** Kazanan taraf (−1 = sürüyor). */
@@ -81,8 +83,13 @@ export class Simulation {
     this.siege = new SiegeSystem(map, this.rng, () => this.onMapChanged());
     this.defense = new DefenseSystem(map, this.siege, this.rng);
     this.rampart = new RampartSystem(map, this.siege, () => this.onMapChanged());
+    this.hq = new HeadquartersSystem(map);
     this.movement.topAt = (x, z) => this.rampart.walkwayAt(x, z);
     this.combat.wallCover = (id, fx, fz, onWall) => this.rampart.wallCover(id, fx, fz, onWall);
+    this.siege.onSplash = (faction, x, z, dmg, tick, events) => {
+      const enemy = 1 - faction;
+      this.hq.splashDamage(enemy, x, z, dmg, tick, events);
+    };
   }
 
   /** Sur sisteminin takım hareketleri için kullandığı emirler. */
@@ -187,6 +194,7 @@ export class Simulation {
       this.territory.update(w, this.squads, t, this.pending);
       this.economy.update(w, this.squads, this.territory, t, this.pending, this.spawnProduced);
       this.updateReinforcements(t);
+      this.hq.update(w, this.squads, t, this.pending);
       this.checkVictory(t);
     }
 
@@ -332,10 +340,15 @@ export class Simulation {
     }
   }
 
-  /** Zafer sayacı sıfırlanan ya da hiç birliği ve üretim imkânı kalmayan taraf kaybeder. */
+  /** Zafer sayacı sıfırlanan, merkezi yıkılan ya da hiç birliği kalmayan taraf kaybeder. */
   private checkVictory(tick: number) {
     for (let side = 0; side < 2; side++) {
       const other = 1 - side;
+      if (this.hq.hp[side] <= 0) {
+        this.winner = other;
+        this.pending.push({ kind: 'MacBitti', tick, winner: other, reason: 'merkez' });
+        return;
+      }
       if (this.territory.victory[side] <= 0) {
         this.winner = other;
         this.pending.push({ kind: 'MacBitti', tick, winner: other, reason: 'zafer' });
@@ -634,6 +647,10 @@ export class Simulation {
     let h = 0x811c9dc5;
     for (const wall of this.siege.walls) {
       h ^= Math.round(wall.hp) + (wall.feature.open ? 1 << 20 : 0);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    for (let f = 0; f < 2; f++) {
+      h ^= Math.round(this.hq.hp[f]);
       h = Math.imul(h, 0x01000193) >>> 0;
     }
     for (let e = 0; e < w.count; e++) {

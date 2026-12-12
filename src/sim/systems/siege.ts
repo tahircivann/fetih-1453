@@ -101,6 +101,8 @@ export class SiegeSystem {
     return null;
   }
 
+  onSplash: (faction: number, x: number, z: number, damage: number, tick: number, events: DomainEvent[]) => void = () => {};
+
   update(world: World, squads: Squad[], tick: number, events: DomainEvent[], kill: (sq: Squad, e: number) => void) {
     this.fire(world, squads, tick, events);
     this.resolve(world, squads, tick, events, kill);
@@ -195,6 +197,7 @@ export class SiegeSystem {
       this.impacts.push({ id: p.id, x: p.toX, z: p.toZ, tick, wall: p.wallHit });
       if (p.wallHit && this.isStanding(p.wallId)) this.damageWall(this.walls[p.wallId], p.wallDamage, tick, events);
       this.splash(world, squads, p, tick, kill);
+      this.onSplash(p.faction, p.toX, p.toZ, p.splashDamage, tick, events);
     }
     this.shots.length = write;
   }
