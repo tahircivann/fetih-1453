@@ -30,6 +30,7 @@ export class Hud {
   private victory: HTMLDivElement;
   private toasts: HTMLDivElement;
   private sel: HTMLDivElement;
+  private army: HTMLDivElement;
   private log: HTMLDivElement;
   private prod: HTMLDivElement;
   private help: HTMLDivElement;
@@ -66,6 +67,7 @@ export class Hud {
       <div class="victory"></div>
       <div class="toasts"></div>
       <div class="panel log hidden"><h3>Olaylar</h3><div class="lines"></div></div>
+      <div class="panel army"></div>
       <div class="panel sel"></div>
       <div class="panel prod">
         <h3>Ordugâh · Üretim<span class="helpkey" title="Kontroller"><kbd>F1</kbd></span></h3>
@@ -91,6 +93,7 @@ export class Hud {
     this.victory = root.querySelector('.victory')!;
     this.toasts = root.querySelector('.toasts')!;
     this.sel = root.querySelector('.sel')!;
+    this.army = root.querySelector('.army')!;
     this.log = root.querySelector('.log .lines')!;
     this.prod = root.querySelector('.prod')!;
     this.help = root.querySelector('.help')!;
@@ -104,6 +107,14 @@ export class Hud {
     this.sel.addEventListener('dblclick', (e) => {
       const card = (e.target as HTMLElement).closest('.scard') as HTMLElement | null;
       if (card) this.onFocus(Number(card.dataset.id));
+    });
+    this.army.addEventListener('pointerdown', (e) => {
+      const btn = (e.target as HTMLElement).closest('.abtn') as HTMLElement | null;
+      if (btn) this.onSelect(Number(btn.dataset.id), e.shiftKey);
+    });
+    this.army.addEventListener('dblclick', (e) => {
+      const btn = (e.target as HTMLElement).closest('.abtn') as HTMLElement | null;
+      if (btn) this.onFocus(Number(btn.dataset.id));
     });
     this.prod.querySelectorAll('.card').forEach((b) =>
       b.addEventListener('click', () => this.onProduce((b as HTMLButtonElement).dataset.unit as UnitTypeId)),
@@ -407,5 +418,20 @@ export class Hud {
     const btn = missing ? `<button class="reinforce">Kayıp tamamla <kbd>T</kbd></button>` : '';
     const html = `<div class="scards ${ids.length > 6 ? 'compact' : ''}">${cards}</div>${btn}`;
     if (this.sel.innerHTML !== html) this.sel.innerHTML = html;
+  }
+
+  updateArmy(selected: ReadonlySet<number>) {
+    const w = this.sim.world;
+    const squads = this.sim.squads.filter((s) => s.faction === this.player && !s.destroyed);
+    if (squads.length === 0) { this.army.innerHTML = ''; return; }
+    const html = squads.map((s) => {
+      const alive = s.members.filter((e) => w.alive[e]).length;
+      const hpPct = (alive / s.type.size) * 100;
+      const sel = selected.has(s.id) ? 'sel' : '';
+      const mcls = s.moraleState !== 'normal' ? s.moraleState : '';
+      return `<div class="abtn ${sel} ${mcls}" data-id="${s.id}" title="${s.name} · ${alive}/${s.type.size}">
+        ${unitIcon(s.type.id as UnitTypeId)}<div class="ahp"><div style="width:${hpPct}%"></div></div></div>`;
+    }).join('');
+    if (this.army.innerHTML !== html) this.army.innerHTML = html;
   }
 }

@@ -453,6 +453,7 @@ function frame(now: number) {
     hudTimer = 0;
     hud.update(fps, simMs);
     hud.updateSelection(selection.selected);
+    hud.updateArmy(selection.selected);
     minimap.update(rts.target.x, rts.target.z);
   }
   requestAnimationFrame(frame);
