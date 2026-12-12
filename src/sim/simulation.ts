@@ -194,7 +194,7 @@ export class Simulation {
       this.territory.update(w, this.squads, t, this.pending);
       this.economy.update(w, this.squads, this.territory, t, this.pending, this.spawnProduced);
       this.updateReinforcements(t);
-      this.hq.update(w, this.squads, t, this.pending);
+      this.hq.update(w, this.squads, t, this.pending, (sq, e) => this.combat.kill(w, sq, e, t, this.pending));
       this.checkVictory(t);
     }
 

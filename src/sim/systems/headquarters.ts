@@ -8,6 +8,10 @@ export const HQ_MAX_HP = 5000;
 const HQ_RADIUS = 5;
 const MELEE_DPS = 8;
 const MELEE_COOLDOWN = 20;
+const DEFENSE_RANGE = 15;
+const DEFENSE_COOLDOWN = 40;
+const DEFENSE_DAMAGE = 12;
+const DEFENSE_ARROWS = 3;
 
 export class HeadquartersSystem {
   readonly hp: number[];
@@ -15,6 +19,7 @@ export class HeadquartersSystem {
   readonly x: number[];
   readonly z: number[];
   private meleeCd = [0, 0];
+  private defenseCd = [0, 0];
 
   constructor(map: GameMap) {
     this.hp = [HQ_MAX_HP, HQ_MAX_HP];
@@ -23,26 +28,53 @@ export class HeadquartersSystem {
     this.z = bases.map((b) => b.z);
   }
 
-  update(world: World, squads: Squad[], tick: number, events: DomainEvent[]) {
+  update(world: World, squads: Squad[], tick: number, events: DomainEvent[], kill: (sq: Squad, e: number) => void) {
     for (let faction = 0; faction < 2; faction++) {
       if (this.hp[faction] <= 0) continue;
       const enemy = 1 - faction;
-      if (this.meleeCd[faction] > 0) { this.meleeCd[faction]--; continue; }
-      let attackers = 0;
+
+      if (this.meleeCd[faction] > 0) this.meleeCd[faction]--;
+      else {
+        let attackers = 0;
+        for (const s of squads) {
+          if (s.destroyed || s.faction !== enemy || s.moraleState === 'bozgun') continue;
+          if (!isMeleeUnit(s.type)) continue;
+          for (const e of s.members) {
+            if (!world.alive[e]) continue;
+            if (Math.hypot(world.posX[e] - this.x[faction], world.posZ[e] - this.z[faction]) <= HQ_RADIUS) {
+              attackers++;
+            }
+          }
+        }
+        if (attackers > 0) {
+          const dmg = MELEE_DPS * Math.min(attackers, 12);
+          this.applyDamage(faction, dmg, tick, events);
+          this.meleeCd[faction] = MELEE_COOLDOWN;
+        }
+      }
+
+      if (this.defenseCd[faction] > 0) { this.defenseCd[faction]--; continue; }
+      const targets: number[] = [];
       for (const s of squads) {
         if (s.destroyed || s.faction !== enemy || s.moraleState === 'bozgun') continue;
-        if (!isMeleeUnit(s.type)) continue;
         for (const e of s.members) {
           if (!world.alive[e]) continue;
-          if (Math.hypot(world.posX[e] - this.x[faction], world.posZ[e] - this.z[faction]) <= HQ_RADIUS) {
-            attackers++;
+          if (Math.hypot(world.posX[e] - this.x[faction], world.posZ[e] - this.z[faction]) <= DEFENSE_RANGE) {
+            targets.push(e);
           }
         }
       }
-      if (attackers > 0) {
-        const dmg = MELEE_DPS * Math.min(attackers, 12);
-        this.applyDamage(faction, dmg, tick, events);
-        this.meleeCd[faction] = MELEE_COOLDOWN;
+      if (targets.length > 0) {
+        for (let i = 0; i < Math.min(DEFENSE_ARROWS, targets.length); i++) {
+          const e = targets[i];
+          world.hp[e] -= DEFENSE_DAMAGE;
+          if (world.hp[e] <= 0) {
+            const sq = squads[world.squad[e]];
+            kill(sq, e);
+          }
+        }
+        this.defenseCd[faction] = DEFENSE_COOLDOWN;
+        events.push({ kind: 'MerkezAtesi', tick, faction });
       }
     }
   }

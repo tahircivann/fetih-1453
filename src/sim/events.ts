@@ -28,6 +28,7 @@ export type DomainEvent =
   | { kind: 'UretimBasladi'; tick: number; faction: number; unitType: string }
   | { kind: 'UretimTamamlandi'; tick: number; faction: number; squadId: number }
   | { kind: 'UretimReddedildi'; tick: number; faction: number; unitType: string; reason: string }
+  | { kind: 'MerkezAtesi'; tick: number; faction: number }
   | { kind: 'MerkezHasarAldi'; tick: number; faction: number; hpPct: number }
   | { kind: 'MerkezYikildi'; tick: number; faction: number }
   | { kind: 'MacBitti'; tick: number; winner: number; reason: 'zafer' | 'imha' | 'merkez' };

@@ -251,6 +251,8 @@ export class Hud {
         if (e.squadId < 0) return;
         text = `<span class="warn">${this.squadName(e.squadId)}: ${e.reason}</span>`;
         break;
+      case 'MerkezAtesi':
+        return;
       case 'MerkezHasarAldi': {
         const cls = e.faction === this.player ? 'bad' : 'good';
         text = `<span class="${cls}">${FACTION_NAMES[e.faction]} merkezi hasar aldı (%${e.hpPct})</span>`;
