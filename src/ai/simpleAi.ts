@@ -5,6 +5,7 @@ import type { PointKind, StrategicPoint } from '../sim/map';
 import type { Simulation } from '../sim/simulation';
 import type { Squad } from '../sim/squad';
 import { BASE_GARRISON_RANGE } from '../sim/systems/defense';
+import { TECHS } from '../sim/systems/tech';
 
 const THINK_INTERVAL = 40;
 const ENGAGE_RANGE = 28;
@@ -33,6 +34,19 @@ const LADDER_TOWER_CLEARANCE = 10;
 /** Düşman ordugâh muhafızının yapay zekâ hesabındaki gücü (asker değeri cinsinden). */
 const GARRISON_POWER = 700;
 const POINT_VALUE: Record<PointKind, number> = { us: 0, zafer: 3, asker: 2, akce: 2, barut: 1.5 };
+/** Merkez saldırısı: sahadaki gücümüz rakibinkinin bu katıysa boştaki takımlar düşman merkezine yürür. */
+const ASSAULT_RATIO = 1.6;
+/** Merkez saldırısı en erken bu tick'te (ilk dakikalar nokta savaşı olsun). */
+const ASSAULT_AFTER = 20 * 60 * 5;
+/** Kendi merkezimizin bu yakınındaki düşman, boştaki takımları savunmaya çağırır. */
+const HOME_THREAT_RADIUS = 30;
+const ASSAULT_MIN_SQUADS = 4;
+/** Araştırmadan sonra elde kalması gereken akçe (üretim aksamasın). */
+const RESEARCH_RESERVE = 60;
+const TECH_ORDER: string[][] = [
+  ['celikZirh', 'keskinOk', 'kusatmaUstasi'],
+  ['demirKalkan', 'rumAtesi', 'surUstaligi'],
+];
 
 /**
  * Basit yapay zeka (strateji katmanı): noktaları değerine ve uzaklığına göre puanlar,
@@ -58,6 +72,7 @@ export class SimpleAi {
     const tick = this.sim.tick;
     if (tick % THINK_INTERVAL !== 0 || this.sim.winner >= 0) return;
     this.produce();
+    this.research();
     this.reinforce();
     if (this.faction === 1) this.defendWalls();
     this.command();
@@ -192,6 +207,17 @@ export class SimpleAi {
     this.issue({ kind: 'produce', faction: this.faction, unitType: next });
   }
 
+  /** Sıradaki teknolojiyi, üretimi aksatmayacak kadar akçe varsa araştır. */
+  private research() {
+    const t = this.sim.tech.factions[this.faction];
+    if (t.current !== null) return;
+    const next = TECH_ORDER[this.faction].find((id) => !t.researched.has(id));
+    if (!next) return;
+    const cost = TECHS[next].cost;
+    const r = this.sim.economy.factions[this.faction].resources;
+    if (r.akce >= cost.akce + RESEARCH_RESERVE && r.barut >= cost.barut) this.issue({ kind: 'research', faction: this.faction, techId: next });
+  }
+
   private centroid(s: Squad): [number, number] {
     const w = this.sim.world;
     let x = 0;
@@ -215,7 +241,13 @@ export class SimpleAi {
     }
 
     const rally = this.updateRally();
-    for (const s of this.ownSquads()) {
+    const own = this.ownSquads();
+    const enemyBase = this.sim.base(1 - this.faction);
+    const homeBase = this.sim.base(this.faction);
+    const homeThreat = this.power(homeBase.x, homeBase.z, 1 - this.faction, HOME_THREAT_RADIUS) > 0;
+    const assault =
+      !rally && !homeThreat && this.sim.tick >= ASSAULT_AFTER && own.filter((s) => !isSiegeUnit(s.type)).length >= ASSAULT_MIN_SQUADS && this.totalPower(this.faction) >= this.totalPower(1 - this.faction) * ASSAULT_RATIO;
+    for (const s of own) {
       if (isSiegeUnit(s.type)) {
         this.commandSiege(s);
         continue;
@@ -237,6 +269,21 @@ export class SimpleAi {
           continue;
         }
         if (this.fallBack(s, cx, cz)) continue;
+      }
+
+      // Merkezimiz tehdit altında: boştaki takımlar savunmaya döner
+      if (homeThreat && !isSiegeUnit(s.type) && Math.hypot(cx - homeBase.x, cz - homeBase.z) > 12) {
+        this.assigned.delete(s.id);
+        if (!s.moving || Math.hypot(s.goalX - homeBase.x, s.goalZ - homeBase.z) > 12) this.moveTo(s, homeBase);
+        continue;
+      }
+
+      // Açık üstünlük: savunulması gerekmeyen takımlar düşman merkezine yürür
+      if (assault && !this.defending(s.id)) {
+        this.assigned.delete(s.id);
+        if (this.enterCity(s, enemyBase, cx, cz)) continue;
+        if (this.reachable(enemyBase, cx, cz) && (!s.moving || Math.hypot(s.goalX - enemyBase.x, s.goalZ - enemyBase.z) > 12)) this.moveTo(s, enemyBase);
+        continue;
       }
 
       // Geride kalan taraf: dalgaya katılmamış takımlar üs önünde toplanır
@@ -278,6 +325,14 @@ export class SimpleAi {
         if (!this.enterCity(s, target, cx, cz)) this.moveTo(s, target);
       }
     }
+  }
+
+  /** Takım, tehdit altındaki kendi noktamıza atanmış mı? */
+  private defending(id: number): boolean {
+    const p = this.assigned.get(id);
+    if (p === undefined) return false;
+    const st = this.sim.territory.state[p];
+    return st.owner === this.faction && st.contested === 1 - this.faction;
   }
 
   /** Tarafın sahadaki toplam gücü (bozgundakiler hariç). */

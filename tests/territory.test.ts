@@ -1,5 +1,5 @@
-import { BASE_INCOME } from '../src/sim/systems/economy';
-import { DRAIN_PER_POINT } from '../src/sim/systems/territory';
+import { BASE_INCOME, POINT_INCOME } from '../src/sim/systems/economy';
+import { DRAIN_PER_POINT, VICTORY_START } from '../src/sim/systems/territory';
 import { describe, expect, it } from 'vitest';
 import { SimpleAi } from '../src/ai/simpleAi';
 import type { DomainEvent } from '../src/sim/events';
@@ -60,8 +60,8 @@ describe('sancak noktaları', () => {
     sim.territory.state[near.id].progress = 100;
     run(sim, 20);
     expect(sim.territory.state[near.id].connected).toBe(true);
-    // Üs taban geliri + Harabe Pazarı (3 akçe); bağlantısız Kuzey Bağları sayılmaz
-    expect(sim.economy.factions[0].income.akce).toBe(BASE_INCOME[0].akce + 3);
+    // Üs taban geliri + Harabe Pazarı; bağlantısız Kuzey Bağları sayılmaz
+    expect(sim.economy.factions[0].income.akce).toBeCloseTo(BASE_INCOME[0].akce + POINT_INCOME.akce.akce, 5);
   });
 
   it('daha çok zafer noktası tutan taraf rakibin sayacını eritir ve maç biter', () => {
@@ -73,7 +73,7 @@ describe('sancak noktaları', () => {
     sim.addSquad('okcu', 'O', 64, 10);
     sim.addSquad('toksotes', 'B', 62, 112, 0, -1);
     run(sim, 20 * 10);
-    expect(sim.territory.victory[1]).toBeCloseTo(500 - 10 * 3 * DRAIN_PER_POINT, 5);
+    expect(sim.territory.victory[1]).toBeCloseTo(VICTORY_START - 10 * 3 * DRAIN_PER_POINT, 5);
     run(sim, 20 * 930);
     expect(sim.winner).toBe(0);
     expect(events.some((e) => e.kind === 'MacBitti' && e.winner === 0)).toBe(true);
@@ -98,6 +98,8 @@ describe('ekonomi ve üretim', () => {
   it('yetersiz kaynakta ve karşı tarafın birimi için üretim reddedilir', () => {
     const { sim, queue, events } = newSim();
     sim.addSquad('okcu', 'O', 64, 10);
+    // Bir tüfekçiye yeter, ikincisine yetmez
+    Object.assign(sim.economy.factions[0].resources, { asker: 300, akce: 200, barut: 30 });
     queue.push({ kind: 'produce', faction: 0, unitType: 'toksotes' }, 1);
     queue.push({ kind: 'produce', faction: 0, unitType: 'tufekci' }, 1);
     queue.push({ kind: 'produce', faction: 0, unitType: 'tufekci' }, 1);

@@ -75,10 +75,12 @@ describe('ordugâh muhafızı', () => {
     const b = sim.base(0);
     const near = sim.addSquad('toksotes', 'Yakın', b.x, b.z + BASE_GARRISON_RANGE - 6);
     const far = sim.addSquad('toksotes', 'Uzak', b.x + 20, b.z + BASE_GARRISON_RANGE + 12);
-    const n0 = alive(sim, near);
+    const hp = (s: Squad) => s.members.reduce((t, e) => t + (sim.world.alive[e] ? sim.world.hp[e] : 0), 0);
+    const near0 = hp(near);
+    const far0 = hp(far);
     for (let i = 0; i < 20 * 30; i++) sim.step();
-    expect(alive(sim, near)).toBeLessThan(n0);
-    expect(alive(sim, far)).toBe(far.members.length);
+    expect(hp(near)).toBeLessThan(near0);
+    expect(hp(far)).toBe(far0);
   });
 
   it('şehir muhafızı surun ardını göremez', () => {
@@ -88,8 +90,8 @@ describe('ordugâh muhafızı', () => {
     sim.defense.garrisons.splice(0, sim.defense.garrisons.length, ...sim.defense.garrisons.filter((g) => g.wallId < 0));
     const b = sim.base(1);
     // Bizans ordugâhı surun içinde; surun hemen dışındaki takım menzilde ama görüş hattı kapalı
-    const outside = sim.addSquad('okcu', 'Sur dibi', b.x + 14, 96);
-    expect(Math.hypot(b.x + 14 - b.x, 96 - b.z)).toBeLessThan(BASE_GARRISON_RANGE);
+    const outside = sim.addSquad('okcu', 'Sur dibi', b.x + 8, 97);
+    expect(Math.hypot(b.x + 8 - b.x, 97 - b.z)).toBeLessThan(BASE_GARRISON_RANGE);
     for (let i = 0; i < 20 * 20; i++) sim.step();
     expect(alive(sim, outside)).toBe(outside.members.length);
   });

@@ -94,15 +94,16 @@ describe.skipIf(!env.BALANCE)('denge ölçümü', () => {
 export function duel(a: string, b: string, seed: number, bFirst = false) {
   const queue = new LocalCommandQueue();
   const sim = new Simulation(map, queue, { publish: () => {} }, 256, seed);
-  const make = (t: string, z: number, f: number) => sim.addSquad(t as never, t, 64, z, 0, f);
+  // İki ordugâhtan da uzak, nehrin güney kıyısında: muhafız ve üs morali bir tarafı kayırmasın
+  const make = (t: string, x: number, f: number) => sim.addSquad(t as never, t, x, 44, f, 0);
   let sa, sb;
   if (bFirst) {
     // Yer değiştir: arazi (çit, harabe) bir tarafı kayırmasın
-    sb = make(b, 24, 1);
-    sa = make(a, 50, -1);
+    sb = make(b, 44, 1);
+    sa = make(a, 84, -1);
   } else {
-    sa = make(a, 24, 1);
-    sb = make(b, 50, -1);
+    sa = make(a, 44, 1);
+    sb = make(b, 84, -1);
   }
   queue.push({ kind: 'attack', squadIds: [sa.id], targetId: sb.id }, 1);
   queue.push({ kind: 'attack', squadIds: [sb.id], targetId: sa.id }, 1);
@@ -144,10 +145,12 @@ describe.skipIf(!env.BALANCE)('düello tablosu', () => {
 export function battle(seed: number, swap: boolean, osm = ['okcu', 'tufekci', 'azap', 'yeniceri'], biz = ['toksotes', 'arbaletli', 'milis', 'skutatos']) {
   const queue = new LocalCommandQueue();
   const sim = new Simulation(map, queue, { publish: () => {} }, 512, seed);
-  const zO = swap ? 50 : 22;
-  const zB = swap ? 22 : 50;
-  const O = osm.map((t, i) => sim.addSquad(t as never, t, 52 + i * 8, zO + (t === 'azap' || t === 'yeniceri' ? (swap ? -4 : 4) : 0), 0, swap ? -1 : 1));
-  const B = biz.map((t, i) => sim.addSquad(t as never, t, 52 + i * 8, zB + (t === 'milis' || t === 'skutatos' ? (swap ? 4 : -4) : 0), 0, swap ? 1 : -1));
+  // Ordugâhlardan uzak, nehrin güney kıyısında doğu–batı karşılıklı
+  const xO = swap ? 90 : 38;
+  const xB = swap ? 38 : 90;
+  const melee = (t: string) => t === 'azap' || t === 'yeniceri' || t === 'milis' || t === 'skutatos';
+  const O = osm.map((t, i) => sim.addSquad(t as never, t, xO + (melee(t) ? (swap ? -4 : 4) : 0), 36 + i * 5, swap ? -1 : 1, 0));
+  const B = biz.map((t, i) => sim.addSquad(t as never, t, xB + (melee(t) ? (swap ? 4 : -4) : 0), 36 + i * 5, swap ? 1 : -1, 0));
   const ais = [0, 1].map((f) => new SimpleAi(sim, f, (c) => queue.push(c, sim.tick + 1)));
   const alive = (list: typeof O) => list.reduce((n, s) => n + s.members.filter((e) => sim.world.alive[e]).length, 0);
   const out = (list: typeof O) => list.every((s) => s.destroyed || s.moraleState === 'bozgun');
@@ -162,7 +165,7 @@ export function battle(seed: number, swap: boolean, osm = ['okcu', 'tufekci', 'a
 describe.skipIf(!env.BALANCE)('ordu çarpışması', () => {
   it('4 × 4 ve başlangıç kuvvetleri', () => {
     const start = [];
-    for (let s = 1; s <= 10; s++) start.push(battle(s, s % 2 === 0, ['okcu', 'azap', 'tufekci'], ['toksotes', 'skutatos', 'toksotes']));
+    for (let s = 1; s <= 10; s++) start.push(battle(s, s % 2 === 0, ['okcu', 'azap', 'tufekci'], ['toksotes', 'milis', 'arbaletli']));
     console.log(`BAŞLANGIÇ · Osmanlı ${start.filter((r) => r.winner === 0).length} · Bizans ${start.filter((r) => r.winner === 1).length} · kalan O ${(start.reduce((a, r) => a + r.o, 0) / 10).toFixed(2)} B ${(start.reduce((a, r) => a + r.b, 0) / 10).toFixed(2)}`);
     const rows = [];
     for (let s = 1; s <= 10; s++) rows.push(battle(s, s % 2 === 0));

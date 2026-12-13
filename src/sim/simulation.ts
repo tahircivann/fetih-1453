@@ -103,6 +103,9 @@ export class Simulation {
       events.push({ kind: 'Yagma', tick, faction: killer, ...loot });
     };
     this.combat.damageMul = (faction, unitTypeId) => this.tech.damageMul(faction, unitTypeId as UnitTypeId);
+    this.economy.buildMul = (faction) => this.tech.buildSpeedMul(faction);
+    this.siege.rangeBonus = (faction) => this.tech.siegeRangeBonus(faction);
+    this.siege.splashMul = (faction) => this.tech.siegeSplashMul(faction);
   }
 
   /** Sur sisteminin takım hareketleri için kullandığı emirler. */
@@ -207,7 +210,15 @@ export class Simulation {
       this.checkArrivals(t);
       this.territory.update(w, this.squads, t, this.pending);
       this.economy.update(w, this.squads, this.territory, t, this.pending, this.spawnProduced);
+      const wallMul = this.tech.wallHpMul();
       this.tech.update(t, this.pending);
+      if (this.tech.wallHpMul() !== wallMul) {
+        const k = this.tech.wallHpMul() / wallMul;
+        for (const wall of this.siege.walls) {
+          wall.maxHp *= k;
+          if (wall.hp > 0) wall.hp *= k;
+        }
+      }
       this.updateReinforcements(t);
       this.hq.update(w, this.squads, t, this.pending, (sq, e) => this.combat.kill(w, sq, e, t, this.pending));
       this.checkVictory(t);

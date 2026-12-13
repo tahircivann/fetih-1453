@@ -60,6 +60,9 @@ const SUPPRESSION_REACH = 2;
  * Sur yıkılınca harita engelleri ve örtü güncellenir, yol bulma önbelleği temizlenir.
  */
 export class SiegeSystem {
+  /** Teknoloji: kuşatma menzili eki ve alan hasarı çarpanı (simülasyon bağlar). */
+  rangeBonus: (faction: number) => number = () => 0;
+  splashMul: (faction: number) => number = () => 1;
   readonly walls: WallSegment[] = [];
   readonly shots: SiegeShot[] = [];
   readonly impacts: Impact[] = [];
@@ -121,6 +124,7 @@ export class SiegeSystem {
       if (s.moving || s.moraleState === 'bozgun') continue;
       const [cx, cz, crew] = centroid(world, s);
       if (crew < t.siege.crew) continue;
+      const range = t.range + this.rangeBonus(s.faction);
 
       let aimX = 0;
       let aimZ = 0;
@@ -130,7 +134,7 @@ export class SiegeSystem {
         const wall = this.walls[s.siegeWall];
         const [px, pz] = this.wallPoint(wall, cx, cz);
         const d = Math.hypot(px - cx, pz - cz);
-        if (d > t.range || d < t.siege.minRange) continue;
+        if (d > range || d < t.siege.minRange) continue;
         // Surun gövdesine nişan al (kenarın 0.6 m içi)
         const f = wall.feature;
         aimX = Math.max(f.minX + 0.6, Math.min(f.maxX - 0.6, px));
@@ -142,7 +146,7 @@ export class SiegeSystem {
         const [tx, tz, n] = centroid(world, target);
         if (!n) continue;
         const d = Math.hypot(tx - cx, tz - cz);
-        if (d > t.range || d < t.siege.minRange) continue;
+        if (d > range || d < t.siege.minRange) continue;
         const onWall = target.members.some((e) => world.alive[e] && world.onWall[e] >= 0);
         if (!t.siege.indirect && !hasLineOfSight(this.map, cx, cz, tx, tz, 0, onWall ? 3 : 0)) continue;
         aimX = tx;
@@ -177,7 +181,7 @@ export class SiegeSystem {
         wallHit,
         wallDamage: t.siege.wallDamage,
         splashRadius: t.siege.splashRadius,
-        splashDamage: t.siege.splashDamage,
+        splashDamage: t.siege.splashDamage * this.splashMul(s.faction),
         suppression: t.suppression,
         indirect: t.siege.indirect,
       });

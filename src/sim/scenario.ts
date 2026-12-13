@@ -8,8 +8,8 @@ export function setupStandardMatch(sim: Simulation) {
     ['azap', '1. Azap Ortası', 64, 18, 1],
     ['tufekci', '1. Tüfekçi Yeniçeri', 52, 16, 1],
     ['toksotes', '1. Toksotes', 74, 108, -1],
-    ['skutatos', '1. Skutatoi', 62, 107, -1],
-    ['toksotes', '2. Toksotes', 50, 108, -1],
+    ['milis', '1. Şehir Milisi', 62, 107, -1],
+    ['arbaletli', '1. Ceneviz Arbaletli', 50, 108, -1],
   ];
   for (const [type, name, x, z, faceZ] of forces) {
     const s = sim.addSquad(type, name, x, z, 0, faceZ);

@@ -2,15 +2,21 @@ import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import type { GameMap } from '../map';
 import type { Squad } from '../squad';
-import { isMeleeUnit } from '../content/units';
+import { isMeleeUnit, isSiegeUnit } from '../content/units';
 
-export const HQ_MAX_HP = 5000;
+export const HQ_MAX_HP = 4000;
 const HQ_RADIUS = 5;
-const MELEE_DPS = 8;
+/** Dibindeki yakın dövüş askeri başına saniyede hasar. */
+const MELEE_DPS = 7;
+const MELEE_CAP = 12;
+/** Duran menzilli asker, merkez bu yakınındaysa saniyede bu kadar hasar verir. */
+const RANGED_DPS = 2;
+const RANGED_REACH = 20;
+const RANGED_CAP = 12;
 const MELEE_COOLDOWN = 20;
-const DEFENSE_RANGE = 15;
+const DEFENSE_RANGE = 10;
 const DEFENSE_COOLDOWN = 40;
-const DEFENSE_DAMAGE = 12;
+const DEFENSE_DAMAGE = 10;
 const DEFENSE_ARROWS = 3;
 
 export class HeadquartersSystem {
@@ -36,18 +42,22 @@ export class HeadquartersSystem {
       if (this.meleeCd[faction] > 0) this.meleeCd[faction]--;
       else {
         let attackers = 0;
+        let shooters = 0;
         for (const s of squads) {
-          if (s.destroyed || s.faction !== enemy || s.moraleState === 'bozgun') continue;
-          if (!isMeleeUnit(s.type)) continue;
+          if (s.destroyed || s.faction !== enemy || s.moraleState === 'bozgun' || isSiegeUnit(s.type)) continue;
+          const melee = isMeleeUnit(s.type);
+          if (!melee && s.moving) continue;
+          const reach = melee ? HQ_RADIUS : Math.min(RANGED_REACH, s.type.range);
           for (const e of s.members) {
-            if (!world.alive[e]) continue;
-            if (Math.hypot(world.posX[e] - this.x[faction], world.posZ[e] - this.z[faction]) <= HQ_RADIUS) {
-              attackers++;
+            if (!world.alive[e] || world.meleeTarget[e] >= 0) continue;
+            if (Math.hypot(world.posX[e] - this.x[faction], world.posZ[e] - this.z[faction]) <= reach) {
+              if (melee) attackers++;
+              else shooters++;
             }
           }
         }
-        if (attackers > 0) {
-          const dmg = MELEE_DPS * Math.min(attackers, 12);
+        if (attackers > 0 || shooters > 0) {
+          const dmg = MELEE_DPS * Math.min(attackers, MELEE_CAP) + RANGED_DPS * Math.min(shooters, RANGED_CAP);
           this.applyDamage(faction, dmg, tick, events);
           this.meleeCd[faction] = MELEE_COOLDOWN;
         }

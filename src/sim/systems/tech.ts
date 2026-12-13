@@ -109,11 +109,6 @@ export class TechSystem {
     return 1;
   }
 
-  siegeRangeMul(faction: number): number {
-    if (faction === Faction.Osmanli && this.has(faction, 'kusatmaUstasi')) return 1;
-    return 0;
-  }
-
   siegeRangeBonus(faction: number): number {
     if (faction === Faction.Osmanli && this.has(faction, 'kusatmaUstasi')) return 10;
     return 0;

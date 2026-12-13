@@ -9,10 +9,10 @@ export const POP_CAP = 60;
 const MAX_QUEUE = 5;
 /**
  * Taban gelir: Osmanlı kalabalık + barut bağımlı; Bizans kaliteli + akçe bağımlı.
- * Asker geliri eşit, Osmanlı biraz daha çok barut, Bizans biraz daha çok akçe alır.
+ * Birimler aynalı olduğundan Osmanlı, Bizans surlarını dengelemek için daha çok asker ve barut alır.
  */
 export const BASE_INCOME: Cost[] = [
-  { asker: 3.5, akce: 1.2, barut: 0.5 },
+  { asker: 4.2, akce: 1.3, barut: 0.5 },
   { asker: 3.5, akce: 1.2, barut: 0.2 },
 ];
 /**
@@ -53,6 +53,8 @@ export interface FactionState {
  * ve üs başına üretim kuyruğu.
  */
 export class EconomySystem {
+  /** Teknoloji üretim hızı çarpanı (simülasyon bağlar). */
+  buildMul: (faction: number) => number = () => 1;
   readonly factions: FactionState[] = [0, 1].map(() => ({
     resources: { asker: 200, akce: 60, barut: 20 },
     income: { asker: 0, akce: 0, barut: 0 },
@@ -105,7 +107,7 @@ export class EconomySystem {
       const f = this.factions[faction];
       const q = f.queue;
       if (!q.length) continue;
-      q[0].remaining -= 1 + this.buildBonus(f);
+      q[0].remaining -= (1 + this.buildBonus(f)) * this.buildMul(faction);
       if (q[0].remaining <= 0) {
         const item = q.shift()!;
         const squad = spawn(faction, item.unitType);
