@@ -129,6 +129,7 @@ export class UnitRenderer {
       const speed = this.moveSpeed[e];
       let walk = 0;
       let strike = -1;
+      let cycle = 1;
       if (w.alive[e]) {
         const mt = w.meleeTarget[e];
         let want = Math.atan2(sq.faceX, sq.faceZ);
@@ -149,6 +150,9 @@ export class UnitRenderer {
         // Nişan: menzilli birim hedefe ateş ederken durur ve silahını kaldırır
         const aiming = model.aims && sq.currentTarget >= 0 && speed < 0.6 && !(mt >= 0 && w.alive[mt]) && sq.moraleState !== 'bozgun';
         this.aim[e] += ((aiming ? 1 : 0) - this.aim[e]) * Math.min(1, dt * 5);
+        // Atış döngüsü: 0 = az önce attı, 1 = yeniden hazır (silahın bekleme süresinden)
+        const full = 'cooldown' in sq.type ? sq.type.cooldown : 0;
+        cycle = full > 0 ? Math.min(1, Math.max(0, 1 - w.cooldown[e] / full)) : 1;
         // Darbe: son vuruştan sonraki 8 tik boyunca kol savrulur
         const since = now - w.lastStrike[e];
         if (since >= 0 && since < 8) strike = since / 8;
@@ -184,8 +188,9 @@ export class UnitRenderer {
       const a = model.anim.array as Float32Array;
       a[i * 4] = this.phase[e];
       a[i * 4 + 1] = walk;
-      a[i * 4 + 2] = strike;
-      a[i * 4 + 3] = this.aim[e];
+      // Yaylı okçu döngüyü darbe kanalında taşır; dolduran silah döngü bitene dek nişanı indirir
+      a[i * 4 + 2] = model.bow && strike < 0 ? -1 - cycle : strike;
+      a[i * 4 + 3] = model.reload ? this.aim[e] * smoothstep(model.reload[0], model.reload[1], cycle) : this.aim[e];
 
       if (w.alive[e] && selected.has(w.squad[e])) {
         this.local.makeTranslation(x, y + 0.05, z);
@@ -236,4 +241,9 @@ export class OrderMarkers {
     for (const d of dead) this.group.remove(d.mesh);
     this.items = this.items.filter((i) => i.life > 0);
   }
+}
+
+function smoothstep(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
 }

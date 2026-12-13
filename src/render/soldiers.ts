@@ -20,6 +20,10 @@ const enum Part {
   ItemR = 6,
   /** Sol eldeki yay. */
   ItemL = 7,
+  /** Yay kirişi: ortası çekişle geriye gerilir. */
+  String = 8,
+  /** Kirişe takılı ok: yalnız nişanda ve ok takılıyken görünür. */
+  Arrow = 9,
 }
 
 const SHOULDER_Y = 1.42;
@@ -201,9 +205,28 @@ const bow = (): Geo[] => {
   const lower = new THREE.BoxGeometry(0.035, 0.62, 0.04);
   lower.rotateX(0.28);
   lower.translate(0, -0.29, 0.06);
-  const string = new THREE.BoxGeometry(0.01, 1.15, 0.01);
-  string.translate(0, 0, -0.04);
-  return [inHand(upper, -AIM_ANGLE, -1, Part.ItemL, DARK_WOOD), inHand(lower, -AIM_ANGLE, -1, Part.ItemL, DARK_WOOD), inHand(string, -AIM_ANGLE, -1, Part.ItemL, '#e8e0cc')];
+  // Kiriş iki yarım: ortadaki uçları shader'da geriye çekilir (V biçimi)
+  const sUp = new THREE.BoxGeometry(0.012, 0.575, 0.012);
+  sUp.translate(0, 0.2875, -0.04);
+  const sLo = new THREE.BoxGeometry(0.012, 0.575, 0.012);
+  sLo.translate(0, -0.2875, -0.04);
+  // Ok: kirişten öne, yayın yanından geçer
+  const shaft = new THREE.BoxGeometry(0.018, 0.018, 0.75);
+  shaft.translate(0.03, 0.02, 0.335);
+  const head = new THREE.ConeGeometry(0.03, 0.09, 4);
+  head.rotateX(Math.PI / 2);
+  head.translate(0.03, 0.02, 0.75);
+  const fletch = new THREE.BoxGeometry(0.008, 0.07, 0.12);
+  fletch.translate(0.03, 0.02, 0.02);
+  return [
+    inHand(upper, -AIM_ANGLE, -1, Part.ItemL, DARK_WOOD),
+    inHand(lower, -AIM_ANGLE, -1, Part.ItemL, DARK_WOOD),
+    inHand(sUp, -AIM_ANGLE, -1, Part.String, '#e8e0cc'),
+    inHand(sLo, -AIM_ANGLE, -1, Part.String, '#e8e0cc'),
+    inHand(shaft, -AIM_ANGLE, -1, Part.Arrow, '#a08560'),
+    inHand(head, -AIM_ANGLE, -1, Part.Arrow, STEEL),
+    inHand(fletch, -AIM_ANGLE, -1, Part.Arrow, '#f2efe6'),
+  ];
 };
 const quiver = (): Geo[] => {
   const g = new THREE.CylinderGeometry(0.07, 0.06, 0.55, 6);
@@ -258,6 +281,10 @@ interface ModelSpec {
   carryR: number;
   /** Taşıma pozunda sol el yayının ek dönüşü (rad). */
   carryL: number;
+  /** Yaylı okçu: yan duruş ve ok çekme döngüsü. */
+  bow?: boolean;
+  /** Dolduran silah: atış döngüsünün bu aralığında silah yeniden nişana kalkar. */
+  reload?: [number, number];
 }
 
 /** Teknolojiyle değişen türlere eklenen parçalar (zırh / kalkan yükseltmesi). */
@@ -291,9 +318,9 @@ function baseSpec(id: UnitTypeId): ModelSpec {
   const BYZ_PURPLE = '#5b2f86';
   switch (id) {
     case 'okcu':
-      return { parts: [...humanoid({ coat: OSM_RED, skirt: '#8e2621', legs: '#5a3b2a', sash: GOLD }), ...sarik(OSM_RED), ...bow(), ...quiver()], aims: true, carryR: 0, carryL: AIM_ANGLE };
+      return { parts: [...humanoid({ coat: OSM_RED, skirt: '#8e2621', legs: '#5a3b2a', sash: GOLD }), ...sarik(OSM_RED), ...bow(), ...quiver()], aims: true, carryR: 0, carryL: AIM_ANGLE, bow: true };
     case 'tufekci':
-      return { parts: [...humanoid({ coat: OSM_RED, skirt: '#2f3f66', skirtBottom: 0.5, legs: '#2f3f66', sash: GOLD }), ...bork(), ...musket()], aims: true, carryR: -2.55, carryL: 0 };
+      return { parts: [...humanoid({ coat: OSM_RED, skirt: '#2f3f66', skirtBottom: 0.5, legs: '#2f3f66', sash: GOLD }), ...bork(), ...musket()], aims: true, carryR: -2.55, carryL: 0, reload: [0.72, 0.9] };
     case 'azap':
       return { parts: [...humanoid({ coat: '#8c3a2a', legs: '#6b5540', sleeves: '#d8cdb5', sash: '#d8cdb5' }), ...kulah('#a8322b'), ...spear(), ...roundShield('#8a6a3c', '#5c4128')], aims: false, carryR: 0, carryL: 0 };
     case 'yeniceri':
@@ -301,9 +328,9 @@ function baseSpec(id: UnitTypeId): ModelSpec {
     case 'sahi':
       return { parts: [...humanoid({ coat: '#9a3a2c', legs: '#6b5540', sleeves: '#cbb894', sash: '#cbb894' }), ...kulah('#a8322b')], aims: false, carryR: 0, carryL: 0 };
     case 'toksotes':
-      return { parts: [...humanoid({ coat: BYZ_PURPLE, legs: '#4a3b30', skirt: '#4a2670', sash: '#8a6a3c' }), ...leatherCap(), ...bow(), ...quiver()], aims: true, carryR: 0, carryL: AIM_ANGLE };
+      return { parts: [...humanoid({ coat: BYZ_PURPLE, legs: '#4a3b30', skirt: '#4a2670', sash: '#8a6a3c' }), ...leatherCap(), ...bow(), ...quiver()], aims: true, carryR: 0, carryL: AIM_ANGLE, bow: true };
     case 'arbaletli':
-      return { parts: [...humanoid({ coat: '#8a2f3a', legs: '#d8d2c4', armor: '#7c8086' }), ...kettleHat(), ...crossbow(), ...pavise()], aims: true, carryR: -0.9, carryL: 0 };
+      return { parts: [...humanoid({ coat: '#8a2f3a', legs: '#d8d2c4', armor: '#7c8086' }), ...kettleHat(), ...crossbow(), ...pavise()], aims: true, carryR: -0.9, carryL: 0, reload: [0.55, 0.8] };
     case 'milis':
       return { parts: [...humanoid({ coat: '#73648c', legs: '#5a4c3e', skirt: '#5f507a', sash: '#a89878' }), ...clothCap('#b9ad94'), ...spear(2.2), ...roundShield('#6a3d8f', '#3e2b1a', 0.27)], aims: false, carryR: 0, carryL: 0 };
     case 'skutatos':
@@ -314,62 +341,112 @@ function baseSpec(id: UnitTypeId): ModelSpec {
   }
 }
 
-/** Shader'a eklenen uzuv dönüşleri. aAnim = (adım fazı, yürüme miktarı, darbe ilerlemesi 0–1 / −1, nişan 0–1). */
+/**
+ * Shader'a eklenen uzuv dönüşleri. aAnim = (adım fazı, yürüme miktarı, darbe, nişan 0–1).
+ * Darbe: 0–1 yakın dövüş savuruşu; −1…−2 aralığı yaylı okçunun atış döngüsü (−1 − ilerleme).
+ */
 const ANIM_GLSL = /* glsl */ `
 attribute float aPart;
 attribute vec4 aAnim;
 uniform float uCarryR;
 uniform float uCarryL;
+uniform float uBow;
 mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
-// Uzvun dönüşü: önce el bileğinde (silah taşıma pozu), sonra omuz / kalçada
-void soldierPose(out mat3 R, out vec3 P, out mat3 R2, out vec3 P2, out float bob) {
+mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+// Çekiş kolunun anahtar pozları (gövde çerçevesinde): x = eğim, y = sapma, z = kol boyu
+const vec3 K_ANCHOR = vec3(-1.60, -1.67, 1.14); // kiriş yanakta, tam çekiş
+const vec3 K_FOLLOW = vec3(-1.72, -2.55, 0.85); // bırakış: el geriye savrulur
+const vec3 K_QUIVER = vec3(-2.48, -2.44, 0.80); // omuzdaki sadaktan ok
+const vec3 K_NOCK   = vec3(-1.47, -1.20, 1.20); // oku yaya tak
+const vec3 PULL_DIR = vec3(0.0, 0.976, -0.219); // yayın "geri" yönü, dinlenme çerçevesinde
+vec3 drawKey(float p) {
+  if (p < 0.10) return mix(K_ANCHOR, K_FOLLOW, smoothstep(0.0, 0.10, p));
+  if (p < 0.35) return mix(K_FOLLOW, K_QUIVER, smoothstep(0.10, 0.35, p));
+  if (p < 0.55) return mix(K_QUIVER, K_NOCK, smoothstep(0.35, 0.55, p));
+  return mix(K_NOCK, K_ANCHOR, smoothstep(0.55, 0.85, p));
+}
+// Uzvun dönüşü: önce el bileğinde (silah taşıma pozu), sonra omuz / kalçada; S = kol boyu ölçeği,
+// D = bilekten önce eklenen kayma (kiriş / ok çekişi), Y = yaylı okçunun gövde duruşu
+void soldierPose(out mat3 R, out vec3 P, out mat3 R2, out vec3 P2, out float bob, out float S, out vec3 D, out mat3 Y) {
   float sw = sin(aAnim.x) * aAnim.y;
   float strike = aAnim.z >= 0.0 ? sin(aAnim.z * 3.14159) * 1.9 : 0.0;
+  float draw = aAnim.z < -0.5 ? clamp(-aAnim.z - 1.0, 0.0, 1.0) : 1.0;
   float aim = aAnim.w;
-  R = mat3(1.0); P = vec3(0.0); R2 = mat3(1.0); P2 = vec3(0.0);
+  R = mat3(1.0); P = vec3(0.0); R2 = mat3(1.0); P2 = vec3(0.0); S = 1.0; D = vec3(0.0); Y = mat3(1.0);
   bob = abs(sin(aAnim.x)) * 0.05 * aAnim.y;
+  float bowAim = uBow * aim;
+  // Yan duruş: sol omuz hedefe döner (bacaklar ve baş hariç)
+  float stance = 0.7 * bowAim;
+  if (aPart > 3.5 || aPart < 0.5) Y = rotY(stance);
   if (aPart > 1.5 && aPart < 2.5) { P = vec3(0.0, ${HIP_Y.toFixed(2)}, 0.0); R = rotX(sw * 0.7); }
   else if (aPart > 2.5 && aPart < 3.5) { P = vec3(0.0, ${HIP_Y.toFixed(2)}, 0.0); R = rotX(-sw * 0.7); }
-  else if (aPart > 3.5 && aPart < 4.5) { P = vec3(0.0, ${SHOULDER_Y.toFixed(2)}, 0.0); R = rotX(-sw * 0.45 * (1.0 - aim) + aim * ${AIM_ANGLE.toFixed(2)}); }
-  else if (aPart > 4.5 && aPart < 5.5) { P = vec3(0.0, ${SHOULDER_Y.toFixed(2)}, 0.0); R = rotX(sw * 0.45 * (1.0 - aim) + aim * ${AIM_ANGLE.toFixed(2)} - strike); }
+  else if (aPart > 3.5 && aPart < 4.5) {
+    P = vec3(${(-ARM_X).toFixed(2)}, ${SHOULDER_Y.toFixed(2)}, 0.0);
+    R = rotY(-stance) * rotX(-sw * 0.45 * (1.0 - aim) + aim * ${AIM_ANGLE.toFixed(2)});
+  }
+  else if (aPart > 4.5 && aPart < 5.5) {
+    P = vec3(${ARM_X.toFixed(2)}, ${SHOULDER_Y.toFixed(2)}, 0.0);
+    float pitch = sw * 0.45 * (1.0 - aim) + aim * ${AIM_ANGLE.toFixed(2)} - strike;
+    if (uBow > 0.5) {
+      vec3 k = drawKey(draw);
+      R = rotY(k.y * aim) * rotX(mix(sw * 0.45 - strike, k.x, aim));
+      S = mix(1.0, k.z, aim);
+    } else R = rotX(pitch);
+  }
   else if (aPart > 5.5 && aPart < 6.5) {
     P2 = vec3(${ARM_X.toFixed(2)}, ${HAND_Y.toFixed(2)}, 0.05); R2 = rotX(uCarryR * (1.0 - aim));
-    P = vec3(0.0, ${SHOULDER_Y.toFixed(2)}, 0.0); R = rotX(sw * 0.45 * (1.0 - aim) + aim * ${AIM_ANGLE.toFixed(2)});
+    P = vec3(${ARM_X.toFixed(2)}, ${SHOULDER_Y.toFixed(2)}, 0.0); R = rotX(sw * 0.45 * (1.0 - aim) + aim * ${AIM_ANGLE.toFixed(2)});
   }
   else if (aPart > 6.5) {
     P2 = vec3(${(-ARM_X).toFixed(2)}, ${HAND_Y.toFixed(2)}, 0.05); R2 = rotX(uCarryL * (1.0 - aim));
-    P = vec3(0.0, ${SHOULDER_Y.toFixed(2)}, 0.0); R = rotX(-sw * 0.45 * (1.0 - aim) + aim * ${AIM_ANGLE.toFixed(2)});
+    P = vec3(${(-ARM_X).toFixed(2)}, ${SHOULDER_Y.toFixed(2)}, 0.0);
+    R = rotY(-stance) * rotX(-sw * 0.45 * (1.0 - aim) + aim * ${AIM_ANGLE.toFixed(2)});
+    // Çekiş: kiriş ortası ve ok, el kirişi yakaladıktan sonra yanağa kadar geri gelir
+    float pull = draw < 0.55 ? 0.0 : smoothstep(0.55, 0.85, draw) * bowAim * 0.6;
+    if (aPart > 8.5) {
+      // Ok yalnız kirişe takılıyken: bırakınca kaybolur, sadaktan sonra yeniden belirir
+      float nocked = step(0.45, draw) * step(0.5, bowAim);
+      D = PULL_DIR * pull;
+      S = nocked;
+    } else if (aPart > 7.5) {
+      D = PULL_DIR * pull;
+      S = -1.0; // kiriş: ağırlık konumdan hesaplanır
+    }
   }
 }
 `;
 
-function patch(shader: THREE.WebGLProgramParametersWithUniforms, carryR: number, carryL: number, normals: boolean) {
-  shader.uniforms.uCarryR = { value: carryR };
-  shader.uniforms.uCarryL = { value: carryL };
+function patch(shader: THREE.WebGLProgramParametersWithUniforms, s: ModelSpec, normals: boolean) {
+  shader.uniforms.uCarryR = { value: s.carryR };
+  shader.uniforms.uCarryL = { value: s.carryL };
+  shader.uniforms.uBow = { value: s.bow ? 1 : 0 };
   shader.vertexShader = ANIM_GLSL + shader.vertexShader;
+  const pose = `
+       mat3 sR; vec3 sP; mat3 sR2; vec3 sP2; float sBob; float sS; vec3 sD; mat3 sY;
+       soldierPose(sR, sP, sR2, sP2, sBob, sS, sD, sY);`;
+  // Konum: kiriş/ok kayması → bilek → kol boyu → omuz → gövde duruşu
+  const move = `
+       {
+         vec3 t = transformed;
+         if (aPart > 7.5) {
+           float wgt = sS < -0.5 ? 1.0 - clamp(length(t - sP2) / 0.6, 0.0, 1.0) : 1.0;
+           t += sD * wgt;
+           if (sS > -0.5 && sS < 0.5) t = sP2;
+         }
+         vec3 l = sR2 * (t - sP2) + sP2 - sP;
+         if (aPart > 4.5 && aPart < 5.5) l.y *= sS;
+         transformed = sY * (sR * l + sP);
+         transformed.y += sBob;
+       }`;
   if (normals) {
     shader.vertexShader = shader.vertexShader.replace(
       '#include <beginnormal_vertex>',
-      `#include <beginnormal_vertex>
-       mat3 sR; vec3 sP; mat3 sR2; vec3 sP2; float sBob;
-       soldierPose(sR, sP, sR2, sP2, sBob);
-       objectNormal = sR * (sR2 * objectNormal);`,
+      `#include <beginnormal_vertex>${pose}
+       objectNormal = sY * (sR * (sR2 * objectNormal));`,
     );
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-       transformed = sR * (sR2 * (transformed - sP2) + sP2 - sP) + sP;
-       transformed.y += sBob;`,
-    );
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>${move}`);
   } else {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-       mat3 sR; vec3 sP; mat3 sR2; vec3 sP2; float sBob;
-       soldierPose(sR, sP, sR2, sP2, sBob);
-       transformed = sR * (sR2 * (transformed - sP2) + sP2 - sP) + sP;
-       transformed.y += sBob;`,
-    );
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>${pose}${move}`);
   }
 }
 
@@ -377,6 +454,8 @@ export interface SoldierModel {
   mesh: THREE.InstancedMesh;
   anim: THREE.InstancedBufferAttribute;
   aims: boolean;
+  bow: boolean;
+  reload: [number, number] | null;
 }
 
 /** Birim türünün asker modelini, `capacity` örnek kapasiteli InstancedMesh olarak kur. */
@@ -390,10 +469,10 @@ export function createSoldierModel(id: UnitTypeId, capacity: number, upgraded = 
 
   // Zırhlı varyant biraz metalik: çelik güneşte parlasın
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: upgraded ? 0.6 : 0.85, metalness: upgraded ? 0.25 : 0.05 });
-  mat.onBeforeCompile = (sh) => patch(sh, s.carryR, s.carryL, true);
+  mat.onBeforeCompile = (sh) => patch(sh, s, true);
   mat.customProgramCacheKey = () => `soldier-${id}`;
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  depth.onBeforeCompile = (sh) => patch(sh, s.carryR, s.carryL, false);
+  depth.onBeforeCompile = (sh) => patch(sh, s, false);
   depth.customProgramCacheKey = () => `soldier-depth-${id}`;
 
   const mesh = new THREE.InstancedMesh(geo, mat, capacity);
@@ -403,7 +482,7 @@ export function createSoldierModel(id: UnitTypeId, capacity: number, upgraded = 
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0;
-  return { mesh, anim, aims: s.aims };
+  return { mesh, anim, aims: s.aims, bow: !!s.bow, reload: s.reload ?? null };
 }
 
 /** Model üçgen sayısı (bütçe denetimi için). */
