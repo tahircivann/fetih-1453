@@ -414,6 +414,12 @@ export class Simulation {
         s.attackTarget = -1;
         continue;
       }
+      // Hedef bozguna uğradı: kovalama, olduğu yerde dur ve hedefe dönük kal (yakındaki savaşanlarla kendisi ilgilenir)
+      if (target.moraleState === 'bozgun') {
+        s.attackTarget = -1;
+        if (s.moving) this.orderStop(s, target);
+        continue;
+      }
       const d = squadDistance(this.world, s, target);
       // Yakın dövüş takımı hedefe yaklaşınca askerler tek tek dövüşe girer; takım emri yenilenmez
       if (isMeleeUnit(s.type)) {
