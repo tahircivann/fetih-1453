@@ -25,7 +25,7 @@ export const TECHS: Record<string, TechDef> = {
   kusatmaUstasi: {
     id: 'kusatmaUstasi', name: 'Kuşatma Ustası', faction: Faction.Osmanli,
     cost: { akce: 80, barut: 25 }, researchTicks: 20 * 30,
-    description: 'Şahi Topu menzili +10, splash +%25',
+    description: 'Şahi Topu menzili +5, splash +%15',
   },
   rumAtesi: {
     id: 'rumAtesi', name: 'Rum Ateşi', faction: Faction.Bizans,
@@ -110,12 +110,12 @@ export class TechSystem {
   }
 
   siegeRangeBonus(faction: number): number {
-    if (faction === Faction.Osmanli && this.has(faction, 'kusatmaUstasi')) return 10;
+    if (faction === Faction.Osmanli && this.has(faction, 'kusatmaUstasi')) return 5;
     return 0;
   }
 
   siegeSplashMul(faction: number): number {
-    if (faction === Faction.Osmanli && this.has(faction, 'kusatmaUstasi')) return 1.25;
+    if (faction === Faction.Osmanli && this.has(faction, 'kusatmaUstasi')) return 1.15;
     return 1;
   }
 

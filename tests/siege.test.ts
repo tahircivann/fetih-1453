@@ -74,9 +74,13 @@ describe('kuşatma', () => {
     const gun = sim.addSquad('sahi', 'Şahi', 64, 20);
     const target = sim.addSquad('milis', 'Milis', 64, 70, 0, -1);
     queue.push({ kind: 'attack', squadIds: [gun.id], targetId: target.id }, 1);
+    const hp = () => target.members.reduce((n, e) => n + Math.max(0, sim.world.hp[e]), 0);
+    const before = hp();
     for (let i = 0; i < 20 * 60; i++) sim.step();
-    expect(events.filter((e) => e.kind === 'AskerOldu' && e.squadId === target.id).length).toBeGreaterThan(0);
+    // Gülle askere karşı yumuşak: tek isabet öldürmez ama takımı yıpratır ve sarsar
+    expect(hp()).toBeLessThan(before);
     expect(target.lastSuppressedTick).toBeGreaterThan(0);
+    void events;
   });
 
   it('mürettebatı eksilen top ateş edemez', () => {

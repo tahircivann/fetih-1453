@@ -90,8 +90,8 @@ describe('ordugâh muhafızı', () => {
     sim.defense.garrisons.splice(0, sim.defense.garrisons.length, ...sim.defense.garrisons.filter((g) => g.wallId < 0));
     const b = sim.base(1);
     // Bizans ordugâhı surun içinde; surun hemen dışındaki takım menzilde ama görüş hattı kapalı
-    const outside = sim.addSquad('okcu', 'Sur dibi', b.x + 8, 97);
-    expect(Math.hypot(b.x + 8 - b.x, 97 - b.z)).toBeLessThan(BASE_GARRISON_RANGE);
+    const outside = sim.addSquad('okcu', 'Sur dibi', b.x + 5, 97);
+    expect(Math.hypot(5, 97 - b.z)).toBeLessThan(BASE_GARRISON_RANGE);
     for (let i = 0; i < 20 * 20; i++) sim.step();
     expect(alive(sim, outside)).toBe(outside.members.length);
   });
