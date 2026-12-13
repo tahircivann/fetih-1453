@@ -94,7 +94,7 @@ export const UNIT_TYPES = {
   },
   tufekci: {
     id: 'tufekci', name: 'Tüfekçi Yeniçeri', faction: Faction.Osmanli, size: 6, hp: 90, armor: 'orta',
-    range: 34, cooldown: 140, accuracy: 0.5, damage: 48, damageType: 'mermi', suppression: 5,
+    range: 34, cooldown: 140, accuracy: 0.5, damage: 44, damageType: 'mermi', suppression: 4,
     projectile: 'kursun', projectileSpeed: 180, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 80, barut: 10 }, buildTicks: 20 * 25,
     melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: false,
@@ -128,11 +128,11 @@ export const UNIT_TYPES = {
     melee: { damage: 18, cooldown: 22, skill: 0.65 }, shield: false,
   },
   milis: {
-    id: 'milis', name: 'Şehir Milisi', faction: Faction.Bizans, size: 7, hp: 85, armor: 'hafif',
+    id: 'milis', name: 'Şehir Milisi', faction: Faction.Bizans, size: 7, hp: 100, armor: 'hafif',
     range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
     projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
     cost: { asker: 150, akce: 0, barut: 0 }, buildTicks: 20 * 14,
-    melee: { damage: 13, cooldown: 22, skill: 0.5 }, shield: true,
+    melee: { damage: 14, cooldown: 22, skill: 0.5 }, shield: true,
   },
   skutatos: {
     id: 'skutatos', name: 'Skutatoi', faction: Faction.Bizans, size: 6, hp: 100, armor: 'agir',

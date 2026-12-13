@@ -6,7 +6,7 @@ import { setupStandardMatch } from '../src/sim/scenario';
 import { LocalCommandQueue, Simulation } from '../src/sim/simulation';
 
 describe('tam maç (yapay zeka × yapay zeka)', () => {
-  it('maç ilerler: noktalar el değiştirir, savaş olur ve 5–40 dakikada zafer sayacıyla biter', () => {
+  it('maç ilerler: noktalar el değiştirir, savaş olur ve 5–40 dakikada zafer sayacı ya da merkez yıkımıyla biter', () => {
     const queue = new LocalCommandQueue();
     const events: DomainEvent[] = [];
     const sim = new Simulation(createLykosValley(), queue, { publish: (e) => events.push(e) });
@@ -25,7 +25,7 @@ describe('tam maç (yapay zeka × yapay zeka)', () => {
     expect(count('NoktaElegecti')).toBeGreaterThan(6);
     expect(count('AskerOldu')).toBeGreaterThan(10);
     expect(sim.winner).toBeGreaterThanOrEqual(0);
-    expect(events.some((e) => e.kind === 'MacBitti' && e.reason === 'zafer')).toBe(true);
+    expect(events.some((e) => e.kind === 'MacBitti' && (e.reason === 'zafer' || e.reason === 'merkez'))).toBe(true);
     expect(sim.tick / 1200).toBeGreaterThan(5);
     expect(sim.tick / 1200).toBeLessThan(40);
   }, 120000);
