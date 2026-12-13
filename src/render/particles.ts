@@ -360,6 +360,22 @@ export class Effects {
     }
   }
 
+  /** Alevli ok izi: küçük, hızla sönen kor. */
+  ember(x: number, y: number, z: number) {
+    this.glow.emit({ x, y, z, vy: 0.3, life: 0.22 + Math.random() * 0.15, size: 0.32, endSize: 0.08, color: Math.random() < 0.5 ? '#ffb347' : '#ff6a1f', alpha: 0.9 });
+  }
+
+  /** Kuşatma Ustası güllesi: isabette kısa ateş topu ve kıvılcım. */
+  fireball(x: number, y: number, z: number) {
+    this.glow.emit({ x, y: y + 0.6, z, life: 0.28, size: 3.2, endSize: 1.4, color: '#ffb54a', alpha: 1 });
+    this.glow.emit({ x, y: y + 0.4, z, life: 0.18, size: 2, endSize: 0.8, color: '#fff0b0', alpha: 1 });
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 3 + Math.random() * 5;
+      this.glow.emit({ x, y: y + 0.3, z, vx: Math.cos(a) * sp, vy: 2 + Math.random() * 4, vz: Math.sin(a) * sp, gravity: 9, life: 0.5 + Math.random() * 0.3, size: 0.16, color: '#ffcf70' });
+    }
+  }
+
   /** Okun / kurşunun düştüğü yerde küçük toz. */
   hitDust(x: number, y: number, z: number) {
     this.smoke.emit({ x, y: y + 0.1, z, vy: 0.5, drag: 2, life: 0.8, size: 0.25, endSize: 0.8, color: '#b8a682', alpha: 0.5 });

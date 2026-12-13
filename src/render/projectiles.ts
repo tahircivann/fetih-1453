@@ -4,6 +4,7 @@ import { sampleHeight } from '../sim/map';
 import { surfaceY } from './height';
 import type { Simulation } from '../sim/simulation';
 import type { Effects } from './particles';
+import type { UnitTypeId } from '../sim/content/units';
 
 const MAX_PROJECTILES = 512;
 
@@ -14,7 +15,13 @@ const MAX_PROJECTILES = 512;
 export class ProjectileRenderer {
   readonly group = new THREE.Group();
   private arrows: THREE.InstancedMesh;
+  /** Rum Ateşi: alevli oklar. */
+  private fireArrows: THREE.InstancedMesh;
+  /** Keskin Oklar: gümüş uçlu, parlak oklar. */
+  private sharpArrows: THREE.InstancedMesh;
   private tracers: THREE.InstancedMesh;
+  /** Keskin Oklar: tüfekçinin daha uzun, sıcak renkli izi. */
+  private hotTracers: THREE.InstancedMesh;
   private seen = 0;
   private landed = new Set<number>();
   private m = new THREE.Matrix4();
@@ -37,7 +44,14 @@ export class ProjectileRenderer {
       new THREE.MeshBasicMaterial({ color: '#ffe7a0', transparent: true, opacity: 0.8 }),
       MAX_PROJECTILES,
     );
-    for (const mesh of [this.arrows, this.tracers]) {
+    this.fireArrows = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.07, 0.95), new THREE.MeshBasicMaterial({ color: '#ff9a3c' }), MAX_PROJECTILES);
+    this.sharpArrows = new THREE.InstancedMesh(arrowGeo, new THREE.MeshBasicMaterial({ color: '#e6ecf2' }), MAX_PROJECTILES);
+    this.hotTracers = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.08, 0.08, 1),
+      new THREE.MeshBasicMaterial({ color: '#ffb04a', transparent: true, opacity: 0.95 }),
+      MAX_PROJECTILES,
+    );
+    for (const mesh of [this.arrows, this.fireArrows, this.sharpArrows, this.tracers, this.hotTracers]) {
       mesh.frustumCulled = false;
       mesh.count = 0;
       this.group.add(mesh);
@@ -47,8 +61,16 @@ export class ProjectileRenderer {
   update(alpha: number, _dt: number) {
     const now = this.sim.tick + alpha;
     let arrows = 0;
+    let fire = 0;
+    let sharp = 0;
     let tracers = 0;
+    let hot = 0;
+    const tech = this.sim.tech;
     for (const pr of this.sim.combat.projectiles) {
+      const shooter = pr.shooterSquad >= 0 ? this.sim.squads[pr.shooterSquad] : null;
+      // Hasar teknolojisi o tarafın bu türdeki bütün atıcılarına anında işler: görünüş de öyle
+      const boosted = !!shooter && tech.damageMul(shooter.faction, shooter.type.id as UnitTypeId) > 1;
+      const flaming = boosted && shooter!.faction === 1;
       // Yeni tüfek atışı → namlu dumanı
       if (pr.id > this.seen && pr.kind === 'kursun') {
         const len = Math.hypot(pr.toX - pr.fromX, pr.toZ - pr.fromZ) || 1;
@@ -70,16 +92,17 @@ export class ProjectileRenderer {
       const h0 = surfaceY(this.sim, this.map, pr.fromX, pr.fromZ) + 1.3;
       const h1 = surfaceY(this.sim, this.map, pr.toX, pr.toZ) + (pr.hit ? 1 : 0);
       if (pr.kind === 'kursun') {
-        if (tracers >= MAX_PROJECTILES) continue;
+        if (tracers >= MAX_PROJECTILES || hot >= MAX_PROJECTILES) continue;
         const y = h0 + (h1 - h0) * t;
         this.dir.set(pr.toX - pr.fromX, h1 - h0, pr.toZ - pr.fromZ).normalize();
         this.q.setFromUnitVectors(this.fwd, this.dir);
         this.p.set(x, y, z);
-        this.s.set(1, 1, 2.5);
+        this.s.set(1, 1, boosted ? 4 : 2.5);
         this.m.compose(this.p, this.q, this.s);
-        this.tracers.setMatrixAt(tracers++, this.m);
+        if (boosted) this.hotTracers.setMatrixAt(hot++, this.m);
+        else this.tracers.setMatrixAt(tracers++, this.m);
       } else {
-        if (arrows >= MAX_PROJECTILES) continue;
+        if (arrows >= MAX_PROJECTILES || fire >= MAX_PROJECTILES || sharp >= MAX_PROJECTILES) continue;
         // Parabolik yay: tepe yüksekliği mesafeyle artar
         const arc = pr.kind === 'ok' ? dist * 0.18 : dist * 0.05;
         const y = h0 + (h1 - h0) * t + arc * 4 * t * (1 - t);
@@ -89,15 +112,22 @@ export class ProjectileRenderer {
         this.p.set(x, y, z);
         this.s.set(1, 1, pr.kind === 'civata' ? 0.6 : 1);
         this.m.compose(this.p, this.q, this.s);
-        this.arrows.setMatrixAt(arrows++, this.m);
+        if (flaming) {
+          this.fireArrows.setMatrixAt(fire++, this.m);
+          // Alev: okun arkasında kısa ömürlü kıvılcım ve kor
+          if (t < 1 && Math.random() < 0.6) this.fx.ember(x - this.dir.x * 0.4, y - this.dir.y * 0.4, z - this.dir.z * 0.4);
+        } else if (boosted) this.sharpArrows.setMatrixAt(sharp++, this.m);
+        else this.arrows.setMatrixAt(arrows++, this.m);
       }
     }
     const projs = this.sim.combat.projectiles;
     if (projs.length) this.seen = Math.max(this.seen, projs[projs.length - 1].id);
     this.arrows.count = arrows;
+    this.fireArrows.count = fire;
+    this.sharpArrows.count = sharp;
     this.tracers.count = tracers;
-    this.arrows.instanceMatrix.needsUpdate = true;
-    this.tracers.instanceMatrix.needsUpdate = true;
+    this.hotTracers.count = hot;
+    for (const mesh of [this.arrows, this.fireArrows, this.sharpArrows, this.tracers, this.hotTracers]) mesh.instanceMatrix.needsUpdate = true;
     if (this.landed.size > 2048) {
       const live = new Set(projs.map((p) => p.id));
       for (const id of this.landed) if (!live.has(id)) this.landed.delete(id);

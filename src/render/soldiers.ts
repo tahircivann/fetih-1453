@@ -36,6 +36,8 @@ const DARK_WOOD = '#3e2b1a';
 const STEEL = '#9a9fa6';
 const GOLD = '#c9a640';
 const WHITE_FELT = '#f1ece0';
+const BRIGHT_STEEL = '#d4d9df';
+const IRON = '#45464a';
 
 type Geo = THREE.BufferGeometry;
 
@@ -224,6 +226,27 @@ const ovalShield = (): Geo[] => [
   box(0.06, 0.7, 0.02, -ARM_X - 0.04, 1.02, 0.25, GOLD, Part.ArmL),
   box(0.4, 0.06, 0.02, -ARM_X - 0.04, 1.15, 0.25, GOLD, Part.ArmL),
 ];
+/** Çelik Zırh teknolojisi: parlak çelik göğüslük, omuzluk ve altın kenar. */
+const steelPlate = (): Geo[] => [
+  box(0.55, 0.36, 0.34, 0, 1.26, 0, BRIGHT_STEEL, Part.Body),
+  box(0.56, 0.04, 0.35, 0, 1.43, 0, GOLD, Part.Body),
+  box(0.12, 0.2, 0.3, 0, 1.26, 0.02, '#e4e8ec', Part.Body),
+  box(0.18, 0.12, 0.2, -ARM_X, SHOULDER_Y - 0.02, 0, BRIGHT_STEEL, Part.ArmL),
+  box(0.18, 0.12, 0.2, ARM_X, SHOULDER_Y - 0.02, 0, BRIGHT_STEEL, Part.ArmR),
+];
+/** Demir Kalkanlar teknolojisi: kalkana demir çember, göbek ve çapraz kuşak. */
+const ironRound = (r: number): Geo[] => [
+  disk(r + 0.06, 0.035, -ARM_X - 0.02, 1.05, 0.19, IRON, Part.ArmL),
+  box(0.05, r * 1.9, 0.02, -ARM_X - 0.02, 1.05, 0.245, IRON, Part.ArmL),
+  box(r * 1.9, 0.05, 0.02, -ARM_X - 0.02, 1.05, 0.245, IRON, Part.ArmL),
+  sphere(0.09, -ARM_X - 0.02, 1.05, 0.26, BRIGHT_STEEL, Part.ArmL),
+];
+const ironOval = (): Geo[] => [
+  disk(0.37, 0.035, -ARM_X - 0.04, 1.02, 0.19, IRON, Part.ArmL, 1, 1.6),
+  sphere(0.1, -ARM_X - 0.04, 1.05, 0.265, BRIGHT_STEEL, Part.ArmL),
+  box(0.42, 0.05, 0.02, -ARM_X - 0.04, 0.78, 0.25, IRON, Part.ArmL),
+  box(0.42, 0.05, 0.02, -ARM_X - 0.04, 1.32, 0.25, IRON, Part.ArmL),
+];
 const pavise = (): Geo[] => [box(0.55, 0.9, 0.05, 0, 1.15, -0.24, '#d8d2c4', Part.Body), box(0.1, 0.9, 0.06, 0, 1.15, -0.245, '#a33a3a', Part.Body), box(0.55, 0.1, 0.06, 0, 1.3, -0.245, '#a33a3a', Part.Body)];
 
 /** Birim türü → model parçaları ve shader ayarları. */
@@ -237,7 +260,33 @@ interface ModelSpec {
   carryL: number;
 }
 
-function spec(id: UnitTypeId): ModelSpec {
+/** Teknolojiyle değişen türlere eklenen parçalar (zırh / kalkan yükseltmesi). */
+function upgradeParts(id: UnitTypeId): Geo[] {
+  switch (id) {
+    case 'azap':
+    case 'yeniceri':
+      return steelPlate();
+    case 'milis':
+      return ironRound(0.27);
+    case 'skutatos':
+      return ironOval();
+    default:
+      return [];
+  }
+}
+
+/** Bu türün teknolojiyle görünüşü değişiyor mu? */
+export function hasUpgradeLook(id: UnitTypeId): boolean {
+  return id === 'azap' || id === 'yeniceri' || id === 'milis' || id === 'skutatos';
+}
+
+function spec(id: UnitTypeId, upgraded = false): ModelSpec {
+  const base = baseSpec(id);
+  if (upgraded) base.parts.push(...upgradeParts(id));
+  return base;
+}
+
+function baseSpec(id: UnitTypeId): ModelSpec {
   const OSM_RED = '#b0302a';
   const BYZ_PURPLE = '#5b2f86';
   switch (id) {
@@ -331,15 +380,16 @@ export interface SoldierModel {
 }
 
 /** Birim türünün asker modelini, `capacity` örnek kapasiteli InstancedMesh olarak kur. */
-export function createSoldierModel(id: UnitTypeId, capacity: number): SoldierModel {
-  const s = spec(id);
+export function createSoldierModel(id: UnitTypeId, capacity: number, upgraded = false): SoldierModel {
+  const s = spec(id, upgraded);
   const geo = mergeGeometries(s.parts, false)!;
   for (const p of s.parts) p.dispose();
   geo.computeBoundingSphere();
   const anim = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aAnim', anim);
 
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 });
+  // Zırhlı varyant biraz metalik: çelik güneşte parlasın
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: upgraded ? 0.6 : 0.85, metalness: upgraded ? 0.25 : 0.05 });
   mat.onBeforeCompile = (sh) => patch(sh, s.carryR, s.carryL, true);
   mat.customProgramCacheKey = () => `soldier-${id}`;
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });

@@ -5,7 +5,7 @@ import { sampleHeight } from '../sim/map';
 import { surfaceY, wallTopY } from './height';
 import { TICK_DT, type Simulation } from '../sim/simulation';
 import type { Effects } from './particles';
-import { createSoldierModel, type SoldierModel } from './soldiers';
+import { createSoldierModel, hasUpgradeLook, type SoldierModel } from './soldiers';
 
 /** Hızı bu değeri aşan asker koşuyor sayılır: ayağından toz kalkar. */
 const RUN_DUST_SPEED = 2.4;
@@ -21,6 +21,10 @@ const SINK_TICKS = 20 * 10;
 export class UnitRenderer {
   readonly group = new THREE.Group();
   private models = new Map<UnitTypeId, SoldierModel>();
+  /** Zırh / kalkan teknolojisinden sonra doğan askerlerin modeli. */
+  private upgradedModels = new Map<UnitTypeId, SoldierModel>();
+  /** Asker doğduğunda tarafının zırh teknolojisi var mıydı (can bonusu da yalnız onlara uygulanır). */
+  private upgraded: Uint8Array;
   private ring: THREE.InstancedMesh;
   private heading: Float32Array;
   private phase: Float32Array;
@@ -54,6 +58,7 @@ export class UnitRenderer {
     this.aim = new Float32Array(cap);
     this.lastStrikeSeen = new Int32Array(cap).fill(-1);
     this.fallen = new Uint8Array(cap);
+    this.upgraded = new Uint8Array(cap);
     this.drawX = new Float32Array(cap);
     this.drawY = new Float32Array(cap);
     this.drawZ = new Float32Array(cap);
@@ -62,6 +67,11 @@ export class UnitRenderer {
       const model = createSoldierModel(id, cap);
       this.models.set(id, model);
       this.group.add(model.mesh);
+      if (hasUpgradeLook(id)) {
+        const up = createSoldierModel(id, cap, true);
+        this.upgradedModels.set(id, up);
+        this.group.add(up.mesh);
+      }
     }
     const ringGeo = new THREE.RingGeometry(0.42, 0.55, 20);
     ringGeo.rotateX(-Math.PI / 2);
@@ -84,6 +94,7 @@ export class UnitRenderer {
       const sq = this.sim.squads[w.squad[e]];
       this.heading[e] = Math.atan2(sq.faceX, sq.faceZ);
       this.phase[e] = (e * 2.399) % (Math.PI * 2); // askerler aynı adımla yürümesin
+      this.upgraded[e] = this.sim.tech.hpMul(sq.faction, sq.type.id as UnitTypeId) > 1 ? 1 : 0;
     }
     this.initialized = w.count;
   }
@@ -97,6 +108,7 @@ export class UnitRenderer {
     const w = this.sim.world;
     const now = this.sim.tick + alpha;
     for (const model of this.models.values()) model.mesh.count = 0;
+    for (const model of this.upgradedModels.values()) model.mesh.count = 0;
     let rings = 0;
     for (let e = 0; e < w.count; e++) {
       const x = w.prevX[e] + (w.posX[e] - w.prevX[e]) * alpha;
@@ -106,7 +118,7 @@ export class UnitRenderer {
       this.drawY[e] = y;
       this.drawZ[e] = z;
       const sq = this.sim.squads[w.squad[e]];
-      const model = this.models.get(sq.type.id as UnitTypeId)!;
+      const model = (this.upgraded[e] && this.upgradedModels.get(sq.type.id as UnitTypeId)) || this.models.get(sq.type.id as UnitTypeId)!;
 
       // Yön: hareket ediyorsa hız yönü, duruyorsa takımın bakış yönü (yakın dövüşte rakibe)
       // Yön ve adım: son tikte gerçekten alınan yol (hız vektörü değil), yumuşatılmış
@@ -180,7 +192,7 @@ export class UnitRenderer {
         this.ring.setMatrixAt(rings++, this.local);
       }
     }
-    for (const model of this.models.values()) {
+    for (const model of [...this.models.values(), ...this.upgradedModels.values()]) {
       model.mesh.instanceMatrix.needsUpdate = true;
       model.anim.needsUpdate = true;
     }

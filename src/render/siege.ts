@@ -25,6 +25,8 @@ export class WallRenderer {
   private gate: WallSegment | null = null;
   private ladderMeshes = new Map<number, THREE.Group>();
   private ladderMat = new THREE.MeshStandardMaterial({ color: '#7a5532', roughness: 0.9 });
+  /** Sur Ustalığı araştırıldı mı (demir kuşaklar eklendi). */
+  private reinforced = false;
 
   constructor(
     private sim: Simulation,
@@ -92,7 +94,36 @@ export class WallRenderer {
     }
   }
 
+  /** Sur Ustalığı: Bizans surlarına iki sıra demir kuşak ve kenet. */
+  private reinforce() {
+    const iron = new THREE.MeshStandardMaterial({ color: '#3d3e42', metalness: 0.65, roughness: 0.45 });
+    const rivet = new THREE.MeshStandardMaterial({ color: '#8d9096', metalness: 0.8, roughness: 0.3 });
+    for (const p of this.parts) {
+      const f = p.wall.feature;
+      if (f.owner !== 1 && f.owner !== undefined) continue;
+      const w = f.maxX - f.minX;
+      const d = f.maxZ - f.minZ;
+      for (const k of f.gate ? [0.85] : [0.32, 0.68]) {
+        const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.28, d + 0.08), iron);
+        band.position.y = f.height * k;
+        band.castShadow = true;
+        p.body.add(band);
+        for (let x = -w / 2 + 0.6; x < w / 2 - 0.3; x += 1.6) {
+          for (const z of [-d / 2 - 0.05, d / 2 + 0.05]) {
+            const r = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.06), rivet);
+            r.position.set(x, f.height * k, z);
+            p.body.add(r);
+          }
+        }
+      }
+    }
+  }
+
   update() {
+    if (!this.reinforced && this.sim.tech.has(1, 'surUstaligi')) {
+      this.reinforced = true;
+      this.reinforce();
+    }
     for (const p of this.parts) {
       if (p.hp === p.wall.hp) continue;
       p.hp = p.wall.hp;
@@ -207,7 +238,9 @@ export class WallRenderer {
 /** Top ve mancınık modelleri, gülle / taş yayları, düşüş tozları ve namlu dumanı. */
 export class SiegeRenderer {
   readonly group = new THREE.Group();
-  private guns = new Map<number, { root: THREE.Group; barrel: THREE.Object3D; kind: string }>();
+  private guns = new Map<number, { root: THREE.Group; barrel: THREE.Object3D; kind: string; upgraded?: boolean }>();
+  /** Atış kimliği → güllesi Kuşatma Ustası'ndan mı (isabette ateş topu). */
+  private masterShots = new Set<number>();
   private balls: THREE.InstancedMesh;
   private seenShot = 0;
   private seenImpact = 0;
@@ -226,6 +259,18 @@ export class SiegeRenderer {
       mesh.frustumCulled = false;
       mesh.count = 0;
       this.group.add(mesh);
+    }
+  }
+
+  /** Kuşatma Ustası: namluya altın takviye halkaları ve ağız bileziği. */
+  private gildBarrel(barrel: THREE.Object3D) {
+    const gold = new THREE.MeshStandardMaterial({ color: '#f2c84e', metalness: 0.3, roughness: 0.35, emissive: '#4a3300' });
+    for (const [z, r] of [[-1.5, 0.45], [-0.5, 0.42], [0.5, 0.39], [1.55, 0.37]] as const) {
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.16, 16), gold);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.z = z;
+      ring.castShadow = true;
+      barrel.add(ring);
     }
   }
 
@@ -300,6 +345,10 @@ export class SiegeRenderer {
       }
       x /= n;
       z /= n;
+      if (gun.kind === 'sahi' && !gun.upgraded && sim.tech.has(s.faction, 'kusatmaUstasi')) {
+        gun.upgraded = true;
+        this.gildBarrel(gun.barrel);
+      }
       let fx = s.faceX;
       let fz = s.faceZ;
       if (s.siegeWall >= 0 && sim.siege.isStanding(s.siegeWall)) {
@@ -338,6 +387,7 @@ export class SiegeRenderer {
       if (sh.id <= this.seenShot) continue;
       this.seenShot = sh.id;
       if (sh.kind !== 'gulle') continue;
+      if (sim.tech.has(sh.faction, 'kusatmaUstasi')) this.masterShots.add(sh.id);
       const len = Math.hypot(sh.toX - sh.fromX, sh.toZ - sh.fromZ) || 1;
       const dx = (sh.toX - sh.fromX) / len;
       const dz = (sh.toZ - sh.fromZ) / len;
@@ -352,6 +402,7 @@ export class SiegeRenderer {
       this.seenImpact = imp.id;
       const y = sampleHeight(this.map, imp.x, imp.z) + (imp.wall ? 3 : 0.1);
       this.fx.impact(imp.x, y, imp.z, imp.wall);
+      if (this.masterShots.delete(imp.id)) this.fx.fireball(imp.x, y, imp.z);
     }
 
     // Gülle / taş yayları
