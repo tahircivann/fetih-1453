@@ -354,3 +354,14 @@ body.title #hud, body.title #labels, body.title #selection-box { display: none; 
 #hud .watch .dot { width: 8px; height: 8px; border-radius: 50%; background: #b9584a; }
 #hud .watch .dot.on { background: var(--good); box-shadow: 0 0 6px var(--good); }
 #hud .watch .bad, #hud .watch .warn { font-weight: 600; }
+
+/* Teknoloji: üretim başlığındaki aç/kapa düğmesi */
+.panel h3 .techbtn { order: 1; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; background: rgba(0, 0, 0, 0.3); color: var(--gold); border: 1px solid var(--gold-dim); border-radius: 3px; font: 600 10px var(--serif); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+.panel h3 .techbtn kbd { font-size: 9px; }
+.panel h3 .techbtn:hover, .panel h3 .techbtn.open { border-color: var(--gold); background: rgba(210, 171, 92, 0.15); }
+.panel h3 .techbtn.busy { color: #5cb8d2; border-color: #5cb8d2; }
+.panel h3 .techbtn.ready { animation: techpulse 1.6s ease-in-out infinite; }
+@keyframes techpulse { 50% { box-shadow: 0 0 8px rgba(210, 171, 92, 0.75); border-color: var(--gold); } }
+.tech .tclose { order: 1; padding: 0 4px; background: none; border: none; color: var(--gold); font: 600 16px/1 var(--serif); cursor: pointer; }
+.tech .tclose:hover { color: #fff; }
+body.spectating #hud .techbtn { display: none; }

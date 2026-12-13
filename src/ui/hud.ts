@@ -35,6 +35,7 @@ export class Hud {
   private log: HTMLDivElement;
   private prod: HTMLDivElement;
   private techPanel: HTMLDivElement;
+  private techBtn!: HTMLButtonElement;
   private help: HTMLDivElement;
   private end: HTMLDivElement;
   private lines: LogLine[] = [];
@@ -75,7 +76,7 @@ export class Hud {
       <div class="panel army"></div>
       <div class="panel sel"></div>
       <div class="panel prod">
-        <h3>Ordugâh · Üretim<span class="helpkey" title="Kontroller"><kbd>F1</kbd></span></h3>
+        <h3>Üretim<button class="techbtn" title="Teknoloji (F2)">Teknoloji<span class="tstate"></span><kbd>F2</kbd></button><span class="helpkey" title="Kontroller"><kbd>F1</kbd></span></h3>
         <div class="cards">${this.playerUnits
           .map((id, i) => {
             const u = UNIT_TYPES[id];
@@ -92,8 +93,8 @@ export class Hud {
         <h3>Kontroller</h3>
         ${CONTROLS_HTML}
       </div>
-      <div class="panel tech">
-        <h3>Teknoloji<span class="helpkey"><kbd>F2</kbd></span></h3>
+      <div class="panel tech hidden">
+        <h3>Teknoloji<button class="tclose" title="Kapat (F2)">×</button></h3>
         <div class="tcards">${this.playerTechs().map((id) => {
           const t = TECHS[id];
           const costs = (['akce', 'barut'] as const).filter(k => t.cost[k] > 0)
@@ -138,8 +139,17 @@ export class Hud {
       b.addEventListener('click', () => this.onProduce((b as HTMLButtonElement).dataset.unit as UnitTypeId)),
     );
     this.techPanel.querySelectorAll('.tcard').forEach((b) =>
-      b.addEventListener('click', () => this.onResearch((b as HTMLButtonElement).dataset.tech!)),
+      b.addEventListener('click', () => {
+        this.onResearch((b as HTMLButtonElement).dataset.tech!);
+        // Araştırma başladıysa paneli kapat: ilerleme düğmede görünür (ağ oyununda emir bir tik sonra işler)
+        setTimeout(() => {
+          if (this.sim.tech.factions[this.player].current) this.techPanel.classList.add('hidden');
+        }, 150);
+      }),
     );
+    this.techBtn = root.querySelector('.techbtn')!;
+    this.techBtn.addEventListener('click', () => this.techPanel.classList.toggle('hidden'));
+    root.querySelector('.tclose')!.addEventListener('click', () => this.techPanel.classList.add('hidden'));
     root.querySelector('.menubtn')!.addEventListener('click', () => this.onMenu());
     root.querySelector('.helpkey')!.addEventListener('click', () => this.help.classList.toggle('hidden'));
     window.addEventListener('keydown', (e) => {
@@ -411,6 +421,18 @@ export class Hud {
       b.classList.toggle('done', done);
       b.classList.toggle('active', active);
     });
+    // Düğme: araştırma sürüyorsa kalan süre, alınabilir teknoloji varsa işaret
+    const affordable = this.playerTechs().some((id) => {
+      const t = TECHS[id];
+      const r = this.sim.economy.factions[this.player].resources;
+      return !tech.researched.has(id) && (['akce', 'barut'] as const).every((k) => r[k] >= t.cost[k]);
+    });
+    const state = this.techBtn.querySelector('.tstate')!;
+    const label = tech.current ? ` · ${Math.ceil(tech.remaining / 20)} sn` : '';
+    if (state.textContent !== label) state.textContent = label;
+    this.techBtn.classList.toggle('ready', !tech.current && affordable);
+    this.techBtn.classList.toggle('busy', !!tech.current);
+    this.techBtn.classList.toggle('open', !this.techPanel.classList.contains('hidden'));
     const progEl = this.techPanel.querySelector('.tprog')!;
     if (tech.current) {
       const def = TECHS[tech.current];
