@@ -1,4 +1,4 @@
-import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, rangedResist, type ProjectileKind } from '../content/units';
+import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, paviseMul, rangedResist, type ProjectileKind } from '../content/units';
 import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import { Cover, coverAgainst, hasLineOfSight, type GameMap } from '../map';
@@ -178,7 +178,8 @@ export class CombatSystem {
     }
 
     const resist = rangedResist(target.type, t.damageType);
-    let damage = t.damage * ARMOR_TABLE[t.damageType][target.type.armor] * resist.damage * this.damageMul(s.faction, s.type.id);
+    const pavise = paviseMul(target);
+    let damage = t.damage * ARMOR_TABLE[t.damageType][target.type.armor] * resist.damage * pavise * this.damageMul(s.faction, s.type.id);
     if (cover === Cover.Agir) damage *= HEAVY_COVER_DAMAGE;
     else if (cover === Cover.Hafif) damage *= LIGHT_COVER_DAMAGE;
 
@@ -206,7 +207,7 @@ export class CombatSystem {
       arriveTick: tick + flight,
       hit,
       damage,
-      suppression: t.suppression * resist.suppression * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
+      suppression: t.suppression * resist.suppression * pavise * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
     });
   }
 
@@ -219,7 +220,8 @@ export class CombatSystem {
     let accuracy = g.accuracy * (1 - 0.4 * (dist / g.range));
     if (cover === Cover.Agir) accuracy *= HEAVY_COVER_ACCURACY;
     const resist = rangedResist(target.type, 'delici');
-    let damage = g.damage * ARMOR_TABLE.delici[target.type.armor] * resist.damage;
+    const pavise = paviseMul(target);
+    let damage = g.damage * ARMOR_TABLE.delici[target.type.armor] * resist.damage * pavise;
     if (cover === Cover.Agir) damage *= HEAVY_COVER_DAMAGE;
     else if (cover === Cover.Hafif) damage *= LIGHT_COVER_DAMAGE;
     const hit = this.rng.next() < accuracy;
@@ -240,7 +242,7 @@ export class CombatSystem {
       arriveTick: tick + Math.max(1, Math.ceil((dist / 32) * 20)),
       hit,
       damage,
-      suppression: g.suppression * resist.suppression * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
+      suppression: g.suppression * resist.suppression * pavise * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
     });
   }
 

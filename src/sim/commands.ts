@@ -63,6 +63,13 @@ export interface RetreatCommand {
   squadIds: number[];
 }
 
+/** Pazar: bir parti akçe verip asker ya da barut al. */
+export interface TradeCommand {
+  kind: 'trade';
+  faction: number;
+  good: string;
+}
+
 /** Teknoloji araştır. */
 export interface ResearchCommand {
   kind: 'research';
@@ -80,7 +87,8 @@ export type Command =
   | MountWallCommand
   | GateCommand
   | ResearchCommand
-  | RetreatCommand;
+  | RetreatCommand
+  | TradeCommand;
 
 export interface StampedCommand {
   tick: number;

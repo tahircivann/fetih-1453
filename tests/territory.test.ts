@@ -31,7 +31,7 @@ describe('sancak noktaları', () => {
   it('nötr nokta ~15 sn\'de ele geçirilir; çekişmeli noktada ilerleme olmaz', () => {
     const { sim, events } = newSim();
     const p = point('Harabe Pazarı');
-    sim.addSquad('okcu', 'O', p.x, p.z);
+    sim.addSquad('yeniceri', 'O', p.x, p.z);
     run(sim, 20 * 14);
     expect(sim.territory.state[p.id].owner).toBe(-1);
     run(sim, 20 * 2);
@@ -40,8 +40,8 @@ describe('sancak noktaları', () => {
 
     const c = newSim();
     const q = point('Orta Köprü');
-    c.sim.addSquad('okcu', 'O', q.x - 3, q.z);
-    c.sim.addSquad('toksotes', 'B', q.x + 3, q.z, 0, -1);
+    c.sim.addSquad('yeniceri', 'O', q.x - 3, q.z);
+    c.sim.addSquad('skutatos', 'B', q.x + 3, q.z, 0, -1);
     c.sim.step();
     expect(c.sim.territory.state[q.id].contested).toBe(2);
     expect(c.sim.territory.state[q.id].progress).toBe(0);

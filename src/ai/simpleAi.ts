@@ -5,6 +5,7 @@ import type { PointKind, StrategicPoint } from '../sim/map';
 import type { Simulation } from '../sim/simulation';
 import type { Squad } from '../sim/squad';
 import { BASE_GARRISON_RANGE } from '../sim/systems/defense';
+import { TRADE_LOT } from '../sim/systems/economy';
 import { TECHS } from '../sim/systems/tech';
 
 const THINK_INTERVAL = 40;
@@ -43,6 +44,9 @@ const HOME_THREAT_RADIUS = 30;
 const ASSAULT_MIN_SQUADS = 4;
 /** Araştırmadan sonra elde kalması gereken akçe (üretim aksamasın). */
 const RESEARCH_RESERVE = 60;
+/** Yapay zekâ pazara ancak bu kadar akçe artarsa ve fiyat bu çarpanı geçmemişse gider. */
+const TRADE_AI_RESERVE = 20;
+const TRADE_AI_MAX_PRICE = 1.4;
 const TECH_ORDER: string[][] = [
   ['celikZirh', 'keskinOk', 'kusatmaUstasi'],
   ['demirKalkan', 'rumAtesi', 'surUstaligi'],
@@ -201,6 +205,13 @@ export class SimpleAi {
       const c = UNIT_TYPES[id].cost;
       return r.asker >= c.asker && r.akce >= c.akce && r.barut >= c.barut;
     };
+    // Pazar: sıradaki birime asker ya da barut eksikse ve akçe artıyorsa, fiyat şişmeden bir parti al
+    const want = UNIT_TYPES[next].cost;
+    for (const g of ['barut', 'asker'] as const) {
+      if (r[g] >= want[g] || r.akce < want.akce + TRADE_LOT + TRADE_AI_RESERVE || f.tradePrice[g] > TRADE_AI_MAX_PRICE) continue;
+      this.issue({ kind: 'trade', faction: this.faction, good: g });
+      return;
+    }
     if (!affordable(next)) {
       // Sıradaki birime akçe / barut yetmiyor ama asker birikiyorsa: alınabilen en pahalı piyadeyi üret
       const alt = this.buildOrder

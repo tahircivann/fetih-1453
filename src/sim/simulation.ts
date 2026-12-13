@@ -9,7 +9,7 @@ import { Rng } from './rng';
 import { formationOffset, type Squad } from './squad';
 import { CombatSystem, squadDistance } from './systems/combat';
 import { DefenseSystem } from './systems/defense';
-import { EconomySystem } from './systems/economy';
+import { EconomySystem, TRADE_LOT } from './systems/economy';
 import { MeleeSystem } from './systems/melee';
 import { MoraleSystem } from './systems/morale';
 import { RampartSystem, type SquadOrders } from './systems/rampart';
@@ -253,6 +253,12 @@ export class Simulation {
       const reason = this.tech.research(cmd.faction, cmd.techId, this.economy.factions[cmd.faction].resources);
       if (reason) this.pending.push({ kind: 'TeknolojReddedildi', tick, faction: cmd.faction, techId: cmd.techId, reason });
       else this.pending.push({ kind: 'TeknolojBasladi', tick, faction: cmd.faction, techId: cmd.techId });
+      return;
+    }
+    if (cmd.kind === 'trade') {
+      const r = this.economy.trade(cmd.faction, cmd.good);
+      if ('reason' in r) this.pending.push({ kind: 'TicaretReddedildi', tick, faction: cmd.faction, good: cmd.good, reason: r.reason });
+      else this.pending.push({ kind: 'TicaretYapildi', tick, faction: cmd.faction, good: cmd.good, akce: TRADE_LOT, got: r.got });
       return;
     }
     if (cmd.kind === 'gate') {

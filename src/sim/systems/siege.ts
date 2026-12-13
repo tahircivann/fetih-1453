@@ -1,4 +1,4 @@
-import { ARMOR_TABLE, isSiegeUnit, type ProjectileKind } from '../content/units';
+import { ARMOR_TABLE, isSiegeUnit, paviseMul, type ProjectileKind } from '../content/units';
 import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import { Cover, coverAgainst, hasLineOfSight, recomputeCover, type GameMap, type WallObstacle } from '../map';
@@ -69,6 +69,13 @@ export class SiegeSystem {
   /** Takımın son atış tick'i (render: geri tepme, duman). */
   readonly lastFire = new Map<number, number>();
   private cooldown = new Map<number, number>();
+  /** Kurulma süresi kalan kuşatma takımları (tick). */
+  private setup = new Map<number, number>();
+
+  /** Kurulmakta mı (HUD): yer değiştirdikten sonra ateşe hazır değil. */
+  isSettingUp(squadId: number): boolean {
+    return (this.setup.get(squadId) ?? 0) > 0;
+  }
   private nextId = 1;
 
   constructor(
@@ -116,12 +123,20 @@ export class SiegeSystem {
     for (const s of squads) {
       const t = s.type;
       if (!isSiegeUnit(t) || s.destroyed) continue;
+      // Kurulma: yürüdükten sonra setupTicks boyunca ateş edemez (bekleme süresi yine işler)
+      let settling = false;
+      if (t.siege.setupTicks) {
+        if (s.moving) this.setup.set(s.id, t.siege.setupTicks);
+        const left = this.setup.get(s.id) ?? 0;
+        if (left > 0 && !s.moving) this.setup.set(s.id, left - 1);
+        settling = left > 0;
+      }
       const cd = this.cooldown.get(s.id) ?? FIRST_SHOT_DELAY;
       if (cd > 0) {
         this.cooldown.set(s.id, cd - 1);
         continue;
       }
-      if (s.moving || isFleeing(s)) continue;
+      if (s.moving || settling || isFleeing(s)) continue;
       const [cx, cz, crew] = centroid(world, s);
       if (crew < t.siege.crew) continue;
       const range = t.range + this.rangeBonus(s.faction);
@@ -217,7 +232,7 @@ export class SiegeSystem {
         if (d > r * SUPPRESSION_REACH) continue;
         near = true;
         if (d > r) continue;
-        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor];
+        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor] * paviseMul(s);
         const cover = coverAgainst(this.map, world.posX[e], world.posZ[e], p.fromX, p.fromZ);
         if (p.indirect) {
           if (cover !== Cover.Yok) dmg *= INDIRECT_COVER;
@@ -226,7 +241,7 @@ export class SiegeSystem {
         if (world.hp[e] <= 0) kill(s, e);
       }
       if (near) {
-        if (!s.retreating) s.morale = Math.max(0, s.morale - p.suppression);
+        if (!s.retreating) s.morale = Math.max(0, s.morale - p.suppression * paviseMul(s));
         s.lastSuppressedTick = tick;
       }
     }

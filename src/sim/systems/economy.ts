@@ -32,6 +32,17 @@ export const POINT_INCOME: Record<PointKind, Cost> = {
   zafer: { asker: 0.5, akce: 0.5, barut: 0.1 },
 };
 
+/**
+ * Pazar: akçe verip asker ya da barut alınır. Bir parti TRADE_LOT akçedir; karşılığı fiyatla bölünür.
+ * Her alım o malın fiyatını TRADE_PRICE_STEP kat artırır, fiyat saniyede TRADE_PRICE_DECAY düşerek 1'e döner.
+ * Böylece ara sıra eksik kapatmak ucuz, tüm akçeyi tek kaynağa çevirmek pahalıdır.
+ */
+export type TradeGood = 'asker' | 'barut';
+export const TRADE_LOT = 20;
+export const TRADE_BASE: Record<TradeGood, number> = { asker: 30, barut: 8 };
+export const TRADE_PRICE_STEP = 1.15;
+export const TRADE_PRICE_DECAY = 0.01;
+
 export interface QueueItem {
   unitType: UnitTypeId;
   remaining: number;
@@ -46,6 +57,8 @@ export interface FactionState {
   queue: QueueItem[];
   /** Zorluk ayarı: gelir çarpanı (1 = normal; maç kurulurken yapay zekâ tarafına verilir). */
   incomeMul: number;
+  /** Pazar fiyat çarpanı (1 = taban). */
+  tradePrice: Record<TradeGood, number>;
 }
 
 /**
@@ -61,6 +74,7 @@ export class EconomySystem {
     mobilization: 0,
     queue: [],
     incomeMul: 1,
+    tradePrice: { asker: 1, barut: 1 },
   }));
 
   constructor(private map: GameMap) {}
@@ -74,6 +88,24 @@ export class EconomySystem {
     }
     for (const q of this.factions[faction].queue) n += UNIT_TYPES[q.unitType].size;
     return n;
+  }
+
+  /** Bir parti akçeyle alınacak miktar (şu anki fiyatla). */
+  tradeYield(faction: number, good: TradeGood): number {
+    return Math.floor(TRADE_BASE[good] / this.factions[faction].tradePrice[good]);
+  }
+
+  /** Pazar: TRADE_LOT akçe verip asker ya da barut al; reddedilirse nedenini döndürür. */
+  trade(faction: number, good: string): { reason: string } | { got: number } {
+    if (good !== 'asker' && good !== 'barut') return { reason: 'geçersiz mal' };
+    const f = this.factions[faction];
+    if (!f) return { reason: 'geçersiz taraf' };
+    if (f.resources.akce < TRADE_LOT) return { reason: 'akçe yetersiz' };
+    const got = this.tradeYield(faction, good);
+    f.resources.akce -= TRADE_LOT;
+    f.resources[good] += got;
+    f.tradePrice[good] = Math.round(f.tradePrice[good] * TRADE_PRICE_STEP * 1000) / 1000;
+    return { got };
   }
 
   /** Üretim talebi; reddedilirse nedenini döndürür. */
@@ -147,6 +179,7 @@ export class EconomySystem {
       inc.akce = Math.round(inc.akce * mul * 10) / 10;
       inc.barut = Math.round(inc.barut * mul * 10) / 10;
       const f = this.factions[faction];
+      for (const g of ['asker', 'barut'] as const) f.tradePrice[g] = Math.max(1, Math.round((f.tradePrice[g] - TRADE_PRICE_DECAY) * 1000) / 1000);
       f.mobilization = deficit;
       f.income = inc;
       f.resources.asker += inc.asker;

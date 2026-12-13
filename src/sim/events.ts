@@ -33,6 +33,8 @@ export type DomainEvent =
   | { kind: 'TeknolojBasladi'; tick: number; faction: number; techId: string }
   | { kind: 'TeknolojiTamamlandi'; tick: number; faction: number; techId: string }
   | { kind: 'TeknolojReddedildi'; tick: number; faction: number; techId: string; reason: string }
+  | { kind: 'TicaretYapildi'; tick: number; faction: number; good: string; akce: number; got: number }
+  | { kind: 'TicaretReddedildi'; tick: number; faction: number; good: string; reason: string }
   | { kind: 'Yagma'; tick: number; faction: number; asker: number; akce: number; barut: number }
   | { kind: 'MerkezAtesi'; tick: number; faction: number }
   | { kind: 'MerkezHasarAldi'; tick: number; faction: number; hpPct: number }

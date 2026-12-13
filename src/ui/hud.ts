@@ -2,7 +2,7 @@ import { CONTROLS_HTML } from './controls';
 import { isSiegeUnit, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
 import type { DomainEvent } from '../sim/events';
 import type { Simulation } from '../sim/simulation';
-import { POP_CAP } from '../sim/systems/economy';
+import { POP_CAP, TRADE_LOT, type TradeGood } from '../sim/systems/economy';
 import { VICTORY_START } from '../sim/systems/territory';
 import { HQ_MAX_HP } from '../sim/systems/headquarters';
 import { TECHS } from '../sim/systems/tech';
@@ -68,6 +68,7 @@ export class Hud {
     private onReinforce: () => void,
     private onResearch: (techId: string) => void = () => {},
     private onRetreat: () => void = () => {},
+    private onTrade: (good: TradeGood) => void = () => {},
   ) {
     this.playerUnits = (Object.keys(UNIT_TYPES) as UnitTypeId[]).filter((k) => UNIT_TYPES[k].faction === player);
     root.innerHTML = `
@@ -91,6 +92,10 @@ export class Hud {
           .join('')}</div>
         ${this.playerUnits.map((id) => `<div class="utip" data-unit="${id}">${unitInfoHtml(id)}</div>`).join('')}
         <style>${this.playerUnits.map((id) => `.prod:has(.card[data-unit="${id}"]:hover) .utip[data-unit="${id}"]`).join(',')} { display: block; }</style>
+        <div class="market" title="Pazar: ${TRADE_LOT} akçe ver, asker ya da barut al. Her alım o malın fiyatını artırır; fiyat zamanla düşer.">
+          <span class="mlabel">Pazar</span>
+          ${(['asker', 'barut'] as const).map((g) => `<button class="trade" data-good="${g}"><span class="give">${ICONS.akce}${TRADE_LOT}</span><span class="arrow">→</span><span class="get">${ICONS[g]}<b></b></span></button>`).join('')}
+        </div>
         <div class="queue"></div>
       </div>
       <div class="panel help hidden">
@@ -142,6 +147,9 @@ export class Hud {
     });
     this.prod.querySelectorAll('.card').forEach((b) =>
       b.addEventListener('click', () => this.onProduce((b as HTMLButtonElement).dataset.unit as UnitTypeId)),
+    );
+    this.prod.querySelectorAll('.trade').forEach((b) =>
+      b.addEventListener('click', () => this.onTrade((b as HTMLButtonElement).dataset.good as TradeGood)),
     );
     this.techPanel.querySelectorAll('.tcard').forEach((b) =>
       b.addEventListener('click', () => {
@@ -327,6 +335,14 @@ export class Hud {
         if (e.faction !== this.player) return;
         text = `<span class="warn">Araştırılamaz: ${e.reason}</span>`;
         break;
+      case 'TicaretYapildi':
+        if (e.faction !== this.player) return;
+        text = `<span class="good">Pazar: ${e.akce} akçe → ${e.got} ${e.good === 'barut' ? 'barut' : 'asker'}</span>`;
+        break;
+      case 'TicaretReddedildi':
+        if (e.faction !== this.player) return;
+        text = `<span class="warn">Pazar: ${e.reason}</span>`;
+        break;
       case 'MerkezAtesi':
         return;
       case 'MerkezHasarAldi': {
@@ -421,6 +437,14 @@ export class Hud {
       });
       (b as HTMLButtonElement).disabled = !ok;
     });
+    this.prod.querySelectorAll('.trade').forEach((b) => {
+      const good = (b as HTMLButtonElement).dataset.good as TradeGood;
+      const got = String(this.sim.economy.tradeYield(this.player, good));
+      const el = b.querySelector('.get b')!;
+      if (el.textContent !== got) el.textContent = got;
+      (b as HTMLButtonElement).disabled = r.akce < TRADE_LOT;
+      b.classList.toggle('pricey', f.tradePrice[good] > 1.3);
+    });
 
     const tech = this.sim.tech.factions[this.player];
     this.techPanel.querySelectorAll('.tcard').forEach((b) => {
@@ -491,6 +515,7 @@ export class Hud {
     if (fighting) return 'göğüs göğüse';
     if (s.attackTarget >= 0) return 'saldırıyor';
     if (s.moving) return 'yürüyor';
+    if (isSiegeUnit(s.type) && this.sim.siege.isSettingUp(s.id)) return 'kuruluyor';
     if (s.currentTarget >= 0) return 'ateş ediyor';
     return 'bekliyor';
   }

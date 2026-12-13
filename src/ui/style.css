@@ -175,6 +175,15 @@ kbd { display: inline-block; min-width: 16px; text-align: center; background: #3
 .prod .utip-s { font-size: 11px; color: #cdbb92; margin-bottom: 6px; }
 .prod .utip-g span { color: #9fd07a; font-weight: 600; }
 .prod .utip-b span { color: #e08a72; font-weight: 600; }
+.prod .market { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
+.prod .market .mlabel { font: 600 11px var(--serif); color: var(--gold); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 2px; }
+.prod .trade { flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 3px 4px; background: linear-gradient(180deg, #4a2c1d, #321e14); color: var(--text); border: 1px solid #8a5a33; border-radius: 3px; cursor: pointer; font: 11px inherit; }
+.prod .trade:hover:not(:disabled) { border-color: var(--gold); }
+.prod .trade:disabled { opacity: 0.45; cursor: default; }
+.prod .trade .ico { width: 13px; height: 13px; vertical-align: -2px; }
+.prod .trade .give, .prod .trade .get { display: inline-flex; align-items: center; gap: 2px; }
+.prod .trade .arrow { color: #b8a57e; }
+.prod .trade.pricey .get b { color: #e0a060; }
 .prod .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .prod .card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; background: linear-gradient(180deg, #4a2c1d, #321e14); color: var(--text); border: 1px solid #8a5a33; border-radius: 3px; cursor: pointer; font: inherit; }
 .prod .card:hover:not(:disabled) { background: linear-gradient(180deg, #6b3d25, #45291a); border-color: var(--gold); }

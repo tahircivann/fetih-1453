@@ -11,12 +11,12 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   okcu: {
     role: 'Ucuz, hareketli menzilli destek. Yürürken de isabetli atar.',
     good: 'Diğer okçu ve atıcılar, kuşatma mürettebatı; hücum eden piyadenin arkasından ilerleyerek ateş',
-    bad: 'Yakın dövüşçüler (oklara dayanıklılar), Yeniçeri hücumu',
+    bad: 'Yakın dövüşçüler (oklara dayanıklılar), Yeniçeri hücumu; bayrağı yavaş alır, tek başına tutamaz',
   },
   tufekci: {
     role: 'Yakın mesafe yaylım ateşi. Yakında çok isabetli, uzakta zayıf; yüksek moral baskısıyla takımları bozguna uğratır.',
     good: 'Yaklaşıp tek yaylımla moral kırmak, zırhlı hedefler (kurşun zırh deler)',
-    bad: 'Uzaktan atış; yürürken ateş edemez, hücuma yakalanırsa dağılır',
+    bad: 'Uzaktan atış; yürürken ateş edemez, hücuma yakalanırsa dağılır; bayrağı yavaş alır',
   },
   azap: {
     role: 'Ucuz hat piyadesi. Sancak noktalarını hızlı alır, oklara dayanıklıdır.',
@@ -29,19 +29,19 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
     bad: 'Pahalı; Skutatos’un ağır zırhı ona direnir, bayrağı normal hızda alır',
   },
   sahi: {
-    role: 'Sur yıkıcı top. Sura büyük hasar verip gedik açar; isabet ettiği yerde alan hasarı.',
-    good: 'Surlar ve kapı, sık duran düşman kümeleri',
-    bad: 'Çok yavaş, yakına ateş edemez, korumasız kalırsa kolay düşer; bayrak alamaz',
+    role: 'Kuşatma topu. Sura büyük hasar verip gedik açar; piyadeyi az sindirir. Yer değiştirince kurulması gerekir.',
+    good: 'Surlar ve kapı, yerinde duran düşman kümeleri',
+    bad: 'Çok yavaş, yürüdükten sonra 5 sn ateş edemez, yakına atamaz; Arbaletli pavezi gülleyi karşılar, bayrak alamaz',
   },
   toksotes: {
     role: 'Menzilli destek. Dururken uzun menzilden atar, sur üstünde ve mevzide en iyisidir.',
     good: 'Surdan ve tepeden savunma, yaklaşan düşmanı uzaktan yıpratmak',
-    bad: 'Yürürken isabeti çok düşer; yakın dövüşçüler (oklara dayanıklılar)',
+    bad: 'Yürürken isabeti çok düşer; yakın dövüşçüler (oklara dayanıklılar); bayrağı yavaş alır',
   },
   arbaletli: {
-    role: 'Uzak mesafe nişancı. İsabeti mesafeyle pek düşmez; düşmanı yaklaşmadan yıpratır. Barut istemez.',
-    good: 'Uzaktan yaylım, zırhlı hedefler (civata zırh deler), sur savunması',
-    bad: 'Yakında Tüfekçi kadar isabetli değil; yürürken ateş edemez',
+    role: 'Uzak mesafe nişancı, pavezli. Dururken pavezinin arkasında oktan, kurşundan ve gülleden az etkilenir. Barut istemez.',
+    good: 'Okçu, Tüfekçi ve Şahi ateşi altında mevzi tutmak, uzaktan yaylım, sur savunması',
+    bad: 'Yürürken pavez korumaz ve ateş edemez; yakında Tüfekçi kadar isabetli değil; bayrağı yavaş alır',
   },
   milis: {
     role: 'Şehrin yerlisi, ucuz hat piyadesi. Sancak noktalarını hızlı alır, oklara dayanıklıdır.',
@@ -77,7 +77,9 @@ export function unitInfoHtml(id: UnitTypeId): string {
   else if (!isMeleeUnit(u)) stats.push(`menzil ${u.range} m`, `${fmt(u.cooldown / 20)} sn’de bir atış${u.salvo ? ' (yaylım)' : ''}`);
   else stats.push(`yakın dövüş ${u.melee.damage} hasar`, `oktan %${Math.round((1 - MELEE_RANGED_RESIST.damage.delici) * 100)} az hasar`);
   const cap = u.capture ?? 1;
-  if (cap !== 1) stats.push(cap === 0 ? 'bayrak alamaz' : `bayrağı ${fmt(cap)} kat hızlı alır`);
+  if (cap !== 1) stats.push(cap === 0 ? 'bayrak alamaz' : cap === 0.5 ? 'bayrağı yarı hızla alır' : cap < 1 ? `bayrağı ${fmt(cap)} hızla alır` : `bayrağı ${fmt(cap)} kat hızlı alır`);
+  if (u.pavise !== undefined) stats.push(`dururken %${Math.round((1 - u.pavise) * 100)} az menzilli hasar`);
+  if (isSiegeUnit(u) && u.siege.setupTicks) stats.push(`kurulma ${fmt(u.siege.setupTicks / 20)} sn`);
   return `<div class="utip-h"><b>${u.name}</b><span>${Math.round(u.buildTicks / 20)} sn</span></div>
     <p>${info.role}</p>
     <div class="utip-s">${stats.join(' · ')}</div>

@@ -175,6 +175,7 @@ const hud = new Hud(
   () => {
     if (selection.selected.size) playerIssue({ kind: 'retreat', squadIds: [...selection.selected] });
   },
+  (good) => playerIssue({ kind: 'trade', faction: PLAYER, good }),
 );
 // İzleme paneli: kumandayı yapay zekâya bırak / geri al, hız
 const watch = document.createElement('div');
