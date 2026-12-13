@@ -1,15 +1,13 @@
 import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import type { GameMap, StrategicPoint } from '../map';
-import type { Squad } from '../squad';
+import { isFleeing, type Squad } from '../squad';
 
 export const CAPTURE_RADIUS = 6;
 /** Nötr noktayı almak 15 sn (300 tick). */
 const CAPTURE_PER_TICK = 100 / 300;
 /** Düşman noktasını nötrleştirmek ele geçirmekten hızlı: tutulan bayrak geri alınabilsin. */
 const NEUTRALIZE_MULT = 1.5;
-/** Bizans kendi topraklarında: halk yardım eder, noktaları daha hızlı alır. */
-const FACTION_CAPTURE_MULT = [1, 1.15];
 export const VICTORY_START = 250;
 export const DRAIN_PER_POINT = 0.3; // saniyede, fark başına (3 nokta farkı ≈ 5 dk, 2 nokta ≈ 7 dk)
 
@@ -52,16 +50,22 @@ export class TerritorySystem {
       if (p.baseOf !== undefined) continue;
       const st = this.state[p.id];
       const present = [0, 0];
+      // Tarafın noktadaki en hızlı alan birimi (hafif piyade 1.5×; kuşatma silahı alamaz)
+      const best = [0, 0];
       for (const s of squads) {
-        if (s.destroyed || s.moraleState === 'bozgun') continue;
-        if (this.squadNear(world, s, p)) present[s.faction]++;
+        const cap = s.type.capture ?? 1;
+        if (s.destroyed || isFleeing(s) || cap <= 0) continue;
+        if (this.squadNear(world, s, p)) {
+          present[s.faction]++;
+          best[s.faction] = Math.max(best[s.faction], cap);
+        }
       }
       st.contested = present[0] && present[1] ? 2 : present[0] ? 0 : present[1] ? 1 : -1;
       if (st.contested !== 0 && st.contested !== 1) continue;
       const side = st.contested;
       const n = present[side];
       const neutralizing = st.owner !== -1 && st.owner !== side;
-      const rate = CAPTURE_PER_TICK * Math.min(1.5, 1 + 0.25 * (n - 1)) * FACTION_CAPTURE_MULT[side] * (neutralizing ? NEUTRALIZE_MULT : 1);
+      const rate = CAPTURE_PER_TICK * Math.min(1.5, 1 + 0.25 * (n - 1)) * best[side] * (neutralizing ? NEUTRALIZE_MULT : 1);
       st.progress = Math.max(-100, Math.min(100, st.progress + (side === 0 ? rate : -rate)));
 
       // Düşman noktası: önce sıfıra indirilip nötrleşir, sonra ele geçirilir

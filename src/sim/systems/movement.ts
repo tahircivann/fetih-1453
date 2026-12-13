@@ -5,7 +5,7 @@ import { nearestWalkable } from '../nav/flowfield';
 import type { FlowFieldCache } from '../nav/flowfield';
 import { flowDirection } from '../nav/flowfield';
 import { isMeleeUnit } from '../content/units';
-import type { Squad } from '../squad';
+import { isFleeing, type Squad } from '../squad';
 import { MELEE_REACH } from './melee';
 
 export const MOVE_SPEED = 3.2; // m/sn
@@ -186,7 +186,7 @@ export class MovementSystem {
       const mt = world.meleeTarget[e];
       let hold = false;
       let chase = false;
-      if (mt >= 0 && world.alive[mt] && s.moraleState !== 'bozgun') {
+      if (mt >= 0 && world.alive[mt] && !isFleeing(s)) {
         const md = Math.hypot(world.posX[mt] - x, world.posZ[mt] - z);
         if (md <= MELEE_REACH * 0.8) hold = true;
         else if (isMeleeUnit(s.type)) {
@@ -341,7 +341,7 @@ export class MovementSystem {
     let tx = s.slotX[world.slot[e] % Math.max(1, s.slotX.length)] ?? x;
     let tz = s.slotZ[world.slot[e] % Math.max(1, s.slotZ.length)] ?? z;
     const mt = world.meleeTarget[e];
-    if (mt >= 0 && world.alive[mt] && world.onWall[mt] >= 0 && s.moraleState !== 'bozgun') {
+    if (mt >= 0 && world.alive[mt] && world.onWall[mt] >= 0 && !isFleeing(s)) {
       const md = Math.hypot(world.posX[mt] - x, world.posZ[mt] - z);
       if (md <= MELEE_REACH * 0.8) {
         world.velX[e] = world.velZ[e] = 0;

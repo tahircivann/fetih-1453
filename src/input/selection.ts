@@ -304,6 +304,8 @@ export class SelectionController {
       if (gate && gate.feature.owner === this.playerFaction && !gate.feature.destroyed) {
         this.cb.issue({ kind: 'gate', faction: this.playerFaction, open: !gate.feature.open });
       }
+    } else if (e.code === 'KeyR' && this.selected.size) {
+      this.cb.issue({ kind: 'retreat', squadIds: [...this.selected] });
     } else if (e.code === 'KeyH' && this.selected.size) {
       this.cb.issue({ kind: 'stop', squadIds: [...this.selected] });
     } else if (e.code === 'Escape') {

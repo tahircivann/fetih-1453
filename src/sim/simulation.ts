@@ -31,6 +31,10 @@ const REINFORCE_TICKS = 60; // asker başına 3 sn
 const REINFORCE_RADIUS = 14;
 const REINFORCE_QUIET_TICKS = 100; // son 5 sn ateş altında kalmamış olmalı
 const IMHA_GRACE_TICKS = 20 * 45;
+/** Üste iyileşme: her saniye azami canın %5'i, üsse bu uzaklıkta. */
+const HEAL_EVERY = 20;
+const HEAL_FRACTION = 0.05;
+export const HEAL_RADIUS = 16;
 
 /**
  * Domain çekirdeği. Yalnızca komutlardan durum üretir; Three.js'i, DOM'u, saati bilmez.
@@ -176,6 +180,7 @@ export class Simulation {
       destroyed: false,
       reinforcing: false,
       reinforceTimer: 0,
+      retreating: false,
     };
     this.squads.push(squad);
     this.computeSlots(squad, type.size);
@@ -220,6 +225,7 @@ export class Simulation {
         }
       }
       this.updateReinforcements(t);
+      this.healAtBase(t);
       this.hq.update(w, this.squads, t, this.pending, (sq, e) => this.combat.kill(w, sq, e, t, this.pending));
       this.checkVictory(t);
     }
@@ -233,7 +239,7 @@ export class Simulation {
 
   /** Oyuncu komut verebilir mi? (bozgundaki ve yok olmuş takımlar dinlemez) */
   canCommand(squad: Squad): boolean {
-    return !squad.destroyed && squad.moraleState !== 'bozgun';
+    return !squad.destroyed && squad.moraleState !== 'bozgun' && !squad.retreating;
   }
 
   private apply(cmd: Command, tick: number) {
@@ -257,6 +263,13 @@ export class Simulation {
     for (const id of cmd.squadIds) {
       const squad = this.squads[id];
       if (!squad || !this.canCommand(squad)) continue;
+      if (cmd.kind === 'retreat') {
+        squad.retreating = true;
+        squad.reinforcing = false;
+        this.retreat(squad);
+        this.pending.push({ kind: 'TakimGeriCekiliyor', tick, squadId: id });
+        continue;
+      }
       if (cmd.kind !== 'reinforce') squad.siegeWall = -1;
       // Surda tutan takım bitişik parçaya sur üstünden yürür (inip yeniden çıkmaz)
       if (cmd.kind === 'mountWall' && squad.post >= 0 && squad.postPhase === 'held' && cmd.wallId !== squad.post && this.rampart.connectedOnTop(squad.post, cmd.wallId)) {
@@ -370,6 +383,21 @@ export class Simulation {
       this.assignSlots(s);
       this.pending.push({ kind: 'TakviyeGeldi', tick, squadId: s.id });
       if (this.aliveCount(s) >= s.type.size) s.reinforcing = false;
+    }
+  }
+
+  /** Üs yakınında ateş altında olmayan takımın askerleri iyileşir (Company of Heroes'taki üste iyileşme). */
+  private healAtBase(tick: number) {
+    if (tick % HEAL_EVERY !== 0) return;
+    for (const s of this.squads) {
+      if (s.destroyed || tick - s.lastSuppressedTick < REINFORCE_QUIET_TICKS) continue;
+      const b = this.base(s.faction);
+      const [cx, cz] = this.centroid(s);
+      if (Math.hypot(cx - b.x, cz - b.z) > HEAL_RADIUS) continue;
+      const max = s.type.hp * this.tech.hpMul(s.faction, s.type.id as UnitTypeId);
+      for (const e of s.members) {
+        if (this.world.alive[e]) this.world.hp[e] = Math.min(max, this.world.hp[e] + max * HEAL_FRACTION);
+      }
     }
   }
 
@@ -658,6 +686,11 @@ export class Simulation {
 
   private checkArrivals(tick: number) {
     for (const squad of this.squads) {
+      // Geri çekilen takım durduysa (vardı ya da yol kapandı) yeniden emir dinler
+      if (squad.retreating && (!squad.moving || squad.destroyed)) {
+        squad.retreating = false;
+        if (!squad.destroyed) this.pending.push({ kind: 'TakimUsseVardi', tick, squadId: squad.id });
+      }
       if (!squad.moving || squad.destroyed) continue;
       if (squad.post >= 0 && squad.postPhase !== 'approach') continue;
       let arrived = true;
@@ -676,6 +709,10 @@ export class Simulation {
       if (arrived) {
         squad.moving = false;
         this.pending.push({ kind: 'TakimHedefeUlasti', tick, squadId: squad.id });
+        if (squad.retreating) {
+          squad.retreating = false;
+          this.pending.push({ kind: 'TakimUsseVardi', tick, squadId: squad.id });
+        }
       }
     }
   }

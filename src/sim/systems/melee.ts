@@ -3,7 +3,7 @@ import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import type { Rng } from '../rng';
 import { SpatialGrid } from '../spatial';
-import type { Squad } from '../squad';
+import { isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
 
 /** Darbe menzili (m). */
 export const MELEE_REACH = 1.6;
@@ -43,7 +43,7 @@ export class MeleeSystem {
     this.grid.build(world);
     for (const s of squads) {
       if (s.destroyed) continue;
-      const routed = s.moraleState === 'bozgun';
+      const routed = isFleeing(s);
       const meleeUnit = isMeleeUnit(s.type);
       const target = s.currentTarget >= 0 ? squads[s.currentTarget] : null;
       for (const e of s.members) {
@@ -84,7 +84,7 @@ export class MeleeSystem {
   strike(world: World, squads: Squad[], tick: number, events: DomainEvent[], kill: (squad: Squad, e: number) => void) {
     const charges = new Set<number>();
     for (const s of squads) {
-      if (s.destroyed || s.moraleState === 'bozgun') continue;
+      if (s.destroyed || isFleeing(s)) continue;
       const m = s.type.melee;
       for (const e of s.members) {
         if (!world.alive[e]) continue;
@@ -113,8 +113,8 @@ export class MeleeSystem {
         target.lastSuppressedTick = tick;
         if (this.rng.next() < skill) {
           // Moral yalnızca isabette düşer
-          target.morale = Math.max(0, target.morale - morale);
-          world.hp[v] -= damage;
+          if (!target.retreating) target.morale = Math.max(0, target.morale - morale);
+          world.hp[v] -= damage * (target.retreating ? RETREAT_DAMAGE_MUL : 1);
           if (world.hp[v] <= 0) kill(target, v);
         }
       }

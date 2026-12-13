@@ -3,7 +3,7 @@ import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import { Cover, coverAgainst, hasLineOfSight, recomputeCover, type GameMap, type WallObstacle } from '../map';
 import type { Rng } from '../rng';
-import type { Squad } from '../squad';
+import { isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
 
 /** Yıkılabilir sur parçası: harita özelliğine (WallObstacle) bağlı can durumu. */
 export interface WallSegment {
@@ -121,7 +121,7 @@ export class SiegeSystem {
         this.cooldown.set(s.id, cd - 1);
         continue;
       }
-      if (s.moving || s.moraleState === 'bozgun') continue;
+      if (s.moving || isFleeing(s)) continue;
       const [cx, cz, crew] = centroid(world, s);
       if (crew < t.siege.crew) continue;
       const range = t.range + this.rangeBonus(s.faction);
@@ -222,11 +222,11 @@ export class SiegeSystem {
         if (p.indirect) {
           if (cover !== Cover.Yok) dmg *= INDIRECT_COVER;
         } else if (cover === Cover.Agir) dmg *= HEAVY_COVER_SPLASH;
-        world.hp[e] -= dmg;
+        world.hp[e] -= dmg * (s.retreating ? RETREAT_DAMAGE_MUL : 1);
         if (world.hp[e] <= 0) kill(s, e);
       }
       if (near) {
-        s.morale = Math.max(0, s.morale - p.suppression);
+        if (!s.retreating) s.morale = Math.max(0, s.morale - p.suppression);
         s.lastSuppressedTick = tick;
       }
     }

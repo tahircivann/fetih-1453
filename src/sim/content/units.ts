@@ -40,6 +40,12 @@ export interface UnitType {
   speed?: number;
   /** Kuşatma silahı: takım tek bir topu / mancınığı kullanır. */
   siege?: SiegeStats;
+  /** Sancak alma hızı çarpanı (varsayılan 1, 0 = nokta alamaz ve çekişmeye girmez). */
+  capture?: number;
+  /** En uzak menzilde isabetten düşen oran (varsayılan 0.4): yüksekse yakında güçlü, uzakta zayıf. */
+  falloff?: number;
+  /** Yürürken isabet çarpanı (varsayılan 0.6). */
+  moveAccuracy?: number;
 }
 
 export interface SiegeStats {
@@ -87,38 +93,38 @@ export interface Cost {
 export const UNIT_TYPES = {
   okcu: {
     id: 'okcu', name: 'Okçu Ortası', faction: Faction.Osmanli, size: 6, hp: 80, armor: 'hafif',
-    range: 40, cooldown: 40, accuracy: 0.5, damage: 18, damageType: 'delici', suppression: 1.5,
+    range: 39, cooldown: 40, accuracy: 0.5, damage: 18, damageType: 'delici', suppression: 1.5,
     projectile: 'ok', projectileSpeed: 32, fireOnMove: true, salvo: false,
     cost: { asker: 200, akce: 40, barut: 0 }, buildTicks: 20 * 18,
-    melee: SIDEARM, shield: false,
+    melee: SIDEARM, shield: false, moveAccuracy: 0.85,
   },
   tufekci: {
     id: 'tufekci', name: 'Tüfekçi Yeniçeri', faction: Faction.Osmanli, size: 6, hp: 90, armor: 'orta',
-    range: 34, cooldown: 140, accuracy: 0.5, damage: 44, damageType: 'mermi', suppression: 4,
+    range: 34, cooldown: 140, accuracy: 0.56, damage: 44, damageType: 'mermi', suppression: 4,
     projectile: 'kursun', projectileSpeed: 180, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 80, barut: 10 }, buildTicks: 20 * 25,
-    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: false,
+    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: false, falloff: 0.55,
   },
   toksotes: {
     id: 'toksotes', name: 'Toksotes', faction: Faction.Bizans, size: 6, hp: 80, armor: 'hafif',
-    range: 40, cooldown: 40, accuracy: 0.5, damage: 18, damageType: 'delici', suppression: 1.5,
+    range: 42, cooldown: 40, accuracy: 0.5, damage: 18, damageType: 'delici', suppression: 1.5,
     projectile: 'ok', projectileSpeed: 32, fireOnMove: true, salvo: false,
     cost: { asker: 200, akce: 40, barut: 0 }, buildTicks: 20 * 18,
-    melee: SIDEARM, shield: false,
+    melee: SIDEARM, shield: false, moveAccuracy: 0.35,
   },
   arbaletli: {
     id: 'arbaletli', name: 'Ceneviz Arbaletli', faction: Faction.Bizans, size: 6, hp: 90, armor: 'orta',
-    range: 34, cooldown: 140, accuracy: 0.5, damage: 44, damageType: 'mermi', suppression: 4,
+    range: 34, cooldown: 140, accuracy: 0.45, damage: 44, damageType: 'mermi', suppression: 4,
     projectile: 'civata', projectileSpeed: 60, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 90, barut: 0 }, buildTicks: 20 * 25,
-    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: true,
+    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: true, falloff: 0.25,
   },
   azap: {
     id: 'azap', name: 'Azap Ortası', faction: Faction.Osmanli, size: 7, hp: 100, armor: 'hafif',
     range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
     projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
     cost: { asker: 150, akce: 0, barut: 0 }, buildTicks: 20 * 14,
-    melee: { damage: 14, cooldown: 22, skill: 0.5 }, shield: true,
+    melee: { damage: 14, cooldown: 22, skill: 0.5 }, shield: true, capture: 1.5,
   },
   yeniceri: {
     id: 'yeniceri', name: 'Yeniçeri Kılıç Ortası', faction: Faction.Osmanli, size: 6, hp: 110, armor: 'orta',
@@ -132,7 +138,7 @@ export const UNIT_TYPES = {
     range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
     projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
     cost: { asker: 150, akce: 0, barut: 0 }, buildTicks: 20 * 14,
-    melee: { damage: 14, cooldown: 22, skill: 0.5 }, shield: true,
+    melee: { damage: 14, cooldown: 22, skill: 0.5 }, shield: true, capture: 2,
   },
   skutatos: {
     id: 'skutatos', name: 'Skutatoi', faction: Faction.Bizans, size: 6, hp: 100, armor: 'agir',
@@ -146,7 +152,7 @@ export const UNIT_TYPES = {
     range: 60, cooldown: 20 * 20, accuracy: 0.7, damage: 0, damageType: 'mermi', suppression: 12,
     projectile: 'gulle', projectileSpeed: 70, fireOnMove: false, salvo: false,
     cost: { asker: 300, akce: 150, barut: 60 }, buildTicks: 20 * 35,
-    melee: SIDEARM, shield: false, speed: 0.55,
+    melee: SIDEARM, shield: false, capture: 0, speed: 0.55,
     siege: { wallDamage: 420, splashRadius: 3, splashDamage: 35, minRange: 20, indirect: false, scatter: 0.04, crew: 2 },
   },
   manganon: {
@@ -154,7 +160,7 @@ export const UNIT_TYPES = {
     range: 55, cooldown: 20 * 22, accuracy: 0.6, damage: 0, damageType: 'mermi', suppression: 10,
     projectile: 'tas', projectileSpeed: 28, fireOnMove: false, salvo: false,
     cost: { asker: 260, akce: 120, barut: 0 }, buildTicks: 20 * 30,
-    melee: SIDEARM, shield: false, speed: 0.6,
+    melee: SIDEARM, shield: false, capture: 0, speed: 0.6,
     siege: { wallDamage: 120, splashRadius: 3.5, splashDamage: 28, minRange: 15, indirect: true, scatter: 0.08, crew: 2 },
   },
 } satisfies Record<string, UnitType>;

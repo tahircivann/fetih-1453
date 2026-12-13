@@ -1,5 +1,5 @@
 import type { DomainEvent } from '../events';
-import type { Squad } from '../squad';
+import { RETREAT_SPEED_MUL, type Squad } from '../squad';
 import type { World } from '../ecs/world';
 import type { GameMap } from '../map';
 
@@ -32,7 +32,7 @@ export class MoraleSystem {
     for (const s of squads) {
       if (s.destroyed) continue;
       const atHome = this.nearHome(world, s);
-      if (s.moraleState === 'bozgun' && atHome) s.morale += HOME_RECOVERY_PER_TICK;
+      if ((s.moraleState === 'bozgun' || s.retreating) && atHome) s.morale += HOME_RECOVERY_PER_TICK;
       else if (tick - s.lastSuppressedTick > QUIET_TICKS) s.morale += RECOVERY_PER_TICK;
       else if (s.moraleState !== 'bozgun' && this.defendingHome(world, s)) s.morale += HOME_DEFENSE_RECOVERY_PER_TICK;
       s.morale = Math.min(100, s.morale);
@@ -54,7 +54,7 @@ export class MoraleSystem {
         s.moraleState = 'normal';
         events.push({ kind: 'TakimToparlandi', tick, squadId: s.id });
       }
-      s.speedMul = (s.type.speed ?? 1) * (s.moraleState === 'sarsilmis' ? 0.8 : s.moraleState === 'bozgun' ? 1.25 : 1);
+      s.speedMul = (s.type.speed ?? 1) * (s.retreating ? RETREAT_SPEED_MUL : s.moraleState === 'sarsilmis' ? 0.8 : s.moraleState === 'bozgun' ? 1.25 : 1);
     }
     return routed;
   }

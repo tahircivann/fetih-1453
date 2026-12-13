@@ -3,7 +3,7 @@ import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import { Cover, coverAgainst, hasLineOfSight, type GameMap } from '../map';
 import type { Rng } from '../rng';
-import type { Squad } from '../squad';
+import { isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
 import { isEngaged } from './melee';
 
 /** Saf yakın dövüş takımlarının kendiliğinden hedef aldığı mesafe. */
@@ -83,7 +83,7 @@ export class CombatSystem {
   private retarget(world: World, squads: Squad[], tick: number) {
     for (const s of squads) {
       if (s.destroyed) continue;
-      if (s.moraleState === 'bozgun') {
+      if (isFleeing(s)) {
         s.currentTarget = -1;
         continue;
       }
@@ -167,8 +167,8 @@ export class CombatSystem {
     const onWall = world.onWall[shooter] >= 0;
     const cover = this.coverOf(world, victim, sx, sz, onWall);
 
-    let accuracy = t.accuracy * (1 - 0.4 * Math.min(1, dist / (t.range * s.rangeMul)));
-    if (s.moving) accuracy *= MOVING_ACCURACY;
+    let accuracy = t.accuracy * (1 - (t.falloff ?? 0.4) * Math.min(1, dist / (t.range * s.rangeMul)));
+    if (s.moving) accuracy *= t.moveAccuracy ?? MOVING_ACCURACY;
     if (s.moraleState === 'sarsilmis') accuracy *= SHAKEN_ACCURACY;
     if (cover === Cover.Agir) accuracy *= HEAVY_COVER_ACCURACY;
     // Yüksekten atış bonusu: sur üstü her silaha, tepe yalnızca oklara
@@ -261,11 +261,12 @@ export class CombatSystem {
       }
       const target = squads[p.targetSquad];
       if (!target.destroyed) {
-        target.morale = Math.max(0, target.morale - p.suppression);
+        // Geri çekilen takımın morali ateşle düşmez (bozguna uğrayıp emirden çıkmasın)
+        if (!target.retreating) target.morale = Math.max(0, target.morale - p.suppression);
         target.lastSuppressedTick = tick;
       }
       if (p.hit && world.alive[p.target]) {
-        world.hp[p.target] -= p.damage;
+        world.hp[p.target] -= p.damage * (target.retreating ? RETREAT_DAMAGE_MUL : 1);
         if (world.hp[p.target] <= 0) this.kill(world, target, p.target, tick, events);
       }
     }

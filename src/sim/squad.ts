@@ -50,7 +50,19 @@ export interface Squad {
   /** Kayıp tamamlama sürüyor; bir sonraki askere kalan tick. */
   reinforcing: boolean;
   reinforceTimer: number;
+  /** Oyuncunun verdiği geri çekilme: üsse varana kadar emir dinlemez, savaşmaz, az hasar alır. */
+  retreating: boolean;
 }
+
+/** Bozgundaki ya da geri çekilen takım savaşmaz ve nokta tutmaz. */
+export function isFleeing(s: Squad): boolean {
+  return s.moraleState === 'bozgun' || s.retreating;
+}
+
+/** Geri çekilen takımın aldığı hasar çarpanı. */
+export const RETREAT_DAMAGE_MUL = 0.5;
+/** Geri çekilen takımın hız çarpanı. */
+export const RETREAT_SPEED_MUL = 1.3;
 
 export type PostMode = 'none' | 'stairs' | 'ladder';
 export type PostPhase = 'approach' | 'prepare' | 'climb' | 'held';

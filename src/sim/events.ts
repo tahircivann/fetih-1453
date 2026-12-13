@@ -9,6 +9,8 @@ export type DomainEvent =
   | { kind: 'TakimSarsildi'; tick: number; squadId: number }
   | { kind: 'TakimBozgunaUgradi'; tick: number; squadId: number }
   | { kind: 'TakimToparlandi'; tick: number; squadId: number }
+  | { kind: 'TakimGeriCekiliyor'; tick: number; squadId: number }
+  | { kind: 'TakimUsseVardi'; tick: number; squadId: number }
   | { kind: 'TakimHucumEtti'; tick: number; squadId: number; targetId: number }
   | { kind: 'TakviyeGeldi'; tick: number; squadId: number }
   | { kind: 'TakviyeReddedildi'; tick: number; squadId: number; reason: string }

@@ -57,6 +57,12 @@ export interface GateCommand {
   open: boolean;
 }
 
+/** Geri çekil: takım üsse koşar, yolda az hasar alır; üste canı ve morali yenilenir. */
+export interface RetreatCommand {
+  kind: 'retreat';
+  squadIds: number[];
+}
+
 /** Teknoloji araştır. */
 export interface ResearchCommand {
   kind: 'research';
@@ -73,7 +79,8 @@ export type Command =
   | AttackWallCommand
   | MountWallCommand
   | GateCommand
-  | ResearchCommand;
+  | ResearchCommand
+  | RetreatCommand;
 
 export interface StampedCommand {
   tick: number;

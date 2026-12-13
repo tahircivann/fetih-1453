@@ -7,6 +7,7 @@ import { VICTORY_START } from '../sim/systems/territory';
 import { HQ_MAX_HP } from '../sim/systems/headquarters';
 import { TECHS } from '../sim/systems/tech';
 import { EMBLEMS, ICONS, unitIcon } from './icons';
+import { unitInfoHtml } from './unitInfo';
 
 const FACTION_NAMES = ['Osmanlı', 'Bizans'];
 const FACTION_CLASS = ['osm', 'biz'];
@@ -66,6 +67,7 @@ export class Hud {
     private onProduce: (unitType: UnitTypeId) => void,
     private onReinforce: () => void,
     private onResearch: (techId: string) => void = () => {},
+    private onRetreat: () => void = () => {},
   ) {
     this.playerUnits = (Object.keys(UNIT_TYPES) as UnitTypeId[]).filter((k) => UNIT_TYPES[k].faction === player);
     root.innerHTML = `
@@ -83,10 +85,12 @@ export class Hud {
             const costs = RES.filter((k) => u.cost[k] > 0)
               .map((k) => `<span class="c" data-res="${k}" title="${RES_NAMES[k]}">${ICONS[k]}${u.cost[k]}</span>`)
               .join('');
-            return `<button class="card" data-unit="${id}" title="${u.name} · ${u.size} asker · ${Math.round(u.buildTicks / 20)} sn">
+            return `<button class="card" data-unit="${id}">
               <kbd>${HOTKEYS[i]}</kbd>${unitIcon(id)}<span class="nm">${u.name}</span><span class="costs">${costs}</span></button>`;
           })
           .join('')}</div>
+        ${this.playerUnits.map((id) => `<div class="utip" data-unit="${id}">${unitInfoHtml(id)}</div>`).join('')}
+        <style>${this.playerUnits.map((id) => `.prod:has(.card[data-unit="${id}"]:hover) .utip[data-unit="${id}"]`).join(',')} { display: block; }</style>
         <div class="queue"></div>
       </div>
       <div class="panel help hidden">
@@ -120,6 +124,7 @@ export class Hud {
     this.sel.addEventListener('pointerdown', (e) => {
       const t = e.target as HTMLElement;
       if (t.closest('.reinforce')) return this.onReinforce();
+      if (t.closest('.retreat')) return this.onRetreat();
       const card = t.closest('.scard') as HTMLElement | null;
       if (card) this.onSelect(Number(card.dataset.id), e.shiftKey);
     });
@@ -228,6 +233,11 @@ export class Hud {
       case 'TakimSarsildi': text = `<span class="warn">${this.squadName(e.squadId)} sarsıldı</span>`; break;
       case 'TakimBozgunaUgradi': text = `<span class="bad">${this.squadName(e.squadId)} BOZGUNA UĞRADI</span>`; break;
       case 'TakimToparlandi': text = `<span class="good">${this.squadName(e.squadId)} toparlandı</span>`; break;
+      case 'TakimGeriCekiliyor': text = `<span class="warn">${this.squadName(e.squadId)} geri çekiliyor</span>`; break;
+      case 'TakimUsseVardi':
+        if (this.sim.squads[e.squadId].faction !== this.player) return;
+        text = `<span class="good">${this.squadName(e.squadId)} üsse vardı — iyileşiyor</span>`;
+        break;
       case 'TakimHucumEtti': text = `<b>${this.squadName(e.squadId)} → ${this.squadName(e.targetId)}: HÜCUM!</b>`; break;
       case 'TakviyeGeldi':
         if (this.sim.squads[e.squadId].faction !== this.player) return;
@@ -474,6 +484,7 @@ export class Hud {
     const s = this.sim.squads[id];
     const w = this.sim.world;
     const fighting = s.members.some((e) => w.alive[e] && w.meleeTarget[e] >= 0);
+    if (s.retreating) return 'geri çekiliyor';
     if (s.reinforcing) return 'tamamlanıyor';
     if (s.post >= 0) return s.postPhase === 'held' ? 'surda' : s.postMode === 'ladder' ? (s.postPhase === 'climb' ? 'tırmanıyor' : 'merdiven') : 'sura çıkıyor';
     if (s.siegeWall >= 0) return this.isGate(s.siegeWall) && !isSiegeUnit(s.type) ? 'kapıyı zorluyor' : 'sur dövüyor';
@@ -514,7 +525,9 @@ export class Hud {
       const s = this.sim.squads[id];
       return s.members.filter((e) => w.alive[e]).length < s.type.size;
     });
-    const btn = missing ? `<button class="reinforce">Kayıp tamamla <kbd>T</kbd></button>` : '';
+    const canRetreat = ids.some((id) => this.sim.canCommand(this.sim.squads[id]));
+    const btns = (missing ? `<button class="reinforce">Kayıp tamamla <kbd>T</kbd></button>` : '') + (canRetreat ? `<button class="retreat" title="Üsse koş: yolda yarı hasar, moral düşmez; üste can yenilenir">Geri çekil <kbd>R</kbd></button>` : '');
+    const btn = btns ? `<div class="sbtns">${btns}</div>` : '';
     const html = `<div class="scards ${ids.length > 6 ? 'compact' : ''}">${cards}</div>${btn}`;
     if (this.sel.innerHTML !== html) this.sel.innerHTML = html;
   }
