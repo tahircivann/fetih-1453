@@ -11,7 +11,7 @@ import { unitInfoHtml } from './unitInfo';
 
 const FACTION_NAMES = ['Osmanlı', 'Bizans'];
 const FACTION_CLASS = ['osm', 'biz'];
-const HOTKEYS = ['Z', 'X', 'C', 'V', 'B'];
+const HOTKEYS = ['Z', 'X', 'C', 'V', 'B', 'N'];
 const RES = ['asker', 'akce', 'barut'] as const;
 const RES_NAMES: Record<string, string> = { asker: 'Asker (insan gücü)', akce: 'Akçe', barut: 'Barut' };
 const RES_SHORT: Record<string, string> = { asker: 'Asker', akce: 'Akçe', barut: 'Barut' };
@@ -77,9 +77,9 @@ export class Hud {
       <div class="panel log hidden"><h3>Olaylar</h3><div class="lines"></div></div>
       <div class="panel army"></div>
       <div class="panel sel"></div>
-      <div class="panel prod">
+      <div class="panel prod${this.playerUnits.length > 5 ? ' wide' : ''}">
         <h3>Üretim<button class="techbtn" title="Teknoloji (F2)">Teknoloji<span class="tstate"></span><kbd>F2</kbd></button><span class="helpkey" title="Kontroller"><kbd>F1</kbd></span></h3>
-        <div class="cards">${this.playerUnits
+        <div class="cards" style="grid-template-columns: repeat(${this.playerUnits.length}, 1fr)">${this.playerUnits
           .map((id, i) => {
             const u = UNIT_TYPES[id];
             const costs = RES.filter((k) => u.cost[k] > 0)

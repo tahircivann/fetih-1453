@@ -65,7 +65,7 @@ export class SimpleAi {
     private issue: (command: Command) => void,
   ) {
     this.buildOrder =
-      faction === 1 ? ['milis', 'toksotes', 'skutatos', 'arbaletli', 'manganon'] : ['azap', 'okcu', 'yeniceri', 'tufekci', 'sahi'];
+      faction === 1 ? ['milis', 'toksotes', 'skutatos', 'arbaletli', 'hafifTop', 'milis', 'toksotes', 'skutatos', 'arbaletli', 'manganon'] : ['azap', 'okcu', 'yeniceri', 'tufekci', 'sahi'];
   }
 
   update() {
@@ -190,7 +190,12 @@ export class SimpleAi {
       f.queue.filter((q) => isSiegeUnit(UNIT_TYPES[q.unitType])).length;
     const infantry = this.sim.squads.filter((s) => s.faction === this.faction && !s.destroyed && !isSiegeUnit(s.type)).length;
     // Kuşatma silahı ancak onu koruyacak piyade varken
-    if (isSiegeUnit(UNIT_TYPES[next]) && (siege >= MAX_SIEGE || infantry < MIN_INFANTRY_FOR_SIEGE)) next = this.buildOrder[built % (this.buildOrder.length - 1)];
+    // Hafif top piyadeye eşlik eder: daha az koruyucuyla da çıkar
+    const minInfantry = next === 'hafifTop' ? 3 : MIN_INFANTRY_FOR_SIEGE;
+    if (isSiegeUnit(UNIT_TYPES[next]) && (siege >= MAX_SIEGE || infantry < minInfantry)) {
+      const foot = this.buildOrder.filter((id) => !isSiegeUnit(UNIT_TYPES[id]));
+      next = foot[built % foot.length];
+    }
     const r = f.resources;
     const affordable = (id: UnitTypeId) => {
       const c = UNIT_TYPES[id].cost;
@@ -481,18 +486,45 @@ export class SimpleAi {
       this.issue({ kind: 'attack', squadIds: [s.id], targetId: target.id });
       return;
     }
-    // Hedef yoksa: Bizans surun arkasında, Osmanlı en ileri dost noktanın gerisinde bekler
+    // Hafif top: çatışmadaki en yakın dost piyadenin ~18 m gerisine geç (hücumu yaklaşırken kır)
+    if (s.type.id === 'hafifTop') {
+      let ally: Squad | null = null;
+      let allyD = 60;
+      for (const o of this.ownSquads()) {
+        if (o.id === s.id || isSiegeUnit(o.type) || o.currentTarget < 0) continue;
+        const [ox, oz] = this.centroid(o);
+        const d = Math.hypot(ox - cx, oz - cz);
+        if (d < allyD) {
+          allyD = d;
+          ally = o;
+        }
+      }
+      if (ally) {
+        const [ax, az] = this.centroid(ally);
+        const [ex, ez] = this.centroid(this.sim.squads[ally.currentTarget]);
+        const len = Math.hypot(ax - ex, az - ez) || 1;
+        const gx = ax + ((ax - ex) / len) * 8;
+        const gz = az + ((az - ez) / len) * 8;
+        if (Math.hypot(gx - cx, gz - cz) > 6 && (!s.moving || Math.hypot(gx - s.goalX, gz - s.goalZ) > 8)) {
+          this.issue({ kind: 'move', squadIds: [s.id], x: gx, z: gz, faceX: ex - gx, faceZ: ez - gz });
+        }
+        return;
+      }
+    }
+    // Hedef yoksa: Bizans mancınığı surun arkasında, top ise en ileri dost noktanın gerisinde bekler
     if (s.moving) return;
-    if (this.faction === 1) {
+    if (this.faction === 1 && s.type.id === 'manganon') {
       const hx = 62 + ((s.id % 3) - 1) * 14;
       if (Math.hypot(cx - hx, cz - 108) > 6) this.issue({ kind: 'move', squadIds: [s.id], x: hx, z: 108, faceX: 0, faceZ: -1 });
       return;
     }
     const terr = this.sim.territory;
     const own = terr.points.filter((p) => terr.state[p.id].owner === this.faction && terr.state[p.id].connected);
-    const front = own.reduce((a, p) => (p.z > a.z ? p : a), own[0]);
-    if (front && Math.hypot(cx - front.x, cz - (front.z - 10)) > 8) {
-      this.issue({ kind: 'move', squadIds: [s.id], x: front.x, z: front.z - 10, faceX: 0, faceZ: 1 });
+    // Düşmana doğru yön: Osmanlı için +z, Bizans için −z
+    const fwd = this.faction === 0 ? 1 : -1;
+    const front = own.reduce((a, p) => ((p.z - a.z) * fwd > 0 ? p : a), own[0]);
+    if (front && Math.hypot(cx - front.x, cz - (front.z - fwd * 10)) > 8) {
+      this.issue({ kind: 'move', squadIds: [s.id], x: front.x, z: front.z - fwd * 10, faceX: 0, faceZ: fwd });
     }
   }
 

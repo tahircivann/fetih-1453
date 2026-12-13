@@ -53,6 +53,11 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
     good: 'Hattı ve kapıyı tutmak, Yeniçeri hücumunu karşılamak',
     bad: 'Pahalı, hasarı Yeniçeri’den düşük; bayrağı normal hızda alır',
   },
+  hafifTop: {
+    role: 'Saçma atan hafif top. Kısa menzilde geniş alana misket yayar; piyade hücumunu yaklaşırken kırar.',
+    good: 'Yeniçeri ve Azap hücumu, sık duran piyade, kapı ve gedik savunması',
+    bad: 'Sura az işler, menzili kısa; mürettebatı okçu ve tüfekçiye açık, bayrak alamaz',
+  },
   manganon: {
     role: 'Eğik atışlı mancınık. Görüş hattı gerekmez; sur arkasından düşman kümelerini döver.',
     good: 'Sur önünde toplanan düşman, kuşatma topları, moral baskısı',

@@ -8,7 +8,7 @@ export const CONTROLS_HTML = `
   <div>Yakın dövüş piyadesiyle <kbd>Sağ tık</kbd> kapıya: kapıyı zorla · <kbd>K</kbd> kapıyı aç / kapat (kapının sahibi)</div>
   <div><kbd>H</kbd> dur · <kbd>R</kbd> geri çekil · <kbd>T</kbd> kayıp tamamla · <kbd>Ctrl+1–9</kbd> grup ata · <kbd>1–9</kbd> grup seç</div>
   <div><kbd>WASD</kbd> / kenar kaydır · <kbd>Q</kbd><kbd>E</kbd> / orta tuş döndür · tekerlek zoom</div>
-  <div><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd><kbd>B</kbd> birim üret · minimapa tıkla: kameraya git · seçim kartına çift tık: takıma git</div>
+  <div><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd><kbd>B</kbd><kbd>N</kbd> birim üret · minimapa tıkla: kameraya git · seçim kartına çift tık: takıma git</div>
   <div><kbd>Esc</kbd> menü / duraklat · <kbd>İ</kbd> izleme modu · <kbd>F3</kbd> performans bilgisi</div>
   <p class="muted">Yakın dövüş birimleri (Azap, Yeniçeri) koşarak çarparsa ilk darbe hücum bonusu alır. Göğüs göğüse dövüşen okçu ateş edemez. Yakın dövüş birimleri ok ve kurşuna dayanıklıdır (hasar ve moral kaybı azalır). Tüfekçi yakında, Arbaletli uzakta isabetlidir; Okçu yürürken, Toksotes dururken (daha uzun menzil) iyi atar.</p>
   <p class="muted">Kaybedilen çatışmadan <kbd>R</kbd> ile geri çekil: takım üsse koşar, yolda yarı hasar alır ve morali düşmez; üste canı yenilenir. Geri çekilen takım üsse varana kadar emir dinlemez.</p>

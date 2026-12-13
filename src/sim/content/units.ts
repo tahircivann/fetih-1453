@@ -163,6 +163,15 @@ export const UNIT_TYPES = {
     melee: SIDEARM, shield: false, capture: 0, speed: 0.6,
     siege: { wallDamage: 120, splashRadius: 3.5, splashDamage: 28, minRange: 15, indirect: true, scatter: 0.08, crew: 2 },
   },
+  hafifTop: {
+    id: 'hafifTop', name: 'Hafif Top', faction: Faction.Bizans, size: 3, hp: 80, armor: 'hafif',
+    range: 30, cooldown: 20 * 6, accuracy: 0.8, damage: 0, damageType: 'mermi', suppression: 8,
+    projectile: 'gulle', projectileSpeed: 90, fireOnMove: false, salvo: false,
+    cost: { asker: 220, akce: 100, barut: 25 }, buildTicks: 20 * 28,
+    melee: SIDEARM, shield: false, capture: 0, speed: 0.8,
+    // Saçma: kısa menzilde geniş alana yayılan misket; piyade hücumunu kırar, sura az işler
+    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 40, minRange: 5, indirect: false, scatter: 0.05, crew: 2 },
+  },
 } satisfies Record<string, UnitType>;
 
 export type UnitTypeId = keyof typeof UNIT_TYPES;

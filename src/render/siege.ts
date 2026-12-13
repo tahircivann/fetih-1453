@@ -277,16 +277,27 @@ export class SiegeRenderer {
   private makeGun(kind: string) {
     const root = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: '#5a3d22', roughness: 0.9 });
-    if (kind === 'sahi') {
-      const bronze = new THREE.MeshStandardMaterial({ color: '#8a6a32', metalness: 0.6, roughness: 0.4 });
-      const bed = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.4, 3.2), wood);
-      bed.position.y = 0.3;
+    if (kind === 'sahi' || kind === 'hafifTop') {
+      // Hafif top: tekerlekli kundakta kısa, açık renk tunç namlu
+      const light = kind === 'hafifTop';
+      const k = light ? 0.55 : 1;
+      const bronze = new THREE.MeshStandardMaterial({ color: light ? '#a8834a' : '#8a6a32', metalness: 0.6, roughness: 0.4 });
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(1.2 * k, 0.4 * k, 3.2 * k), wood);
+      bed.position.y = light ? 0.45 : 0.3;
       root.add(bed);
+      if (light) {
+        for (const sx of [-0.45, 0.45]) {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 14), wood);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(sx, 0.42, 0.2);
+          root.add(wheel);
+        }
+      }
       const barrel = new THREE.Group();
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 3.6, 14), bronze);
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * k, 0.42 * k, 3.6 * k, 14), bronze);
       tube.rotation.x = Math.PI / 2;
       barrel.add(tube);
-      barrel.position.set(0, 0.85, 0.3);
+      barrel.position.set(0, light ? 0.8 : 0.85, 0.3);
       barrel.rotation.x = -0.08;
       root.add(barrel);
       root.traverse((o) => (o.castShadow = true));
@@ -374,7 +385,7 @@ export class SiegeRenderer {
       gun.root.rotation.y += diff * Math.min(1, dt * 3);
       // Geri tepme / kol savurma
       const since = now - (sim.siege.lastFire.get(s.id) ?? -999);
-      if (gun.kind === 'sahi') {
+      if (gun.kind !== 'manganon') {
         const k = since < 12 ? Math.sin((since / 12) * Math.PI) : 0;
         gun.barrel.position.z = 0.3 - k * 0.6;
       } else {

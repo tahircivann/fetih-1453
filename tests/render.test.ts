@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UNIT_TYPES, type UnitTypeId } from '../src/sim/content/units';
+import { UNIT_TYPES, type UnitTypeId, isSiegeUnit } from '../src/sim/content/units';
 import { ParticleSystem } from '../src/render/particles';
 import { createSoldierModel, soldierTriangles } from '../src/render/soldiers';
 
@@ -25,7 +25,7 @@ describe('asker modelleri', () => {
       for (const p of [0, 1, 2, 3, 4, 5]) expect(parts.has(p), `${id} uzuv ${p}`).toBe(true);
       const hasItem = parts.has(6) || parts.has(7);
       expect(hasItem, id).toBe(aims);
-      expect(aims, id).toBe(UNIT_TYPES[id].range > 0 && UNIT_TYPES[id].range < 50);
+      expect(aims, id).toBe(UNIT_TYPES[id].range > 0 && !isSiegeUnit(UNIT_TYPES[id]));
     }
   });
 });

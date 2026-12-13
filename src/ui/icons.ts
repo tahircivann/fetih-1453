@@ -46,6 +46,7 @@ const UNIT_SVG: Record<UnitTypeId, string> = {
   // Top
   sahi: '<path d="M3 10.5l14-3.5 1.5 4.5-13.5 4z" fill="currentColor" fill-opacity=".3"/><circle cx="9" cy="17" r="3.3"/><circle cx="9" cy="17" r=".8" fill="currentColor"/><path d="M19.5 7l1.8-.6"/>',
   // Mancınık
+  hafifTop: '<path d="M4 12.5l11-2.5 1 3.2-10.5 2.6z" fill="currentColor" fill-opacity=".3"/><circle cx="8.5" cy="17" r="2.6"/><circle cx="8.5" cy="17" r=".7" fill="currentColor"/><path d="M17 10.6l1.6-.4M18.5 8.5l2-1M18.8 11.2l2.2.2M18.3 13.4l1.9 1"/>',
   manganon: '<path d="M4 20h16M7 20l5-9 5 9"/><path d="M12 11L19 3.5M19 3.5l1.5 2.5"/><circle cx="19.5" cy="6.2" r="1.4" fill="currentColor"/>',
 };
 

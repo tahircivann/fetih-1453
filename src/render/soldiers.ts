@@ -335,6 +335,8 @@ function baseSpec(id: UnitTypeId): ModelSpec {
       return { parts: [...humanoid({ coat: '#73648c', legs: '#5a4c3e', skirt: '#5f507a', sash: '#a89878' }), ...clothCap('#b9ad94'), ...spear(2.2), ...roundShield('#6a3d8f', '#3e2b1a', 0.27)], aims: false, carryR: 0, carryL: 0 };
     case 'skutatos':
       return { parts: [...humanoid({ coat: BYZ_PURPLE, legs: '#3e3048', skirt: BYZ_PURPLE, armor: '#868a90', sleeves: '#7c8086' }), ...helmet(), ...spear(2.6), ...ovalShield()], aims: false, carryR: 0, carryL: 0 };
+    case 'hafifTop':
+      return { parts: [...humanoid({ coat: '#8a2f3a', legs: '#4a3b30', sleeves: '#bfb39a', sash: '#a89878' }), ...clothCap('#6a3d8f')], aims: false, carryR: 0, carryL: 0 };
     case 'manganon':
     default:
       return { parts: [...humanoid({ coat: '#6e5a7e', legs: '#5a4c3e', sleeves: '#bfb39a', sash: '#a89878' }), ...clothCap('#bfb39a')], aims: false, carryR: 0, carryL: 0 };

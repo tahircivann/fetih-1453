@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import type { DomainEvent } from '../src/sim/events';
+import { createLykosValley } from '../src/sim/map';
+import { LocalCommandQueue, Simulation } from '../src/sim/simulation';
+import type { Squad } from '../src/sim/squad';
+
+const map = createLykosValley();
+const hpSum = (sim: Simulation, s: Squad) => s.members.reduce((a, e) => a + (sim.world.alive[e] ? sim.world.hp[e] : 0), 0);
+
+describe('Bizans hafif topu', () => {
+  it('yaklaşan piyadeye saçma atar: birden çok askere alan hasarı ve moral baskısı', () => {
+    const queue = new LocalCommandQueue();
+    const events: DomainEvent[] = [];
+    const sim = new Simulation(map, queue, { publish: (e) => events.push(e) }, 512, 3);
+    const gun = sim.addSquad('hafifTop', 'Top', 64, 75, 0, -1);
+    const foe = sim.addSquad('yeniceri', 'Yeniçeri', 64, 52, 0, 1);
+    const hp0 = hpSum(sim, foe);
+    for (let i = 0; i < 20 * 12; i++) sim.step();
+    expect(events.some((e) => e.kind === 'TopAtesi' && e.squadId === gun.id)).toBe(true);
+    const hurt = foe.members.filter((e) => sim.world.hp[e] < 110 || !sim.world.alive[e]).length;
+    expect(hurt).toBeGreaterThanOrEqual(2);
+    expect(hpSum(sim, foe)).toBeLessThan(hp0);
+    expect(foe.morale).toBeLessThan(100);
+  });
+
+  it('bayrak alamaz ve sura Şahi Topu’ndan çok daha az hasar verir', () => {
+    const queue = new LocalCommandQueue();
+    const sim = new Simulation(map, queue, { publish: () => {} }, 512, 3);
+    const s = sim.addSquad('hafifTop', 'Top', 60, 36, 0, 1);
+    expect(s.type.capture).toBe(0);
+    expect(s.type.siege!.wallDamage).toBeLessThan(120);
+  });
+});
