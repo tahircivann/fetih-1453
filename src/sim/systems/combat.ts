@@ -1,4 +1,4 @@
-import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, type ProjectileKind } from '../content/units';
+import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, rangedResist, type ProjectileKind } from '../content/units';
 import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import { Cover, coverAgainst, hasLineOfSight, type GameMap } from '../map';
@@ -177,7 +177,8 @@ export class CombatSystem {
       accuracy += ELEVATION_BONUS;
     }
 
-    let damage = t.damage * ARMOR_TABLE[t.damageType][target.type.armor] * this.damageMul(s.faction, s.type.id);
+    const resist = rangedResist(target.type, t.damageType);
+    let damage = t.damage * ARMOR_TABLE[t.damageType][target.type.armor] * resist.damage * this.damageMul(s.faction, s.type.id);
     if (cover === Cover.Agir) damage *= HEAVY_COVER_DAMAGE;
     else if (cover === Cover.Hafif) damage *= LIGHT_COVER_DAMAGE;
 
@@ -205,7 +206,7 @@ export class CombatSystem {
       arriveTick: tick + flight,
       hit,
       damage,
-      suppression: t.suppression * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
+      suppression: t.suppression * resist.suppression * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
     });
   }
 
@@ -217,7 +218,8 @@ export class CombatSystem {
     const cover = this.coverOf(world, victim, fromX, fromZ, false);
     let accuracy = g.accuracy * (1 - 0.4 * (dist / g.range));
     if (cover === Cover.Agir) accuracy *= HEAVY_COVER_ACCURACY;
-    let damage = g.damage * ARMOR_TABLE.delici[target.type.armor];
+    const resist = rangedResist(target.type, 'delici');
+    let damage = g.damage * ARMOR_TABLE.delici[target.type.armor] * resist.damage;
     if (cover === Cover.Agir) damage *= HEAVY_COVER_DAMAGE;
     else if (cover === Cover.Hafif) damage *= LIGHT_COVER_DAMAGE;
     const hit = this.rng.next() < accuracy;
@@ -238,7 +240,7 @@ export class CombatSystem {
       arriveTick: tick + Math.max(1, Math.ceil((dist / 32) * 20)),
       hit,
       damage,
-      suppression: g.suppression * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
+      suppression: g.suppression * resist.suppression * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
     });
   }
 

@@ -10,7 +10,7 @@ export const CONTROLS_HTML = `
   <div><kbd>WASD</kbd> / kenar kaydır · <kbd>Q</kbd><kbd>E</kbd> / orta tuş döndür · tekerlek zoom</div>
   <div><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd><kbd>B</kbd> birim üret · minimapa tıkla: kameraya git · seçim kartına çift tık: takıma git</div>
   <div><kbd>Esc</kbd> menü / duraklat · <kbd>İ</kbd> izleme modu · <kbd>F3</kbd> performans bilgisi</div>
-  <p class="muted">Yakın dövüş birimleri (Azap, Yeniçeri) koşarak çarparsa ilk darbe hücum bonusu alır. Göğüs göğüse dövüşen okçu ateş edemez.</p>
+  <p class="muted">Yakın dövüş birimleri (Azap, Yeniçeri) koşarak çarparsa ilk darbe hücum bonusu alır. Göğüs göğüse dövüşen okçu ateş edemez. Yakın dövüş birimleri ok ve kurşuna dayanıklıdır (hasar ve moral kaybı azalır).</p>
   <p class="muted">Sancak noktasında 15 sn durarak ele geçir; düşman noktasını nötrleştirmek daha hızlıdır, Bizans noktaları biraz daha hızlı alır. Noktalar ancak ordugâha bağlıysa gelir verir.
   Daha çok zafer noktası (altın tepeli direk) tutan taraf rakibin 250 puanlık sayacını eritir.
   Düşman merkezini (üssündeki bina) yıkarak da oyunu kazanabilirsin — kuşatma silahları ve yakın dövüş birimleri merkeze hasar verir.</p>

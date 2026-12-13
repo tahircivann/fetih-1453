@@ -108,17 +108,17 @@ export const UNIT_TYPES = {
   },
   arbaletli: {
     id: 'arbaletli', name: 'Ceneviz Arbaletli', faction: Faction.Bizans, size: 6, hp: 90, armor: 'orta',
-    range: 34, cooldown: 100, accuracy: 0.5, damage: 35, damageType: 'delici', suppression: 3,
-    projectile: 'civata', projectileSpeed: 60, fireOnMove: false, salvo: false,
+    range: 34, cooldown: 140, accuracy: 0.5, damage: 44, damageType: 'mermi', suppression: 4,
+    projectile: 'civata', projectileSpeed: 60, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 90, barut: 0 }, buildTicks: 20 * 25,
-    melee: { damage: 8, cooldown: 30, skill: 0.45 }, shield: true,
+    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: true,
   },
   azap: {
-    id: 'azap', name: 'Azap Ortası', faction: Faction.Osmanli, size: 7, hp: 85, armor: 'hafif',
+    id: 'azap', name: 'Azap Ortası', faction: Faction.Osmanli, size: 7, hp: 100, armor: 'hafif',
     range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
     projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
     cost: { asker: 150, akce: 0, barut: 0 }, buildTicks: 20 * 14,
-    melee: { damage: 13, cooldown: 22, skill: 0.5 }, shield: true,
+    melee: { damage: 14, cooldown: 22, skill: 0.5 }, shield: true,
   },
   yeniceri: {
     id: 'yeniceri', name: 'Yeniçeri Kılıç Ortası', faction: Faction.Osmanli, size: 6, hp: 110, armor: 'orta',
@@ -160,6 +160,18 @@ export const UNIT_TYPES = {
 } satisfies Record<string, UnitType>;
 
 export type UnitTypeId = keyof typeof UNIT_TYPES;
+
+/**
+ * Yakın dövüş birimleri menzilli ateşe dayanıklıdır (kalkan duvarı, sık saf): ok ve civata hasarı
+ * ile moral baskısı azalır. Böylece okçular hücum eden piyadeyi yolda eritemez.
+ */
+export const MELEE_RANGED_RESIST = { damage: { delici: 0.6, mermi: 0.8, kesici: 1 } as Record<DamageType, number>, suppression: 0.65 };
+
+/** Menzilli isabette hedefin aldığı hasar / moral çarpanı. */
+export function rangedResist(target: UnitType, damageType: DamageType): { damage: number; suppression: number } {
+  if (!isMeleeUnit(target)) return { damage: 1, suppression: 1 };
+  return { damage: MELEE_RANGED_RESIST.damage[damageType], suppression: MELEE_RANGED_RESIST.suppression };
+}
 
 /** Hasar türü × zırh çarpanı. */
 export const ARMOR_TABLE: Record<DamageType, Record<ArmorType, number>> = {
