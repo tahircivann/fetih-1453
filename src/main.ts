@@ -18,6 +18,7 @@ import type { DomainEvent } from './sim/events';
 import { createLykosValley } from './sim/map';
 import { setupStandardMatch } from './sim/scenario';
 import { LocalCommandQueue, Simulation, TICK_DT } from './sim/simulation';
+import { versionText } from './version';
 import { initAudio, playCannonFire, playCatapultLaunch, playRifleShot, playWallCollapse, playWallHit, startMusic, isMusicPlaying } from './audio/engine';
 import { Hud } from './ui/hud';
 import { ICONS } from './ui/icons';
@@ -153,6 +154,12 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+
+// Sürüm etiketi: hata bildirirken hangi derlemenin oynandığı görünsün
+const buildInfo = document.createElement('div');
+buildInfo.className = 'buildinfo';
+buildInfo.textContent = versionText();
+document.body.append(buildInfo);
 
 // --- HUD ve girdi adapter'ları ---
 const hudRoot = document.getElementById('hud')!;

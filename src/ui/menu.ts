@@ -2,6 +2,7 @@ import type { NetClient, OnlineEvent } from '../net/online';
 import { PeerGuest, PeerHost } from '../net/peer';
 import { CONTROLS_HTML } from './controls';
 import { EMBLEMS, ICONS } from './icons';
+import { versionText } from '../version';
 import { DIFFICULTIES, QUALITY_PRESETS, type Difficulty, type MatchConfig, type Quality, type Settings, type SettingsStore } from './settings';
 
 /** Ana menü (oyun açılışı) ya da duraklatma menüsü (maç içinde Esc). */
@@ -122,7 +123,8 @@ export class Menu {
         <button data-go="settings">${ICONS.ayar} Ayarlar</button>
         <button data-go="controls">Kontroller</button>
       </nav>
-      <p class="mfoot muted">Prototip · arka planda iki yapay zekâ çarpışıyor</p>`;
+      <p class="mfoot muted">Prototip · arka planda iki yapay zekâ çarpışıyor</p>
+      <p class="mfoot mver muted">${versionText()}</p>`;
   }
 
   private pauseHtml() {

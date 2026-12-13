@@ -15,6 +15,8 @@ export interface InputCallbacks {
 }
 
 const DRAG_PIXELS = 6;
+/** Aynı türden ikinci tık bu süre içinde gelirse çift tık sayılır (ms). */
+const DOUBLE_CLICK_MS = 400;
 const SQUAD_SPACING = 8;
 
 /**
@@ -30,6 +32,8 @@ export class SelectionController {
   private leftStart: { x: number; y: number } | null = null;
   private rightStart: { x: number; z: number; sx: number; sy: number } | null = null;
   private dragging = false;
+  /** Son tekli tıkla seçilen takım ve zamanı (çift tık: ekrandaki aynı türün hepsi). */
+  private lastClick: { id: number; t: number } | null = null;
 
   constructor(
     private dom: HTMLCanvasElement,
@@ -143,8 +147,20 @@ export class SelectionController {
   private onUp(e: PointerEvent) {
     if (e.button === 0 && this.leftStart) {
       if (!e.shiftKey) this.selected.clear();
-      if (this.dragging) this.selectInBox(this.leftStart.x, this.leftStart.y, e.clientX, e.clientY);
-      else this.selectAtPoint(e.clientX, e.clientY);
+      if (this.dragging) {
+        this.selectInBox(this.leftStart.x, this.leftStart.y, e.clientX, e.clientY);
+        this.lastClick = null;
+      } else {
+        const hit = this.selectAtPoint(e.clientX, e.clientY);
+        const now = performance.now();
+        const prev = this.lastClick;
+        if (hit >= 0 && prev && now - prev.t < DOUBLE_CLICK_MS && this.sim.squads[prev.id].type.id === this.sim.squads[hit].type.id) {
+          this.selectSameTypeOnScreen(this.sim.squads[hit].type.id);
+          this.lastClick = null;
+        } else {
+          this.lastClick = hit >= 0 ? { id: hit, t: now } : null;
+        }
+      }
       this.box.style.display = 'none';
       this.leftStart = null;
       this.dragging = false;
@@ -235,7 +251,21 @@ export class SelectionController {
     }
   }
 
-  private selectAtPoint(x: number, y: number) {
+  /** Ekranda görünen, verilen türdeki tüm kendi takımlarını seçime ekler. */
+  selectSameTypeOnScreen(typeId: string) {
+    const r = this.dom.getBoundingClientRect();
+    const w = this.sim.world;
+    for (let e = 0; e < w.count; e++) {
+      if (!w.alive[e] || !this.ownSquad(w.squad[e])) continue;
+      const sq = this.sim.squads[w.squad[e]];
+      if (sq.type.id !== typeId || this.selected.has(sq.id)) continue;
+      const p = this.project(e);
+      if (p.visible && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom) this.selected.add(sq.id);
+    }
+  }
+
+  /** İmlecin altındaki kendi takımını seçer; seçilen takımın kimliği (yoksa −1). */
+  private selectAtPoint(x: number, y: number): number {
     const w = this.sim.world;
     let best = -1;
     let bestD = 28;
@@ -248,7 +278,9 @@ export class SelectionController {
         best = e;
       }
     }
-    if (best >= 0) this.selected.add(w.squad[best]);
+    if (best < 0) return -1;
+    this.selected.add(w.squad[best]);
+    return w.squad[best];
   }
 
   /** Birden fazla takım: hedef hattına yan yana dizilir. */
