@@ -1,5 +1,5 @@
 import { BASE_INCOME, POINT_INCOME } from '../src/sim/systems/economy';
-import { DRAIN_PER_POINT, VICTORY_START } from '../src/sim/systems/territory';
+import { crowdMul, DRAIN_PER_POINT, VICTORY_START } from '../src/sim/systems/territory';
 import { describe, expect, it } from 'vitest';
 import { SimpleAi } from '../src/ai/simpleAi';
 import type { DomainEvent } from '../src/sim/events';
@@ -45,6 +45,26 @@ describe('sancak noktaları', () => {
     c.sim.step();
     expect(c.sim.territory.state[q.id].contested).toBe(2);
     expect(c.sim.territory.state[q.id].progress).toBe(0);
+  });
+
+  it('çembere daha çok asker girerse bayrak daha hızlı alınır', () => {
+    expect(crowdMul(6)).toBe(1);
+    expect(crowdMul(12)).toBeGreaterThan(crowdMul(6));
+    expect(crowdMul(18)).toBeGreaterThan(crowdMul(12));
+    expect(crowdMul(100)).toBe(2.5);
+    expect(crowdMul(3)).toBeLessThan(1);
+    const timeToCapture = (n: number) => {
+      const { sim } = newSim();
+      const p = point('Harabe Pazarı');
+      for (let i = 0; i < n; i++) sim.addSquad('yeniceri', `O${i}`, p.x + (i - (n - 1) / 2) * 1.5, p.z);
+      let t = 0;
+      while (sim.territory.state[p.id].owner !== 0 && t < 20 * 30) (sim.step(), t++);
+      return t / 20;
+    };
+    const one = timeToCapture(1);
+    const three = timeToCapture(3);
+    expect(one).toBeGreaterThan(13);
+    expect(three).toBeLessThan(one * 0.7);
   });
 
   it('yalnızca üsse bağlı noktalar gelir üretir', () => {

@@ -22,7 +22,6 @@ export class WallRenderer {
   private parts: { wall: WallSegment; body: THREE.Group; rubble: THREE.Group; mat: THREE.MeshStandardMaterial; hp: number; height: number }[] = [];
   /** Kapı kanatları (menteşe grupları) ve hedef açı. */
   private leaves: THREE.Group[] = [];
-  private gate: WallSegment | null = null;
   private ladderMeshes = new Map<number, THREE.Group>();
   private ladderMat = new THREE.MeshStandardMaterial({ color: '#7a5532', roughness: 0.9 });
   /** Sur Ustalığı araştırıldı mı (demir kuşaklar eklendi). */
@@ -149,7 +148,8 @@ export class WallRenderer {
   /** Kapı: kemer (üst kısım) ve içe doğru açılan iki ahşap kanat. */
   private buildGate(wall: WallSegment, body: THREE.Group, mat: THREE.MeshStandardMaterial, w: number, d: number) {
     const f = wall.feature;
-    const archH = 3.6;
+    // Poterne daha alçak ve dar bir kemer
+    const archH = f.postern ? 3 : 3.6;
     const lintel = new THREE.Mesh(new THREE.BoxGeometry(w, f.height - archH + 0.2, d), mat);
     lintel.position.y = (archH + f.height) / 2;
     lintel.castShadow = lintel.receiveShadow = true;
@@ -174,18 +174,18 @@ export class WallRenderer {
         hinge.add(band);
       }
       hinge.userData.side = side;
+      hinge.userData.wall = wall;
       body.add(hinge);
       this.pickables.push(leaf);
       this.leaves.push(hinge);
     }
-    this.gate = wall;
   }
 
   private updateGate() {
-    const g = this.gate;
-    if (!g || g.feature.destroyed) return;
-    const dir = g.feature.insideDir ?? 1;
     for (const hinge of this.leaves) {
+      const g = hinge.userData.wall as WallSegment;
+      if (g.feature.destroyed) continue;
+      const dir = g.feature.insideDir ?? 1;
       const side = hinge.userData.side as number;
       // Açık: kanatlar şehre doğru 90° döner
       const target = g.feature.open ? side * dir * (Math.PI / 2) * 0.95 : 0;

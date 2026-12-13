@@ -8,6 +8,16 @@ export const CAPTURE_RADIUS = 6;
 const CAPTURE_PER_TICK = 100 / 300;
 /** Düşman noktasını nötrleştirmek ele geçirmekten hızlı: tutulan bayrak geri alınabilsin. */
 const NEUTRALIZE_MULT = 1.5;
+/**
+ * Kalabalık: çemberdeki asker sayısı alma hızını çarpar. 6 asker (bir tam takım) = 1×,
+ * her 6 asker +0,5× (12 → 1,5×, 18 → 2×), en çok 2,5×; eksik takım (3 asker) 0,75×.
+ */
+const CROWD_SOLDIERS = 12;
+const CROWD_MIN = 0.6;
+const CROWD_MAX = 2.5;
+export function crowdMul(soldiers: number): number {
+  return Math.max(CROWD_MIN, Math.min(CROWD_MAX, 0.5 + soldiers / CROWD_SOLDIERS));
+}
 export const VICTORY_START = 250;
 export const DRAIN_PER_POINT = 0.3; // saniyede, fark başına (3 nokta farkı ≈ 5 dk, 2 nokta ≈ 7 dk)
 
@@ -52,20 +62,23 @@ export class TerritorySystem {
       const present = [0, 0];
       // Tarafın noktadaki en hızlı alan birimi (hafif piyade 1.5×; kuşatma silahı alamaz)
       const best = [0, 0];
+      // Çemberin içindeki asker sayısı (kalabalık hızlandırır)
+      const soldiers = [0, 0];
       for (const s of squads) {
         const cap = s.type.capture ?? 1;
         if (s.destroyed || isFleeing(s) || cap <= 0) continue;
-        if (this.squadNear(world, s, p)) {
+        const inside = this.soldiersNear(world, s, p);
+        if (inside > 0) {
           present[s.faction]++;
+          soldiers[s.faction] += inside;
           best[s.faction] = Math.max(best[s.faction], cap);
         }
       }
       st.contested = present[0] && present[1] ? 2 : present[0] ? 0 : present[1] ? 1 : -1;
       if (st.contested !== 0 && st.contested !== 1) continue;
       const side = st.contested;
-      const n = present[side];
       const neutralizing = st.owner !== -1 && st.owner !== side;
-      const rate = CAPTURE_PER_TICK * Math.min(1.5, 1 + 0.25 * (n - 1)) * best[side] * (neutralizing ? NEUTRALIZE_MULT : 1);
+      const rate = CAPTURE_PER_TICK * crowdMul(soldiers[side]) * best[side] * (neutralizing ? NEUTRALIZE_MULT : 1);
       st.progress = Math.max(-100, Math.min(100, st.progress + (side === 0 ? rate : -rate)));
 
       // Düşman noktası: önce sıfıra indirilip nötrleşir, sonra ele geçirilir
@@ -82,12 +95,14 @@ export class TerritorySystem {
     if (tick % 20 === 0) this.drainVictory();
   }
 
-  private squadNear(world: World, s: Squad, p: StrategicPoint): boolean {
+  /** Takımın çemberin içindeki (yerdeki, canlı) asker sayısı. */
+  private soldiersNear(world: World, s: Squad, p: StrategicPoint): number {
+    let n = 0;
     for (const e of s.members) {
       if (!world.alive[e] || world.onWall[e] >= 0) continue;
-      if (Math.hypot(world.posX[e] - p.x, world.posZ[e] - p.z) <= CAPTURE_RADIUS) return true;
+      if (Math.hypot(world.posX[e] - p.x, world.posZ[e] - p.z) <= CAPTURE_RADIUS) n++;
     }
-    return false;
+    return n;
   }
 
   /** Her tarafın üssünden kendi noktaları üzerinden BFS. */

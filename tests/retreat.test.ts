@@ -46,7 +46,7 @@ describe('geri çekilme', () => {
       const b = sim.base(0);
       target.homeX = b.x;
       target.homeZ = b.z;
-      sim.addSquad('toksotes', 'Atıcı', 64, 96, 0, -1);
+      sim.addSquad('toksotes', 'Atıcı', 64, 92, 0, -1);
       if (retreat) queue.push({ kind: 'retreat', squadIds: [target.id] }, 1);
       else queue.push({ kind: 'move', squadIds: [target.id], x: b.x, z: b.z + 6, faceX: 0, faceZ: -1 }, 1);
       const hp0 = hpSum(sim, target);

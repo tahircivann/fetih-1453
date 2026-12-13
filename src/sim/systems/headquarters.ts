@@ -77,9 +77,11 @@ export class HeadquartersSystem {
       if (targets.length > 0) {
         for (let i = 0; i < Math.min(DEFENSE_ARROWS, targets.length); i++) {
           const e = targets[i];
+          const sq = squads[world.squad[e]];
+          world.stats.damage(faction, 'ordugah', sq.faction, sq.type.id, DEFENSE_DAMAGE, world.hp[e]);
           world.hp[e] -= DEFENSE_DAMAGE;
           if (world.hp[e] <= 0) {
-            const sq = squads[world.squad[e]];
+            world.stats.kill(faction, 'ordugah');
             kill(sq, e);
           }
         }

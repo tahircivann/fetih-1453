@@ -9,10 +9,10 @@ export const POP_CAP = 60;
 const MAX_QUEUE = 5;
 /**
  * Taban gelir: Osmanlı kalabalık + barut bağımlı; Bizans kaliteli + akçe bağımlı.
- * Birimler aynalı olduğundan Osmanlı, Bizans surlarını dengelemek için daha çok asker ve barut alır.
+ * Birimler aynalı olduğundan Osmanlı, Bizans surlarını dengelemek için daha çok asker (kalabalık ordu) ve barut alır.
  */
 export const BASE_INCOME: Cost[] = [
-  { asker: 4.2, akce: 1.3, barut: 0.5 },
+  { asker: 5.5, akce: 1.3, barut: 0.5 },
   { asker: 3.5, akce: 1.2, barut: 0.2 },
 ];
 /**
@@ -185,6 +185,10 @@ export class EconomySystem {
       f.resources.asker += inc.asker;
       f.resources.akce += inc.akce;
       f.resources.barut += inc.barut;
+      const got = world.stats.gathered[faction];
+      got.asker += inc.asker;
+      got.akce += inc.akce;
+      got.barut += inc.barut;
     }
   }
 }

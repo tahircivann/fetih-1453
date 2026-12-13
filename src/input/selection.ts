@@ -76,7 +76,7 @@ export class SelectionController {
   private wallOrder(wall: number): boolean {
     const siege = this.siegeSelected();
     const inf = this.infantrySelected();
-    const isGate = wall === this.sim.rampart.gateId;
+    const isGate = this.sim.rampart.isGate(wall);
     let issued = false;
     if (siege.length) {
       this.cb.issue({ kind: 'attackWall', squadIds: siege, wallId: wall });
@@ -124,7 +124,7 @@ export class SelectionController {
       else {
         const wall = this.wallAt(e.clientX, e.clientY);
         if (wall >= 0) {
-          if (this.siegeSelected().length || wall === this.sim.rampart.gateId) cursor = 'crosshair';
+          if (this.siegeSelected().length || this.sim.rampart.isGate(wall)) cursor = 'crosshair';
           else if (this.sim.rampart.canPost(wall)) cursor = 'n-resize'; // sura çık
         }
       }
@@ -332,10 +332,9 @@ export class SelectionController {
       this.cb.onSelectionChanged();
     } else if (e.code === 'KeyK') {
       // Kapıyı aç / kapat (yalnızca kapının sahibi)
-      const gate = this.sim.rampart.gate();
-      if (gate && gate.feature.owner === this.playerFaction && !gate.feature.destroyed) {
-        this.cb.issue({ kind: 'gate', faction: this.playerFaction, open: !gate.feature.open });
-      }
+      // Kapıyı aç / kapat (ana kapı ve poterneler birlikte; yalnızca sahibi)
+      const gate = this.sim.rampart.standingGates(this.playerFaction)[0];
+      if (gate) this.cb.issue({ kind: 'gate', faction: this.playerFaction, open: !gate.feature.open });
     } else if (e.code === 'KeyR' && this.selected.size) {
       this.cb.issue({ kind: 'retreat', squadIds: [...this.selected] });
     } else if (e.code === 'KeyH' && this.selected.size) {

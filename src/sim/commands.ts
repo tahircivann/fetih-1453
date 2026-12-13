@@ -55,6 +55,8 @@ export interface GateCommand {
   kind: 'gate';
   faction: number;
   open: boolean;
+  /** Yalnız bu kapı (ana kapı ya da poterne); verilmezse tarafın tüm kapıları. */
+  wallId?: number;
 }
 
 /** Geri çekil: takım üsse koşar, yolda az hasar alır; üste canı ve morali yenilenir. */

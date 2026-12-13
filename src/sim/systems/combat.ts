@@ -1,4 +1,4 @@
-import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, paviseMul, rangedResist, type ProjectileKind } from '../content/units';
+import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, paviseMul, rangedResist, shotArmorMul, type ProjectileKind } from '../content/units';
 import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import { Cover, coverAgainst, hasLineOfSight, type GameMap } from '../map';
@@ -27,6 +27,9 @@ export interface Projectile {
   damage: number;
   /** Hedef takımın moralinden düşecek miktar (örtüye göre ayarlı). */
   suppression: number;
+  /** İstatistik: atan taraf ve kaynak (birim türü, 'kule' ya da 'ordugah'). */
+  srcFaction: number;
+  srcKey: string;
 }
 
 const RETARGET_INTERVAL = 10;
@@ -36,6 +39,11 @@ const HEAVY_COVER_ACCURACY = 0.6;
 const HEAVY_COVER_DAMAGE = 0.5;
 const LIGHT_COVER_DAMAGE = 0.75;
 const ELEVATION_BONUS = 0.15;
+/** Göğüs göğüse yaylım (namlu dayayarak): kurşun ve civata dipten iki kat işler. */
+const POINT_BLANK_DAMAGE = 2;
+const POINT_BLANK_ACCURACY = 0.75;
+/** Kurşun ve civata ağır zırhlıyı sarsar: zırhını delen yaylım moralini daha çok kırar. */
+const ARMOR_PIERCE_SUPPRESSION = 2.5;
 /** Takımın tamamının ölümü bu kadar moral eder: büyük takımda tek kayıp daha az sarsar. */
 const SQUAD_DEATH_MORALE = 50;
 
@@ -126,8 +134,17 @@ export class CombatSystem {
           world.cooldown[e]--;
           continue;
         }
-        if (!target || (s.moving && !t.fireOnMove) || (t.salvo && !salvoReady)) continue;
-        if (isEngaged(world, e)) continue;
+        if ((s.moving && !t.fireOnMove) || (t.salvo && !salvoReady)) continue;
+        if (isEngaged(world, e)) {
+          // Yaylımcı (tüfek, arbalet) göğüs göğüse de dibindekine ateş eder (namlu dayayarak); okçu edemez
+          const mt = world.meleeTarget[e];
+          if (!t.salvo || mt < 0 || !world.alive[mt]) continue;
+          this.shoot(world, s, e, squads[world.squad[mt]], mt, tick, true);
+          world.cooldown[e] = t.cooldown;
+          firedThisSquad = true;
+          continue;
+        }
+        if (!target) continue;
         const victim = this.pickVictim(world, e, target, t.range * s.rangeMul);
         if (victim < 0) continue;
         this.shoot(world, s, e, target, victim, tick);
@@ -157,7 +174,7 @@ export class CombatSystem {
     return candidates[this.rng.int(0, candidates.length)];
   }
 
-  private shoot(world: World, s: Squad, shooter: number, target: Squad, victim: number, tick: number) {
+  private shoot(world: World, s: Squad, shooter: number, target: Squad, victim: number, tick: number, pointBlank = false) {
     const t = s.type;
     const sx = world.posX[shooter];
     const sz = world.posZ[shooter];
@@ -169,6 +186,8 @@ export class CombatSystem {
 
     let accuracy = t.accuracy * (1 - (t.falloff ?? 0.4) * Math.min(1, dist / (t.range * s.rangeMul)));
     if (s.moving) accuracy *= t.moveAccuracy ?? MOVING_ACCURACY;
+    // Dipten atış: tüfek de arbalet de aynı isabetle (namlu dayayarak ıskalamak zor)
+    if (pointBlank) accuracy = POINT_BLANK_ACCURACY;
     if (s.moraleState === 'sarsilmis') accuracy *= SHAKEN_ACCURACY;
     if (cover === Cover.Agir) accuracy *= HEAVY_COVER_ACCURACY;
     // Yüksekten atış bonusu: sur üstü her silaha, tepe yalnızca oklara
@@ -178,10 +197,12 @@ export class CombatSystem {
     }
 
     const resist = rangedResist(target.type, t.damageType);
-    const pavise = paviseMul(target);
-    let damage = t.damage * ARMOR_TABLE[t.damageType][target.type.armor] * resist.damage * pavise * this.damageMul(s.faction, s.type.id);
+    // Pavez oka karşı korur, kurşun ve civatayı durdurmaz
+    const pavise = t.damageType === 'delici' ? paviseMul(target) : 1;
+    let damage = t.damage * shotArmorMul(t.damageType, target.type.armor, isMeleeUnit(target.type)) * resist.damage * pavise * this.damageMul(s.faction, s.type.id);
     if (cover === Cover.Agir) damage *= HEAVY_COVER_DAMAGE;
     else if (cover === Cover.Hafif) damage *= LIGHT_COVER_DAMAGE;
+    if (pointBlank) damage *= POINT_BLANK_DAMAGE;
 
     const hit = this.rng.next() < accuracy;
     let toX = vx;
@@ -196,6 +217,8 @@ export class CombatSystem {
       id: this.nextId++,
       kind: t.projectile,
       shooterSquad: s.id,
+      srcFaction: s.faction,
+      srcKey: s.type.id,
       shooter,
       targetSquad: target.id,
       target: victim,
@@ -207,12 +230,12 @@ export class CombatSystem {
       arriveTick: tick + flight,
       hit,
       damage,
-      suppression: t.suppression * resist.suppression * pavise * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
+      suppression: t.suppression * resist.suppression * pavise * (t.damageType === 'mermi' && target.type.armor === 'agir' ? ARMOR_PIERCE_SUPPRESSION : 1) * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
     });
   }
 
   /** Muhafız atışı (kule / ordugâh): takımsız atıcı, aynı mermi ve isabet kuralları. */
-  garrisonShot(world: World, target: Squad, victim: number, fromX: number, fromZ: number, g: { damage: number; accuracy: number; suppression: number; range: number }, tick: number) {
+  garrisonShot(world: World, target: Squad, victim: number, fromX: number, fromZ: number, g: { damage: number; accuracy: number; suppression: number; range: number; faction: number; wallId: number }, tick: number) {
     const vx = world.posX[victim];
     const vz = world.posZ[victim];
     const dist = Math.hypot(vx - fromX, vz - fromZ);
@@ -231,6 +254,8 @@ export class CombatSystem {
       id: this.nextId++,
       kind: 'ok',
       shooterSquad: -1,
+      srcFaction: g.faction,
+      srcKey: g.wallId >= 0 ? 'kule' : 'ordugah',
       shooter: -1,
       targetSquad: target.id,
       target: victim,
@@ -268,8 +293,13 @@ export class CombatSystem {
         target.lastSuppressedTick = tick;
       }
       if (p.hit && world.alive[p.target]) {
-        world.hp[p.target] -= p.damage * (target.retreating ? RETREAT_DAMAGE_MUL : 1);
-        if (world.hp[p.target] <= 0) this.kill(world, target, p.target, tick, events);
+        const dmg = p.damage * (target.retreating ? RETREAT_DAMAGE_MUL : 1);
+        world.stats.damage(p.srcFaction, p.srcKey, target.faction, target.type.id, dmg, world.hp[p.target]);
+        world.hp[p.target] -= dmg;
+        if (world.hp[p.target] <= 0) {
+          world.stats.kill(p.srcFaction, p.srcKey);
+          this.kill(world, target, p.target, tick, events);
+        }
       }
     }
     this.projectiles.length = write;
@@ -282,6 +312,7 @@ export class CombatSystem {
     world.meleeTarget[e] = -1;
     squad.morale = Math.max(0, squad.morale - SQUAD_DEATH_MORALE / squad.type.size);
     events.push({ kind: 'AskerOldu', tick, squadId: squad.id, entity: e });
+    world.stats.loss(squad.faction, squad.type.id);
     this.onKill(squad.faction, tick, events);
     if (aliveMembers(world, squad).length === 0) {
       squad.destroyed = true;

@@ -48,11 +48,12 @@ describe('pazar', () => {
 });
 
 describe('menzilli birimler ve kuşatma', () => {
-  it('menzilliler bayrağı yarı hızla alır; Arbaletli pavezi yalnız dururken korur', () => {
+  it('menzilliler bayrağı yarı hızla alır; Arbaletli pavezi ve Tüfekçi siperi yalnız dururken korur', () => {
     for (const id of ['okcu', 'tufekci', 'toksotes', 'arbaletli'] as const) expect(UNIT_TYPES[id].capture).toBe(0.5);
     expect(paviseMul({ type: UNIT_TYPES.arbaletli, moving: false })).toBeLessThan(1);
     expect(paviseMul({ type: UNIT_TYPES.arbaletli, moving: true })).toBe(1);
-    expect(paviseMul({ type: UNIT_TYPES.tufekci, moving: false })).toBe(1);
+    expect(paviseMul({ type: UNIT_TYPES.tufekci, moving: false })).toBe(paviseMul({ type: UNIT_TYPES.arbaletli, moving: false }));
+    expect(paviseMul({ type: UNIT_TYPES.okcu, moving: false })).toBe(1);
   });
 
   it('Şahi yürüdükten sonra kurulmadan ateş etmez', () => {

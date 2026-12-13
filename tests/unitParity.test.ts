@@ -17,7 +17,8 @@ describe('birim dengesi', () => {
       const r = rangedResist(UNIT_TYPES[id], 'delici');
       expect(r.damage).toBeLessThan(1);
       expect(r.suppression).toBeLessThan(1);
-      expect(rangedResist(UNIT_TYPES[id], 'mermi').damage).toBeLessThan(1);
+      // Kurşun ve civata kalkanı deler: yalnız moral baskısı azalır
+      expect(rangedResist(UNIT_TYPES[id], 'mermi').damage).toBe(1);
     }
     for (const id of ['okcu', 'toksotes', 'tufekci', 'arbaletli'] as const) {
       expect(rangedResist(UNIT_TYPES[id], 'delici')).toEqual({ damage: 1, suppression: 1 });
@@ -32,16 +33,24 @@ describe('birim dengesi', () => {
     expect(core('arbaletli')).toEqual(core('tufekci'));
     expect(core('toksotes')).toEqual(core('okcu'));
     expect(core('milis')).toEqual(core('azap'));
+    expect(core('skutatos')).toEqual(core('yeniceri'));
   });
 
-  it('Tüfekçi yakında, Arbaletli uzakta güçlü; menzil boyunca ortalama isabet aynı (±%5)', () => {
-    expect(accuracyAt('tufekci', 0.2)).toBeGreaterThan(accuracyAt('arbaletli', 0.2));
-    expect(accuracyAt('tufekci', 1)).toBeLessThan(accuracyAt('arbaletli', 1));
-    expect(Math.abs(meanAccuracy('tufekci') / meanAccuracy('arbaletli') - 1)).toBeLessThan(0.05);
+  it('Okçu = Toksotes, Azap = Milis, Yeniçeri = Skutatoi: menzil, zırh, yürürken isabet, bayrak gücü ve fiyat aynı', () => {
+    const full = (id: UnitTypeId) => {
+      const t = UNIT_TYPES[id] as (typeof UNIT_TYPES)[UnitTypeId] & { moveAccuracy?: number; capture?: number };
+      return { range: t.range, armor: t.armor, accuracy: t.accuracy, moveAccuracy: t.moveAccuracy, capture: t.capture, cost: t.cost, buildTicks: t.buildTicks };
+    };
+    expect(full('toksotes')).toEqual(full('okcu'));
+    expect(full('milis')).toEqual(full('azap'));
+    expect(full('skutatos')).toEqual(full('yeniceri'));
+    expect(UNIT_TYPES.yeniceri.armor).toBe('agir');
   });
 
-  it('Okçu yürürken, Toksotes dururken (daha uzun menzil) iyi atar', () => {
-    expect(UNIT_TYPES.okcu.moveAccuracy).toBeGreaterThan(UNIT_TYPES.toksotes.moveAccuracy);
-    expect(UNIT_TYPES.toksotes.range).toBeGreaterThan(UNIT_TYPES.okcu.range);
+  it('Tüfekçi = Arbaletli: menzil, isabet ve mesafeyle isabet düşüşü aynı', () => {
+    for (const frac of [0, 0.5, 1]) expect(accuracyAt('tufekci', frac)).toBe(accuracyAt('arbaletli', frac));
+    expect(meanAccuracy('tufekci')).toBe(meanAccuracy('arbaletli'));
+    expect(UNIT_TYPES.tufekci.range).toBe(UNIT_TYPES.arbaletli.range);
   });
+
 });

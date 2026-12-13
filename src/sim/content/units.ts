@@ -47,7 +47,7 @@ export interface UnitType {
   /** Yürürken isabet çarpanı (varsayılan 0.6). */
   moveAccuracy?: number;
   /**
-   * Pavez (siper kalkanı): takım dururken ok, kurşun ve gülle hasarı ile moral baskısı bu çarpanla azalır.
+   * Pavez (siper kalkanı): takım dururken ok hasarı ile ok baskısı bu çarpanla azalır (kurşunu, civatayı ve gülleyi durdurmaz).
    * Yürürken pavez taşınır, korumaz.
    */
   pavise?: number;
@@ -72,6 +72,12 @@ export interface SiegeStats {
   crew: number;
   /** Kurulma: yer değiştirdikten sonra bu süre (tick) ateş edemez. */
   setupTicks?: number;
+  /** Alan hasarının hafif zırhlı yakın dövüş piyadesine çarpanı (saçma: toplu hücum eden zırhsız piyadeyi biçer). */
+  lightMul?: number;
+  /** Sahaya çıktıktan sonra ilk atışa kadar bekleme (tick; varsayılan 60). */
+  firstShotTicks?: number;
+  /** Alan hasarının kuşatma silahı mürettebatına çarpanı (karşı batarya: top topu susturur). */
+  siegeMul?: number;
 }
 
 /** Kuşatma silahı mı? */
@@ -103,32 +109,34 @@ export interface Cost {
 export const UNIT_TYPES = {
   okcu: {
     id: 'okcu', name: 'Okçu Ortası', faction: Faction.Osmanli, size: 6, hp: 80, armor: 'hafif',
-    range: 39, cooldown: 40, accuracy: 0.5, damage: 18, damageType: 'delici', suppression: 1.5,
+    range: 40, cooldown: 40, accuracy: 0.5, damage: 18, damageType: 'delici', suppression: 1.5,
     projectile: 'ok', projectileSpeed: 32, fireOnMove: true, salvo: false,
     cost: { asker: 200, akce: 40, barut: 0 }, buildTicks: 20 * 18,
-    melee: SIDEARM, shield: false, moveAccuracy: 0.85, capture: RANGED_CAPTURE,
+    melee: SIDEARM, shield: false, moveAccuracy: 0.6, capture: RANGED_CAPTURE,
   },
   tufekci: {
     id: 'tufekci', name: 'Tüfekçi Yeniçeri', faction: Faction.Osmanli, size: 6, hp: 90, armor: 'orta',
-    range: 34, cooldown: 140, accuracy: 0.56, damage: 44, damageType: 'mermi', suppression: 4,
+    range: 34, cooldown: 140, accuracy: 0.52, damage: 44, damageType: 'mermi', suppression: 4,
     projectile: 'kursun', projectileSpeed: 180, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 80, barut: 10 }, buildTicks: 20 * 25,
-    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: false, falloff: 0.55, capture: RANGED_CAPTURE,
+    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: false, falloff: 0.4, capture: RANGED_CAPTURE,
+    // Tahta siper: dururken oktan %40 az hasar ve baskı (arbaletlinin pavezi gibi)
+    pavise: 0.6,
   },
   toksotes: {
     id: 'toksotes', name: 'Toksotes', faction: Faction.Bizans, size: 6, hp: 80, armor: 'hafif',
-    range: 42, cooldown: 40, accuracy: 0.5, damage: 18, damageType: 'delici', suppression: 1.5,
+    range: 40, cooldown: 40, accuracy: 0.5, damage: 18, damageType: 'delici', suppression: 1.5,
     projectile: 'ok', projectileSpeed: 32, fireOnMove: true, salvo: false,
     cost: { asker: 200, akce: 40, barut: 0 }, buildTicks: 20 * 18,
-    melee: SIDEARM, shield: false, moveAccuracy: 0.35, capture: RANGED_CAPTURE,
+    melee: SIDEARM, shield: false, moveAccuracy: 0.6, capture: RANGED_CAPTURE,
   },
   arbaletli: {
     id: 'arbaletli', name: 'Ceneviz Arbaletli', faction: Faction.Bizans, size: 6, hp: 90, armor: 'orta',
-    range: 34, cooldown: 140, accuracy: 0.45, damage: 44, damageType: 'mermi', suppression: 4,
+    range: 34, cooldown: 140, accuracy: 0.52, damage: 44, damageType: 'mermi', suppression: 4,
     projectile: 'civata', projectileSpeed: 60, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 90, barut: 0 }, buildTicks: 20 * 25,
-    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: true, falloff: 0.25, capture: RANGED_CAPTURE,
-    // Pavez: dururken ok, kurşun ve gülleden %40 az hasar ve baskı
+    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: true, falloff: 0.4, capture: RANGED_CAPTURE,
+    // Pavez: dururken oktan %40 az hasar ve baskı
     pavise: 0.6,
   },
   azap: {
@@ -139,34 +147,34 @@ export const UNIT_TYPES = {
     melee: { damage: 14, cooldown: 22, skill: 0.5 }, shield: true, capture: 1.5,
   },
   yeniceri: {
-    id: 'yeniceri', name: 'Yeniçeri Kılıç Ortası', faction: Faction.Osmanli, size: 6, hp: 110, armor: 'orta',
+    id: 'yeniceri', name: 'Yeniçeri Kılıç Ortası', faction: Faction.Osmanli, size: 6, hp: 110, armor: 'agir',
     range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
     projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
     cost: { asker: 300, akce: 100, barut: 0 }, buildTicks: 20 * 26,
-    melee: { damage: 18, cooldown: 22, skill: 0.65 }, shield: false,
+    melee: { damage: 17, cooldown: 22, skill: 0.6 }, shield: false,
   },
   milis: {
     id: 'milis', name: 'Şehir Milisi', faction: Faction.Bizans, size: 7, hp: 100, armor: 'hafif',
     range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
     projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
     cost: { asker: 150, akce: 0, barut: 0 }, buildTicks: 20 * 14,
-    melee: { damage: 14, cooldown: 22, skill: 0.5 }, shield: true, capture: 2,
+    melee: { damage: 14, cooldown: 22, skill: 0.5 }, shield: true, capture: 1.5,
   },
   skutatos: {
-    id: 'skutatos', name: 'Skutatoi', faction: Faction.Bizans, size: 6, hp: 100, armor: 'agir',
+    id: 'skutatos', name: 'Skutatoi', faction: Faction.Bizans, size: 6, hp: 110, armor: 'agir',
     range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
     projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
     cost: { asker: 300, akce: 100, barut: 0 }, buildTicks: 20 * 26,
-    melee: { damage: 16, cooldown: 22, skill: 0.56 }, shield: true,
+    melee: { damage: 17, cooldown: 22, skill: 0.6 }, shield: true,
   },
   sahi: {
     id: 'sahi', name: 'Şahi Topu', faction: Faction.Osmanli, size: 4, hp: 80, armor: 'hafif',
-    // Kuşatma topu: sura ağır hasar, piyadeyi az sindirir; yer değiştirince kurulması gerekir
+    // Ağır kuşatma topu: sura ve karşı topçuya ağır gülle, piyadeyi az sindirir; çok yavaş, yer değiştirince kurulması gerekir
     range: 60, cooldown: 20 * 20, accuracy: 0.7, damage: 0, damageType: 'mermi', suppression: 5,
     projectile: 'gulle', projectileSpeed: 70, fireOnMove: false, salvo: false,
     cost: { asker: 300, akce: 150, barut: 60 }, buildTicks: 20 * 35,
-    melee: SIDEARM, shield: false, capture: 0, speed: 0.55,
-    siege: { wallDamage: 420, splashRadius: 3, splashDamage: 35, minRange: 20, indirect: false, scatter: 0.04, crew: 2, setupTicks: 20 * 5 },
+    melee: SIDEARM, shield: false, capture: 0, speed: 0.5,
+    siege: { wallDamage: 420, splashRadius: 3, splashDamage: 60, minRange: 20, indirect: false, scatter: 0.04, crew: 2, setupTicks: 20 * 5, siegeMul: 3 },
   },
   manganon: {
     id: 'manganon', name: 'Mancınık', faction: Faction.Bizans, size: 4, hp: 80, armor: 'hafif',
@@ -178,12 +186,12 @@ export const UNIT_TYPES = {
   },
   hafifTop: {
     id: 'hafifTop', name: 'Hafif Top', faction: Faction.Bizans, size: 3, hp: 80, armor: 'hafif',
-    range: 30, cooldown: 20 * 6, accuracy: 0.8, damage: 0, damageType: 'mermi', suppression: 8,
+    range: 34, cooldown: 20 * 4.5, accuracy: 0.8, damage: 0, damageType: 'mermi', suppression: 8,
     projectile: 'gulle', projectileSpeed: 90, fireOnMove: false, salvo: false,
     cost: { asker: 220, akce: 100, barut: 25 }, buildTicks: 20 * 28,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.8,
     // Saçma: kısa menzilde geniş alana yayılan misket; piyade hücumunu kırar, sura az işler
-    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 40, minRange: 5, indirect: false, scatter: 0.05, crew: 2 },
+    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 32, minRange: 5, indirect: false, scatter: 0.05, crew: 2, lightMul: 2, firstShotTicks: 10 },
   },
 } satisfies Record<string, UnitType>;
 
@@ -193,7 +201,25 @@ export type UnitTypeId = keyof typeof UNIT_TYPES;
  * Yakın dövüş birimleri menzilli ateşe dayanıklıdır (kalkan duvarı, sık saf): ok ve civata hasarı
  * ile moral baskısı azalır. Böylece okçular hücum eden piyadeyi yolda eritemez.
  */
-export const MELEE_RANGED_RESIST = { damage: { delici: 0.6, mermi: 0.8, kesici: 1 } as Record<DamageType, number>, suppression: 0.65 };
+export const MELEE_RANGED_RESIST = { damage: { delici: 0.6, mermi: 1, kesici: 1 } as Record<DamageType, number>, suppression: 0.65 };
+
+/**
+ * Kurşun ve arbalet civatası (menzilli birimin 'mermi' atışı) zırhı deler: ağır zırha daha çok işler,
+ * zırhsız hedefi delip geçer (daha az). Tüfekçi ve Arbaletli ağır piyadeye karşı güçlü, hafif piyadeye zayıftır.
+ * Gülle ve taşın alan hasarı ARMOR_TABLE'ı kullanır.
+ */
+export const SMALL_ARMS_ARMOR: Record<ArmorType, number> = { hafif: 0.6, orta: 1, agir: 1.3 };
+
+/**
+ * Menzilli atışta hasar türü × zırh çarpanı (kurşun / civata zırh deler).
+ * Kalkansız, sık durmayan hafif okçu saflarını kurşun delip geçmez, tam işler:
+ * hafif zırh indirimi yalnız hafif piyadeye (kalkanlı, dağınık hücum) uygulanır.
+ */
+export function shotArmorMul(damageType: DamageType, armor: ArmorType, targetMelee = true): number {
+  if (damageType !== 'mermi') return ARMOR_TABLE[damageType][armor];
+  if (armor === 'hafif' && !targetMelee) return 1;
+  return SMALL_ARMS_ARMOR[armor];
+}
 
 /** Pavez çarpanı: pavezli takım dururken menzilli hasar ve baskı azalır (yoksa 1). */
 export function paviseMul(target: { type: UnitType; moving: boolean }): number {

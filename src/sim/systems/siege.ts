@@ -1,4 +1,4 @@
-import { ARMOR_TABLE, isSiegeUnit, paviseMul, type ProjectileKind } from '../content/units';
+import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, type ProjectileKind } from '../content/units';
 import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import { Cover, coverAgainst, hasLineOfSight, recomputeCover, type GameMap, type WallObstacle } from '../map';
@@ -34,6 +34,10 @@ export interface SiegeShot {
   splashDamage: number;
   suppression: number;
   indirect: boolean;
+  /** Hafif zırhlı yakın dövüş piyadesine (Azap, Milis) alan hasarı çarpanı. */
+  lightMul: number;
+  /** Kuşatma silahı mürettebatına alan hasarı çarpanı. */
+  siegeMul: number;
 }
 
 /** Yakın zamanda düşen atış (render: toz bulutu). */
@@ -48,6 +52,8 @@ export interface Impact {
 const SEGMENT_HP_PER_M = 250;
 const TOWER_HP = 2600;
 const GATE_HP = 2400;
+/** Poterne: küçük yan kapı, ana kapıdan zayıf. */
+const POSTERN_HP = 1400;
 const FIRST_SHOT_DELAY = 60;
 const WALL_HIT_MARGIN = 0.9;
 const INDIRECT_COVER = 0.75;
@@ -85,7 +91,7 @@ export class SiegeSystem {
   ) {
     for (const f of map.features) {
       if (f.kind !== 'wall' || !f.destructible) continue;
-      const maxHp = f.tower ? TOWER_HP : f.gate ? GATE_HP : (f.maxX - f.minX) * SEGMENT_HP_PER_M;
+      const maxHp = f.tower ? TOWER_HP : f.postern ? POSTERN_HP : f.gate ? GATE_HP : (f.maxX - f.minX) * SEGMENT_HP_PER_M;
       this.walls.push({ id: this.walls.length, feature: f, hp: f.destroyed ? 0 : maxHp, maxHp });
     }
   }
@@ -131,7 +137,7 @@ export class SiegeSystem {
         if (left > 0 && !s.moving) this.setup.set(s.id, left - 1);
         settling = left > 0;
       }
-      const cd = this.cooldown.get(s.id) ?? FIRST_SHOT_DELAY;
+      const cd = this.cooldown.get(s.id) ?? t.siege.firstShotTicks ?? FIRST_SHOT_DELAY;
       if (cd > 0) {
         this.cooldown.set(s.id, cd - 1);
         continue;
@@ -199,6 +205,8 @@ export class SiegeSystem {
         splashDamage: t.siege.splashDamage * this.splashMul(s.faction),
         suppression: t.suppression,
         indirect: t.siege.indirect,
+        lightMul: t.siege.lightMul ?? 1,
+        siegeMul: t.siege.siegeMul ?? 1,
       });
       this.cooldown.set(s.id, t.cooldown);
       this.lastFire.set(s.id, tick);
@@ -232,16 +240,22 @@ export class SiegeSystem {
         if (d > r * SUPPRESSION_REACH) continue;
         near = true;
         if (d > r) continue;
-        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor] * paviseMul(s);
+        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor] * (s.type.armor === 'hafif' && isMeleeUnit(s.type) ? p.lightMul : 1) * (isSiegeUnit(s.type) ? p.siegeMul : 1);
         const cover = coverAgainst(this.map, world.posX[e], world.posZ[e], p.fromX, p.fromZ);
         if (p.indirect) {
           if (cover !== Cover.Yok) dmg *= INDIRECT_COVER;
         } else if (cover === Cover.Agir) dmg *= HEAVY_COVER_SPLASH;
-        world.hp[e] -= dmg * (s.retreating ? RETREAT_DAMAGE_MUL : 1);
-        if (world.hp[e] <= 0) kill(s, e);
+        const dealt = dmg * (s.retreating ? RETREAT_DAMAGE_MUL : 1);
+        const src = squads[p.shooterSquad]?.type.id ?? 'kule';
+        world.stats.damage(p.faction, src, s.faction, s.type.id, dealt, world.hp[e]);
+        world.hp[e] -= dealt;
+        if (world.hp[e] <= 0) {
+          world.stats.kill(p.faction, src);
+          kill(s, e);
+        }
       }
       if (near) {
-        if (!s.retreating) s.morale = Math.max(0, s.morale - p.suppression * paviseMul(s));
+        if (!s.retreating) s.morale = Math.max(0, s.morale - p.suppression);
         s.lastSuppressedTick = tick;
       }
     }

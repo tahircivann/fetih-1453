@@ -15,6 +15,11 @@ const CHARGE_SPEED = 2.4;
 const CHARGE_DAMAGE = 1.5;
 const CHARGE_MORALE = 2.5;
 const HIT_MORALE = 0.6;
+/**
+ * Yaylımcı (tüfek, arbalet) saf düzende ağır piyadenin ağır, göz önündeki hücumunu karşılar:
+ * ağır zırhlının darbe ve hücumunun morale etkisi bu çarpanla azalır. Hafif piyadenin hızlı baskını yine dağıtır.
+ */
+const VOLLEY_LINE_MORALE = 0.4;
 const RETARGET_TICKS = 10;
 /** Sur üstünde yakın dövüş askerinin düşmana yöneldiği mesafe (dar yol boyunca). */
 const WALL_ENGAGE = 8;
@@ -48,7 +53,8 @@ export class MeleeSystem {
       const target = s.currentTarget >= 0 ? squads[s.currentTarget] : null;
       for (const e of s.members) {
         if (!world.alive[e]) continue;
-        if (routed) {
+        // Bozgun ya da hareket emriyle kopuş: yerdeki asker dövüşe girmez
+        if (routed || (s.disengaging && world.onWall[e] < 0)) {
           world.meleeTarget[e] = -1;
           continue;
         }
@@ -60,7 +66,9 @@ export class MeleeSystem {
           world.meleeTarget[e] = this.nearestEnemyWithin(world, e, s.faction, meleeUnit ? WALL_ENGAGE : DEFENSIVE_RANGE);
           continue;
         }
-        if (meleeUnit && target && !target.destroyed) {
+        // Kopuştan sonra yerini korur: saldırı emri yoksa kendiliğinden hücuma kalkmaz
+        const holding = s.holdGround && s.attackTarget < 0;
+        if (meleeUnit && target && !target.destroyed && !holding) {
           // Saldıran yakın dövüş takımı: yakına gelince her asker en yakın hedef askere
           if (curValid && (tick + e) % RETARGET_TICKS !== 0) continue;
           const [v, d] = nearestMember(world, e, target);
@@ -113,9 +121,15 @@ export class MeleeSystem {
         target.lastSuppressedTick = tick;
         if (this.rng.next() < skill) {
           // Moral yalnızca isabette düşer
+          if (target.type.salvo && s.type.armor === 'agir') morale *= VOLLEY_LINE_MORALE;
           if (!target.retreating) target.morale = Math.max(0, target.morale - morale);
-          world.hp[v] -= damage * (target.retreating ? RETREAT_DAMAGE_MUL : 1);
-          if (world.hp[v] <= 0) kill(target, v);
+          const dealt = damage * (target.retreating ? RETREAT_DAMAGE_MUL : 1);
+          world.stats.damage(s.faction, s.type.id, target.faction, target.type.id, dealt, world.hp[v]);
+          world.hp[v] -= dealt;
+          if (world.hp[v] <= 0) {
+            world.stats.kill(s.faction, s.type.id);
+            kill(target, v);
+          }
         }
       }
     }

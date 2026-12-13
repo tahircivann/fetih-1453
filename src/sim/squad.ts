@@ -52,6 +52,10 @@ export interface Squad {
   reinforceTimer: number;
   /** Oyuncunun verdiği geri çekilme: üsse varana kadar emir dinlemez, savaşmaz, az hasar alır. */
   retreating: boolean;
+  /** Dövüşteyken hareket emri aldı: hedefe varana kadar yakın dövüşe girmez (kopar). */
+  disengaging: boolean;
+  /** Kopuştan sonra yerini korur: kendiliğinden hücuma kalkmaz, yalnız dibindekiyle dövüşür (yeni emre kadar). */
+  holdGround: boolean;
 }
 
 /** Bozgundaki ya da geri çekilen takım savaşmaz ve nokta tutmaz. */

@@ -28,5 +28,12 @@ describe('tam maç (yapay zeka × yapay zeka)', () => {
     expect(events.some((e) => e.kind === 'MacBitti' && (e.reason === 'zafer' || e.reason === 'merkez'))).toBe(true);
     expect(sim.tick / 1200).toBeGreaterThan(5);
     expect(sim.tick / 1200).toBeLessThan(40);
+    // İstatistik eksiksiz: her ölüm bir kaynağa yazılır; bir tarafın kaybı karşı tarafın öldürmesine eşittir
+    const st = sim.world.stats;
+    const sum = (f: number, k: 'kills' | 'losses') => [...st.units[f].values()].reduce((n, u) => n + u[k], 0);
+    expect(sum(0, 'losses') + sum(1, 'losses')).toBe(count('AskerOldu'));
+    expect(sum(1, 'kills')).toBe(sum(0, 'losses'));
+    expect(sum(0, 'kills')).toBe(sum(1, 'losses'));
+    expect(st.gathered[0].asker).toBeGreaterThan(0);
   }, 120000);
 });

@@ -218,7 +218,7 @@ export class Hud {
         return;
       }
       case 'SurYikildi':
-        this.toast(`${ICONS.kilic}<span><b>${this.isGate(e.wallId) ? 'Kapı kırıldı' : 'Sur yıkıldı'}</b> — ${this.isGate(e.wallId) ? 'şehir açık' : 'gedik açıldı'}</span>`, this.player === 0 ? 'good' : 'bad');
+        this.toast(`${ICONS.kilic}<span><b>${this.isGate(e.wallId) ? (this.sim.siege.walls[e.wallId].feature.postern ? 'Poterne kırıldı' : 'Kapı kırıldı') : 'Sur yıkıldı'}</b> — ${this.isGate(e.wallId) ? 'şehir açık' : 'gedik açıldı'}</span>`, this.player === 0 ? 'good' : 'bad');
         return;
       case 'TakimYokOldu':
         if (this.sim.squads[e.squadId].faction !== this.player) return;
@@ -382,7 +382,10 @@ export class Hud {
     const won = winner === this.player;
     const title = this.spectating ? `${FACTION_NAMES[winner].toLocaleUpperCase('tr')} KAZANDI` : won ? 'ZAFER' : 'YENİLGİ';
     const v = this.sim.territory.victory;
-    const lost = [0, 1].map((f) => this.sim.squads.filter((s) => s.faction === f).reduce((a, s) => a + s.members.filter((m) => !this.sim.world.alive[m]).length, 0));
+    const st = this.sim.world.stats;
+    const total = (f: number, k: 'kills' | 'losses') => [...st.units[f].values()].reduce((n, u) => n + u[k], 0);
+    const squads = [0, 1].map((f) => this.sim.squads.filter((s) => s.faction === f).length);
+    const got = st.gathered;
     this.end.classList.remove('hidden');
     this.end.innerHTML = `<div class="panel endbox ${FACTION_CLASS[winner]}">
       <div class="endemblem">${EMBLEMS[winner]}</div>
@@ -390,11 +393,39 @@ export class Hud {
       <p>${FACTION_NAMES[winner]} ${reason === 'zafer' ? 'zafer sayacını sıfırladı' : reason === 'merkez' ? 'düşman merkezini yıktı' : 'rakibini imha etti'}.</p>
       <table class="stats"><tr><th></th><th>Osmanlı</th><th>Bizans</th></tr>
         <tr><td>Zafer sayacı</td><td>${Math.ceil(v[0])}</td><td>${Math.ceil(v[1])}</td></tr>
-        <tr><td>Kayıp asker</td><td>${lost[0]}</td><td>${lost[1]}</td></tr>
+        <tr><td>Kayıp asker</td><td>${total(0, 'losses')}</td><td>${total(1, 'losses')}</td></tr>
+        <tr><td>Öldürülen düşman</td><td>${total(0, 'kills')}</td><td>${total(1, 'kills')}</td></tr>
+        <tr><td>Sahaya çıkan takım</td><td>${squads[0]}</td><td>${squads[1]}</td></tr>
+        <tr><td>Toplanan asker</td><td>${Math.round(got[0].asker)}</td><td>${Math.round(got[1].asker)}</td></tr>
+        <tr><td>Toplanan akçe</td><td>${Math.round(got[0].akce)}</td><td>${Math.round(got[1].akce)}</td></tr>
+        <tr><td>Toplanan barut</td><td>${Math.round(got[0].barut)}</td><td>${Math.round(got[1].barut)}</td></tr>
         <tr><td>Süre</td><td colspan="2">${clock(this.sim.tick / 20)}</td></tr></table>
+      <div class="unitstats">${this.unitStatsHtml(0)}${this.unitStatsHtml(1)}</div>
       <div class="endbtns"><button data-end="again">Yeni maç</button><button data-end="menu">Ana menü</button></div></div>`;
     this.end.querySelector('[data-end="again"]')!.addEventListener('click', () => this.onNewMatch());
     this.end.querySelector('[data-end="menu"]')!.addEventListener('click', () => this.onMainMenu());
+  }
+
+  /** Maç sonu: tarafın her birim türü (ve kule, ordugâh, sur) için takım, kayıp, öldürme ve hasar dökümü. */
+  private unitStatsHtml(faction: number): string {
+    const st = this.sim.world.stats.units[faction];
+    const EXTRA: Record<string, string> = { kule: 'Kule muhafızları', ordugah: 'Ordugâh muhafızları', sur: 'Surdan düşen düşman' };
+    const ids = (Object.keys(UNIT_TYPES) as UnitTypeId[]).filter((id) => UNIT_TYPES[id].faction === faction);
+    const keys = [...ids.filter((id) => st.has(id) || this.sim.squads.some((s) => s.type.id === id)), ...Object.keys(EXTRA).filter((k) => st.has(k))];
+    const best = keys.reduce((b, k) => ((st.get(k)?.kills ?? 0) > (st.get(b)?.kills ?? 0) ? k : b), keys[0]);
+    const rows = keys
+      .map((k) => {
+        const u = st.get(k) ?? { kills: 0, losses: 0, damageDealt: 0, damageTaken: 0 };
+        const unit = k in UNIT_TYPES ? UNIT_TYPES[k as UnitTypeId] : null;
+        const name = unit ? `${unitIcon(k as UnitTypeId)} ${unit.name}` : EXTRA[k];
+        const n = unit ? this.sim.squads.filter((s) => s.faction === faction && s.type.id === k).length : '–';
+        const alive = unit ? this.sim.squads.filter((s) => s.faction === faction && s.type.id === k && !s.destroyed).reduce((a, s) => a + s.members.filter((m) => this.sim.world.alive[m]).length, 0) : '–';
+        const ratio = u.losses > 0 ? (u.kills / u.losses).toFixed(1) : u.kills > 0 ? '∞' : '–';
+        return `<tr class="${k === best && u.kills > 0 ? 'top' : ''}"><td>${name}</td><td>${n}</td><td>${alive}</td><td>${unit ? u.losses : '–'}</td><td>${u.kills}</td><td>${ratio}</td><td>${Math.round(u.damageDealt)}</td><td>${unit ? Math.round(u.damageTaken) : '–'}</td></tr>`;
+      })
+      .join('');
+    return `<div class="ustat ${FACTION_CLASS[faction]}"><h3>${FACTION_NAMES[faction]} birlikleri</h3>
+      <table class="stats"><tr><th>Birim</th><th title="Sahaya çıkan takım">Takım</th><th title="Maç sonunda hayatta kalan asker">Sağ</th><th title="Kaybedilen asker">Kayıp</th><th title="Öldürülen düşman asker">Öldürdü</th><th title="Öldürme / kayıp">Oran</th><th title="Düşmana verilen hasar (can)">Verdiği hasar</th><th title="Düşmandan alınan hasar (can)">Aldığı hasar</th></tr>${rows}</table></div>`;
   }
 
   update(fps: number, simMs: number) {

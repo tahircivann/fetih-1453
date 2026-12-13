@@ -17,6 +17,8 @@ export interface WallObstacle {
   destroyed?: boolean;
   /** Şehir kapısı: sahibi açıp kapatır; kırılınca kalıcı olarak açık kalır. */
   gate?: boolean;
+  /** Poterne: surdaki küçük yan kapı (ana kapıyla birlikte açılıp kapanır, daha az dayanır). */
+  postern?: boolean;
   /** Kapı açık (geçilebilir). */
   open?: boolean;
   /** Surun iç (şehir) tarafı: +1 = z artan yön, −1 = z azalan yön. */
@@ -98,6 +100,8 @@ export interface GameMap {
 }
 
 const RIVER_HALF_WIDTH = 2.6;
+/** Derenin ortalama konumu (z): sur z=100'de. */
+const RIVER_BASE_Z = 68;
 
 function smooth(t: number): number {
   return t * t * (3 - 2 * t);
@@ -130,7 +134,8 @@ export function createLykosValley(seed = 1453): GameMap {
   const noiseA = makeValueNoise(rng, 8);
   const noiseB = makeValueNoise(rng, 16);
 
-  const riverZ = (x: number) => 60 + Math.sin(x * 0.06) * 5 + Math.sin(x * 0.017 + 1.3) * 3;
+  // Dere surun ~30 m önünden akar: köprüler (zafer noktaları) surdan biraz uzak, arada sur önü bayrakları
+  const riverZ = (x: number) => RIVER_BASE_Z + Math.sin(x * 0.06) * 2.5 + Math.sin(x * 0.017 + 1.3) * 1.5;
   const bridges: BridgeObstacle[] = [
     { kind: 'bridge', minX: 30, maxX: 35, minZ: 0, maxZ: 0 },
     { kind: 'bridge', minX: 92, maxX: 97, minZ: 0, maxZ: 0 },
@@ -183,15 +188,29 @@ export function createLykosValley(seed = 1453): GameMap {
   const walls: WallObstacle[] = [];
   const segment = (minX: number, maxX: number) =>
     walls.push({ kind: 'wall', minX, maxX, minZ: wallZ, maxZ: wallZ + 2, height: 5, destructible: true, insideDir: 1 });
-  for (let x = 70; x < width; ) {
-    const end = width - (x + 8) < 4 ? width : x + 8;
-    segment(x, end);
-    x = end;
-  }
-  for (let x = 54; x > 0; ) {
-    const start = x - 8 < 4 ? 0 : x - 8;
-    segment(start, x);
-    x = start;
+  // Poterneler: Doğu ve Batı köprülerinin hizasında 4 m'lik yan kapılar (Bizans köprü başlarına kısa yoldan çıkar)
+  const posterns: [number, number][] = [
+    [31, 35],
+    [93, 97],
+  ];
+  // [from, to] aralığını ~8 m'lik parçalara böler; poterne kenarlarında keser, 4 m'den kısa artığı komşuya katar
+  const fill = (from: number, to: number) => {
+    const cuts = [from, ...posterns.flat().filter((c) => c > from && c < to), to];
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const a = cuts[i];
+      const b = cuts[i + 1];
+      if (posterns.some(([p0, p1]) => p0 === a && p1 === b)) continue;
+      for (let x = a; x < b; ) {
+        const end = b - (x + 8) < 4 ? b : x + 8;
+        segment(x, end);
+        x = end;
+      }
+    }
+  };
+  fill(70, width);
+  fill(0, 54);
+  for (const [minX, maxX] of posterns) {
+    walls.push({ kind: 'wall', minX, maxX, minZ: wallZ, maxZ: wallZ + 2, height: 5, destructible: true, gate: true, postern: true, open: true, owner: 1, insideDir: 1 });
   }
   walls.push(
     // Kapı kuleleri
@@ -223,9 +242,9 @@ export function createLykosValley(seed = 1453): GameMap {
     { kind: 'fence', ax: 20, az: 40, bx: 38, bz: 40 },
     { kind: 'fence', ax: 58, az: 44, bx: 72, bz: 44 },
     { kind: 'fence', ax: 90, az: 42, bx: 108, bz: 42 },
-    { kind: 'fence', ax: 24, az: 78, bx: 42, bz: 78 },
-    { kind: 'fence', ax: 56, az: 76, bx: 74, bz: 76 },
-    { kind: 'fence', ax: 86, az: 80, bx: 104, bz: 80 },
+    { kind: 'fence', ax: 24, az: 58, bx: 42, bz: 58 },
+    { kind: 'fence', ax: 56, az: 58, bx: 74, bz: 58 },
+    { kind: 'fence', ax: 86, az: 58, bx: 104, bz: 58 },
   ];
   features.push(...fences);
 
@@ -272,12 +291,14 @@ function createPoints(riverZ: (x: number) => number): StrategicPoint[] {
     ['Harabe Pazarı', 'akce', 60, 36], // 4
     ['Batı Cephaneliği', 'barut', 100, 48], // 5
     ['Doğu Bağları', 'akce', 28, 48], // 6
+    // Zafer noktaları köprülerin tam üstünde; dere surun önünden aktığı için üçü de sura yakın
     ['Doğu Köprüsü', 'zafer', 32.5, riverZ(32.5)], // 7
     ['Batı Köprüsü', 'zafer', 94.5, riverZ(94.5)], // 8
     ['Orta Köprü', 'zafer', 64, riverZ(64)], // 9
-    ['Kuzey Bağları', 'akce', 98, 88], // 10
-    ['Manastır', 'barut', 30, 88], // 11
-    ['Sur Önü', 'asker', 64, 93], // 12
+    // Sur önü bayrakları: dere ile sur arasında, köprülerin kuzeyinde
+    ['Kuzey Bağları', 'akce', 98, 91], // 10
+    ['Manastır', 'barut', 30, 91], // 11
+    ['Sur Önü', 'asker', 64, 94], // 12
     ['Batı Mahallesi', 'akce', 96, 112], // 13
     ['Doğu Mahallesi', 'asker', 30, 112], // 14
   ];

@@ -2,6 +2,8 @@
  * Hafif ECS: bileşenler sabit kapasiteli tipli dizilerde (Structure of Arrays).
  * Asker = varlık (entity), indeksi kimliğidir. Sıcak döngülerde nesne üretilmez.
  */
+import { BattleStats } from '../systems/stats';
+
 export enum Faction {
   Osmanli = 0,
   Bizans = 1,
@@ -44,6 +46,9 @@ export class World {
   // Sur
   /** Askerin üstünde durduğu sur parçası veya -1 (yerde). */
   readonly onWall: Int16Array;
+
+  /** Savaş istatistiği (yalnız sayar, gidişatı etkilemez). */
+  readonly stats = new BattleStats();
 
   constructor(capacity: number) {
     this.capacity = capacity;

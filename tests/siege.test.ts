@@ -16,14 +16,33 @@ const wallNear = (sim: Simulation, x: number) =>
   sim.siege.walls.find((w) => !w.feature.tower && w.feature.minX <= x && w.feature.maxX > x)!;
 
 describe('sur', () => {
-  it('haritayı baştan başa keser: güneyden kuzeye tek yol kapıdan geçer', () => {
+  it('haritayı baştan başa keser: güneyden kuzeye yol yalnız ana kapıdan ve iki poterneden geçer', () => {
     const { sim } = newSim();
     const w = sim.map.width;
+    const inGate = (x: number) => (x >= 58 && x < 66) || (x >= 31 && x < 35) || (x >= 93 && x < 97);
     for (let x = 0; x < w; x++) {
       const open = !sim.map.blocked[100 * w + x];
-      expect(open).toBe(x >= 58 && x < 66);
+      expect(open, `x=${x}`).toBe(inGate(x));
     }
     expect(sim.siege.walls.filter((s) => s.feature.tower).length).toBe(2);
+    expect(sim.rampart.gateIds).toHaveLength(3);
+    expect(sim.siege.walls[sim.rampart.gateId].feature.postern).toBeFalsy();
+  });
+
+  it('kapı emri ana kapıyı ve poterneleri birlikte kapatır, ağzında asker olan açık kalır', () => {
+    const { sim } = newSim();
+    const w = sim.map.width;
+    const events: never[] = [];
+    // Doğu poternesinin ağzında bir Bizans takımı
+    sim.addSquad('milis', 'Kapıda', 33, 101, 0, 1);
+    expect(sim.rampart.setGate(sim.world, 1, false, 1, events)).toBe('kapı ağzı dolu');
+    expect(sim.map.blocked[100 * w + 62]).toBe(1);
+    expect(sim.map.blocked[100 * w + 95]).toBe(1);
+    expect(sim.map.blocked[100 * w + 33]).toBe(0);
+    expect(sim.rampart.setGate(sim.world, 0, true, 1, events)).toBe('kapı bizim değil');
+    expect(sim.rampart.setGate(sim.world, 1, true, 2, events)).toBeNull();
+    expect(sim.map.blocked[100 * w + 62]).toBe(0);
+    expect(sim.map.blocked[100 * w + 95]).toBe(0);
   });
 });
 

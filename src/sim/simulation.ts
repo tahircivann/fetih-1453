@@ -181,6 +181,8 @@ export class Simulation {
       reinforcing: false,
       reinforceTimer: 0,
       retreating: false,
+      disengaging: false,
+      holdGround: false,
     };
     this.squads.push(squad);
     this.computeSlots(squad, type.size);
@@ -262,7 +264,7 @@ export class Simulation {
       return;
     }
     if (cmd.kind === 'gate') {
-      const reason = this.rampart.setGate(this.world, cmd.faction, cmd.open, tick, this.pending);
+      const reason = this.rampart.setGate(this.world, cmd.faction, cmd.open, tick, this.pending, typeof cmd.wallId === 'number' ? cmd.wallId : undefined);
       if (reason) this.pending.push({ kind: 'SurEmriReddedildi', tick, squadId: -1, reason });
       return;
     }
@@ -292,6 +294,12 @@ export class Simulation {
       }
       if (cmd.kind === 'move') {
         squad.attackTarget = -1;
+        squad.holdGround = false;
+        // Dövüşteki takım hareket emriyle kopar: varana kadar yakın dövüşe girmez
+        if (squad.members.some((e) => this.world.alive[e] && this.world.meleeTarget[e] >= 0)) {
+          squad.disengaging = true;
+          for (const e of squad.members) this.world.meleeTarget[e] = -1;
+        }
         this.orderMove(squad, cmd.x, cmd.z, cmd.faceX, cmd.faceZ);
         this.pending.push({ kind: 'TakimEmirAldi', tick, squadId: id, x: squad.goalX, z: squad.goalZ });
       } else if (cmd.kind === 'reinforce') {
@@ -303,7 +311,7 @@ export class Simulation {
         }
       } else if (cmd.kind === 'attackWall') {
         if (!this.siege.isStanding(cmd.wallId)) continue;
-        const batter = isMeleeUnit(squad.type) && cmd.wallId === this.rampart.gateId;
+        const batter = isMeleeUnit(squad.type) && this.rampart.isGate(cmd.wallId);
         if (!isSiegeUnit(squad.type) && !batter) continue;
         squad.attackTarget = -1;
         squad.siegeWall = cmd.wallId;
@@ -317,6 +325,8 @@ export class Simulation {
         const target = this.squads[cmd.targetId];
         if (!target || target.destroyed || target.faction === squad.faction) continue;
         squad.attackTarget = target.id;
+        squad.disengaging = false;
+        squad.holdGround = false;
         this.pending.push({ kind: 'TakimSaldiriyor', tick, squadId: id, targetId: target.id });
         // Sur üstündeki menzilli takım yerinden ateş eder
         if (squad.post < 0) this.approach(squad, target);
@@ -692,6 +702,11 @@ export class Simulation {
 
   private checkArrivals(tick: number) {
     for (const squad of this.squads) {
+      // Kopan takım durunca (vardı, durduruldu) yerini korur: yeni emre kadar kendiliğinden hücuma kalkmaz
+      if (squad.disengaging && (!squad.moving || squad.destroyed)) {
+        squad.disengaging = false;
+        squad.holdGround = true;
+      }
       // Geri çekilen takım durduysa (vardı ya da yol kapandı) yeniden emir dinler
       if (squad.retreating && (!squad.moving || squad.destroyed)) {
         squad.retreating = false;

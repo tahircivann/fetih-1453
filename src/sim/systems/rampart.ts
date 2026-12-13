@@ -58,17 +58,30 @@ const WALKWAY_INNER = 0.2;
  */
 export class RampartSystem {
   readonly ladders: Ladder[] = [];
-  /** Kapının kuşatma sistemindeki parça kimliği (−1 = kapı yok). */
+  /** Ana kapının kuşatma sistemindeki parça kimliği (−1 = kapı yok). */
   readonly gateId: number;
+  /** Tüm kapılar: ana kapı ve poterneler (birlikte açılıp kapanır, hepsi zorlanabilir). */
+  readonly gateIds: number[];
   private nextLadder = 1;
-  private batterAcc = 0;
+  private batterAcc = new Map<number, number>();
 
   constructor(
     private map: GameMap,
     private siege: SiegeSystem,
     private onMapChanged: () => void,
   ) {
-    this.gateId = siege.walls.find((w) => w.feature.gate)?.id ?? -1;
+    this.gateId = siege.walls.find((w) => w.feature.gate && !w.feature.postern)?.id ?? -1;
+    this.gateIds = siege.walls.filter((w) => w.feature.gate).map((w) => w.id);
+  }
+
+  /** Parça bir kapı mı (ana kapı ya da poterne)? */
+  isGate(wallId: number): boolean {
+    return this.gateIds.includes(wallId);
+  }
+
+  /** Tarafın ayakta duran kapıları (ana kapı önce). */
+  standingGates(faction: number): WallSegment[] {
+    return this.gateIds.map((id) => this.siege.walls[id]).filter((g) => !g.feature.destroyed && g.feature.owner === faction);
   }
 
   // --- Kapı ---
@@ -83,35 +96,53 @@ export class RampartSystem {
     return !g || !!g.feature.destroyed || !!g.feature.open;
   }
 
-  /** Kapıyı aç / kapat. Reddedilirse nedeni döner. */
-  setGate(world: World, faction: number, open: boolean, tick: number, events: DomainEvent[]): string | null {
-    const g = this.gate();
-    if (!g) return 'kapı yok';
-    const f = g.feature;
-    if (f.destroyed) return 'kapı kırık';
-    if (f.owner !== faction) return 'kapı bizim değil';
-    if (!!f.open === open) return null;
-    if (!open) {
-      // Kapı ağzında asker varken kapanmaz
-      for (let e = 0; e < world.count; e++) {
-        if (!world.alive[e] || world.onWall[e] >= 0) continue;
-        const x = world.posX[e];
-        const z = world.posZ[e];
-        if (x >= f.minX - 0.6 && x <= f.maxX + 0.6 && z >= f.minZ - 0.6 && z <= f.maxZ + 0.6) return 'kapı ağzı dolu';
-      }
-    }
-    f.open = open;
+  /**
+   * Kapıları (ana kapı ve poterneler) birlikte aç / kapat. Ağzında asker olan kapı açık kalır,
+   * diğerleri yine kapanır. Hiçbiri değişmezse ya da biri dolu kaldıysa nedeni döner.
+   */
+  setGate(world: World, faction: number, open: boolean, tick: number, events: DomainEvent[], wallId?: number): string | null {
+    const ids = wallId === undefined ? this.gateIds : this.gateIds.filter((id) => id === wallId);
+    if (!ids.length) return 'kapı yok';
+    const gates = ids.map((id) => this.siege.walls[id]).filter((g) => !g.feature.destroyed);
+    if (!gates.length) return 'kapı kırık';
+    const own = gates.filter((g) => g.feature.owner === faction);
+    if (!own.length) return 'kapı bizim değil';
+    let changed = false;
+    let busy = false;
     const { width } = this.map;
-    for (let z = f.minZ; z < f.maxZ; z++) {
-      for (let x = f.minX; x < f.maxX; x++) {
-        this.map.blocked[z * width + x] = open ? 0 : 1;
-        this.map.losBlocked[z * width + x] = open ? 0 : 1;
+    for (const g of own) {
+      const f = g.feature;
+      if (!!f.open === open) continue;
+      if (!open && this.mouthBusy(world, f)) {
+        busy = true;
+        continue;
       }
+      f.open = open;
+      for (let z = f.minZ; z < f.maxZ; z++) {
+        for (let x = f.minX; x < f.maxX; x++) {
+          this.map.blocked[z * width + x] = open ? 0 : 1;
+          this.map.losBlocked[z * width + x] = open ? 0 : 1;
+        }
+      }
+      changed = true;
     }
-    recomputeCover(this.map);
-    this.onMapChanged();
-    events.push({ kind: 'KapiDurumu', tick, faction, open });
-    return null;
+    if (changed) {
+      recomputeCover(this.map);
+      this.onMapChanged();
+      events.push({ kind: 'KapiDurumu', tick, faction, open });
+    }
+    return busy ? 'kapı ağzı dolu' : null;
+  }
+
+  /** Kapı ağzında (yerde) asker var mı: varken kapanmaz. */
+  private mouthBusy(world: World, f: WallSegment['feature']): boolean {
+    for (let e = 0; e < world.count; e++) {
+      if (!world.alive[e] || world.onWall[e] >= 0) continue;
+      const x = world.posX[e];
+      const z = world.posZ[e];
+      if (x >= f.minX - 0.6 && x <= f.maxX + 0.6 && z >= f.minZ - 0.6 && z <= f.maxZ + 0.6) return true;
+    }
+    return false;
   }
 
   // --- Sur geometrisi ---
@@ -349,8 +380,14 @@ export class RampartSystem {
       world.onWall[e] = -1;
       world.meleeTarget[e] = -1;
       fell.set(s.id, (fell.get(s.id) ?? 0) + 1);
+      // Surdan düşme: suru yıkan karşı tarafa yazılır
+      const owner = 1 - s.faction;
+      world.stats.damage(owner, 'sur', s.faction, s.type.id, FALL_DAMAGE, world.hp[e]);
       world.hp[e] -= FALL_DAMAGE;
-      if (world.hp[e] <= 0) orders.kill(s, e);
+      if (world.hp[e] <= 0) {
+        world.stats.kill(owner, 'sur');
+        orders.kill(s, e);
+      }
     }
     for (const [id, count] of fell) {
       const s = squads[id];
@@ -487,11 +524,15 @@ export class RampartSystem {
     }
   }
 
-  /** Kapıyı zorlayan yakın dövüş takımları: dipteki her asker kapıya hasar verir. */
+  /** Kapıyı zorlayan yakın dövüş takımları: dipteki her asker kapıya hasar verir (ana kapı ya da poterne). */
   private batter(world: World, squads: Squad[], tick: number, events: DomainEvent[]) {
-    const g = this.gate();
-    if (!g || g.feature.destroyed) return;
+    for (const id of this.gateIds) this.batterGate(world, squads, this.siege.walls[id], tick, events);
+  }
+
+  private batterGate(world: World, squads: Squad[], g: WallSegment, tick: number, events: DomainEvent[]) {
+    if (g.feature.destroyed) return;
     const f = g.feature;
+    let acc = this.batterAcc.get(g.id) ?? 0;
     for (const s of squads) {
       if (s.destroyed || s.siegeWall !== g.id || !isMeleeUnit(s.type) || s.moraleState === 'bozgun') continue;
       const m = s.type.melee;
@@ -501,12 +542,13 @@ export class RampartSystem {
         const z = world.posZ[e];
         const dx = Math.max(f.minX - x, 0, x - f.maxX);
         const dz = Math.max(f.minZ - z, 0, z - f.maxZ);
-        if (Math.hypot(dx, dz) <= BATTER_REACH) this.batterAcc += (m.damage / m.cooldown) * BATTER_MUL;
+        if (Math.hypot(dx, dz) <= BATTER_REACH) acc += (m.damage / m.cooldown) * BATTER_MUL;
       }
     }
-    if (tick % BATTER_APPLY_TICKS === 0 && this.batterAcc > 0) {
-      this.siege.damageWall(g, this.batterAcc, tick, events);
-      this.batterAcc = 0;
+    if (tick % BATTER_APPLY_TICKS === 0 && acc > 0) {
+      this.siege.damageWall(g, acc, tick, events);
+      acc = 0;
     }
+    this.batterAcc.set(g.id, acc);
   }
 }

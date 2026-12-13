@@ -5,7 +5,7 @@ import type { PointKind, StrategicPoint } from '../sim/map';
 import type { Simulation } from '../sim/simulation';
 import type { Squad } from '../sim/squad';
 import { BASE_GARRISON_RANGE } from '../sim/systems/defense';
-import { TRADE_LOT } from '../sim/systems/economy';
+import { POP_CAP, TRADE_LOT } from '../sim/systems/economy';
 import { TECHS } from '../sim/systems/tech';
 
 const THINK_INTERVAL = 40;
@@ -17,6 +17,12 @@ const MAX_SIEGE = 2;
 const ENGAGE_RATIO = 0.75;
 const POWER_RADIUS = 25;
 const MIN_INFANTRY_FOR_SIEGE = 5;
+/** Takım sınırı: asıl sınır nüfus (POP_CAP); eksilmiş takımlarla erken tıkanmasın diye yüksek. */
+const MAX_SQUADS = 12;
+/** Kaynak bolken takviye eşiği: takım bu oranın altına düşünce takviye iste (normalde 0.6). */
+const RICH_REINFORCE_AT = 0.85;
+/** Barut bu kadar Şahi'ye yetecek kadar birikmişse sıradan bağımsız Şahi dök. */
+const SAHI_SURPLUS = 2;
 /** Sur savunması: kapı bu yakınlıktaki düşmana karşı kapanır, bu uzaklıkta kimse kalmayınca açılır. */
 const GATE_CLOSE_RANGE = 30;
 const GATE_OPEN_RANGE = 42;
@@ -47,6 +53,9 @@ const RESEARCH_RESERVE = 60;
 /** Yapay zekâ pazara ancak bu kadar akçe artarsa ve fiyat bu çarpanı geçmemişse gider. */
 const TRADE_AI_RESERVE = 20;
 const TRADE_AI_MAX_PRICE = 1.4;
+/** Akçe bu kadar birikmişse pahalıya da alır: kasada duran akçe işe yaramaz. */
+const TRADE_AI_RICH_AKCE = 300;
+const TRADE_AI_RICH_MAX_PRICE = 3;
 const TECH_ORDER: string[][] = [
   ['celikZirh', 'keskinOk', 'kusatmaUstasi'],
   ['demirKalkan', 'rumAtesi', 'surUstaligi'],
@@ -106,16 +115,16 @@ export class SimpleAi {
   /** Kapı, mevzi ve merdivene karşılık. */
   private defendWalls() {
     const r = this.sim.rampart;
-    const gate = r.gate();
-    if (gate && !gate.feature.destroyed && gate.feature.owner === this.faction) {
-      const f = gate.feature;
+    // Her kapı (ana kapı ve poterneler) ayrı yönetilir: önünde baskın düşman varsa kapanır, güvenliyse açılır
+    for (const g of r.standingGates(this.faction)) {
+      const f = g.feature;
       const gx = (f.minX + f.maxX) / 2;
       const gz = f.minZ - 4;
       const enemy = this.power(gx, gz, 1 - this.faction, GATE_CLOSE_RANGE);
       const own = this.power(gx, gz, this.faction, GATE_CLOSE_RANGE);
-      if (f.open && enemy > 0 && enemy > own * ENGAGE_RATIO) this.issue({ kind: 'gate', faction: this.faction, open: false });
+      if (f.open && enemy > 0 && enemy > own * ENGAGE_RATIO) this.issue({ kind: 'gate', faction: this.faction, open: false, wallId: g.id });
       else if (!f.open && (this.power(gx, gz, 1 - this.faction, GATE_OPEN_RANGE) === 0 || own > enemy * 1.5)) {
-        this.issue({ kind: 'gate', faction: this.faction, open: true });
+        this.issue({ kind: 'gate', faction: this.faction, open: true, wallId: g.id });
       }
     }
     const threat = this.wallThreat();
@@ -174,7 +183,9 @@ export class SimpleAi {
     for (const s of this.ownSquads()) {
       if (s.reinforcing) continue;
       const alive = s.members.filter((e) => this.sim.world.alive[e]).length;
-      if (alive < s.type.size * 0.6 && !this.sim.reinforceBlocked(s, this.sim.tick)) {
+      // Kaynak birikmişse takımları erkenden doldur: elde duran asker işe yaramaz
+      const rich = this.sim.economy.factions[this.faction].resources.asker >= s.type.cost.asker * 2;
+      if (alive < s.type.size * (rich ? RICH_REINFORCE_AT : 0.6) && !this.sim.reinforceBlocked(s, this.sim.tick)) {
         this.issue({ kind: 'reinforce', squadIds: [s.id] });
       }
     }
@@ -186,7 +197,9 @@ export class SimpleAi {
 
   private produce() {
     const f = this.sim.economy.factions[this.faction];
-    if (f.queue.length >= 2 || this.ownSquads().length >= 8) return;
+    if (f.queue.length >= 2 || this.ownSquads().length >= MAX_SQUADS) return;
+    // Nüfus: sahadaki asker + kuyruktakiler
+    const pop = this.sim.economy.population(this.sim.world, this.sim.squads, this.faction);
     const built = this.sim.squads.filter((s) => s.faction === this.faction).length;
     let next = this.buildOrder[built % this.buildOrder.length];
     const siege =
@@ -196,11 +209,14 @@ export class SimpleAi {
     // Kuşatma silahı ancak onu koruyacak piyade varken
     // Hafif top piyadeye eşlik eder: daha az koruyucuyla da çıkar
     const minInfantry = next === 'hafifTop' ? 3 : MIN_INFANTRY_FOR_SIEGE;
+    const r = f.resources;
+    // Barut birikmişse (Osmanlı) sırayı beklemeden Şahi: barutun asıl harcandığı yer kuşatma topu
+    if (this.faction === 0 && r.barut >= UNIT_TYPES.sahi.cost.barut * SAHI_SURPLUS) next = 'sahi';
     if (isSiegeUnit(UNIT_TYPES[next]) && (siege >= MAX_SIEGE || infantry < minInfantry)) {
       const foot = this.buildOrder.filter((id) => !isSiegeUnit(UNIT_TYPES[id]));
       next = foot[built % foot.length];
     }
-    const r = f.resources;
+    if (pop + UNIT_TYPES[next].size > POP_CAP) return;
     const affordable = (id: UnitTypeId) => {
       const c = UNIT_TYPES[id].cost;
       return r.asker >= c.asker && r.akce >= c.akce && r.barut >= c.barut;
@@ -208,7 +224,8 @@ export class SimpleAi {
     // Pazar: sıradaki birime asker ya da barut eksikse ve akçe artıyorsa, fiyat şişmeden bir parti al
     const want = UNIT_TYPES[next].cost;
     for (const g of ['barut', 'asker'] as const) {
-      if (r[g] >= want[g] || r.akce < want.akce + TRADE_LOT + TRADE_AI_RESERVE || f.tradePrice[g] > TRADE_AI_MAX_PRICE) continue;
+      const maxPrice = r.akce >= TRADE_AI_RICH_AKCE ? TRADE_AI_RICH_MAX_PRICE : TRADE_AI_MAX_PRICE;
+      if (r[g] >= want[g] || r.akce < want.akce + TRADE_LOT + TRADE_AI_RESERVE || f.tradePrice[g] > maxPrice) continue;
       this.issue({ kind: 'trade', faction: this.faction, good: g });
       return;
     }
@@ -467,7 +484,8 @@ export class SimpleAi {
       let best = -1;
       let bestScore = Infinity;
       for (const w of siege.walls) {
-        if (w.feature.destroyed || w.feature.tower) continue;
+        // Kule ve kapılar (ana kapı, posterneler) gedik hedefi değil: kapı açıkken gülle boşa gider
+        if (w.feature.destroyed || w.feature.tower || w.feature.gate) continue;
         const wx = (w.feature.minX + w.feature.maxX) / 2;
         const toPoint = Math.min(...targets.map((p) => Math.abs(p.x - wx)), 60);
         const score = toPoint + Math.hypot(wx - cx, 100 - cz) * 0.3;
