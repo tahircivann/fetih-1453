@@ -56,7 +56,7 @@ export function groundHeight(map: GameMap, x: number, z: number): number {
   return h;
 }
 
-function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+export function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
   const dx = bx - ax;
   const dz = bz - az;
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz)));

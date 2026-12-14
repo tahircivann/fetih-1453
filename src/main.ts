@@ -11,7 +11,7 @@ import { createBackdropTerrain, createFeatures, createTerrain, groundUniforms } 
 import { Water } from './render/water';
 import { RangeIndicator } from './render/range';
 import { createSky } from './render/sky';
-import { createNature } from './render/nature';
+import { createNature, planVegetation } from './render/nature';
 import { createBackdrop } from './render/backdrop';
 import { OrderMarkers, UnitRenderer } from './render/units';
 import { HQRenderer } from './render/headquarters';
@@ -128,10 +128,11 @@ sc.right = sc.top = 90;
 sc.far = 300;
 scene.add(sun, sun.target);
 
-const terrain = createTerrain(map);
+const vegetation = planVegetation(map);
+const terrain = createTerrain(map, vegetation);
 const sunDir = sun.position.clone().sub(sun.target.position).normalize();
 const water = new Water(map, sunDir);
-scene.add(createSky(HAZE, sunDir), terrain, createBackdropTerrain(map), water.mesh, createFeatures(map), createNature(map), createBackdrop(map));
+scene.add(createSky(HAZE, sunDir), terrain, createBackdropTerrain(map), water.mesh, createFeatures(map), createNature(map, vegetation), createBackdrop(map));
 const points = new PointRenderer(sim, map);
 scene.add(points.group);
 const territoryOverlay = new TerritoryOverlay(sim, map);

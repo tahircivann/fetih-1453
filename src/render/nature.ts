@@ -12,11 +12,27 @@ function paint(g: THREE.BufferGeometry, color: string, jitter = 0, seed = 0): TH
   const n = ng.attributes.position.count;
   const col = new Float32Array(n * 3);
   const base = new THREE.Color(color);
+  ng.computeBoundingBox();
+  const bounds = ng.boundingBox!;
+  const pos = ng.attributes.position;
+  // Aynı konumdaki üçgen köşeleri aynı miktarda kaydırarak yaprak siluetini kır.
+  for (let i = 0; seed && i < n; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const bend = Math.sin(4*x + 7*y + 3*z + seed);
+    pos.setXYZ(i, x + .087*bend, y + .09*Math.cos(5*z - 3*x + seed), z - .065*bend);
+  }
   const c = new THREE.Color();
   for (let i = 0; i < n; i += 3) {
     const s = Math.sin(seed * 7.13 + i * 0.731) * 43758.5453;
     c.copy(base).offsetHSL(0, 0, ((s - Math.floor(s)) - 0.5) * jitter);
-    for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3);
+    for (let k = 0; k < 3; k++) {
+      const t = THREE.MathUtils.smoothstep(pos.getY(i+k), bounds.min.y, bounds.max.y);
+      const light = seed ? .63 + 1.04*t : .62 + .5*t;
+      const j = (i+k)*3;
+      col[j] = c.r * light * (.88 + .25*t);
+      col[j+1] = c.g * light;
+      col[j+2] = c.b * light * (1.24 - .26*t);
+    }
   }
   ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
   ng.deleteAttribute('uv');
@@ -42,7 +58,7 @@ function cypressGeometry(): THREE.BufferGeometry {
   ].map(([r, y]) => new THREE.Vector2(r, y));
   return finish([
     paint(new THREE.CylinderGeometry(0.1, 0.14, 1.0, 5).translate(0, 0.5, 0), '#5a4632'),
-    paint(new THREE.LatheGeometry(prof, 7), '#2f4729', 0.12, 1),
+    paint(new THREE.LatheGeometry(prof, 7), '#396247', 0.08, 1),
   ]);
 }
 
@@ -51,9 +67,9 @@ function oliveGeometry(): THREE.BufferGeometry {
   return finish([
     paint(xf(new THREE.CylinderGeometry(0.14, 0.24, 1.6, 5).translate(0, 0.8, 0), 0, 0, 0, 0, 0, 0.25), '#6b5b48'),
     paint(xf(new THREE.CylinderGeometry(0.08, 0.13, 1.1, 5).translate(0, 0.55, 0), -0.25, 1.3, 0, 0, 0, -0.6), '#6b5b48'),
-    paint(xf(new THREE.IcosahedronGeometry(1.15, 0), -0.1, 2.3, 0, 0, 0, 0, 1, 0.72, 1), '#6f7d50', 0.14, 2),
-    paint(xf(new THREE.IcosahedronGeometry(0.9, 0), 0.75, 2.0, 0.35, 0.4, 0, 0, 1, 0.7, 1), '#6e7d50', 0.14, 3),
-    paint(xf(new THREE.IcosahedronGeometry(0.8, 0), -0.7, 1.9, -0.4, 0, 0.6, 0, 1, 0.7, 1), '#77855a', 0.14, 4),
+    paint(xf(new THREE.IcosahedronGeometry(1.15, 0), -0.1, 2.3, 0, 0, 0, 0, 1, 0.72, 1), '#8c9969', 0.14, 2),
+    paint(xf(new THREE.IcosahedronGeometry(0.9, 0), 0.75, 2.0, 0.35, 0.4, 0, 0, 1, 0.7, 1), '#788858', 0.14, 3),
+    paint(xf(new THREE.IcosahedronGeometry(0.8, 0), -0.7, 1.9, -0.4, 0, 0.6, 0, 1, 0.7, 1), '#7b906b', 0.14, 4),
   ]);
 }
 
@@ -61,16 +77,20 @@ function oliveGeometry(): THREE.BufferGeometry {
 function pineGeometry(): THREE.BufferGeometry {
   return finish([
     paint(xf(new THREE.CylinderGeometry(0.13, 0.22, 5.4, 6).translate(0, 2.7, 0), 0, 0, 0, 0, 0, 0.08), '#5e4632'),
-    paint(xf(new THREE.IcosahedronGeometry(1, 1), 0.45, 5.7, 0, 0, 0, 0, 2.7, 0.75, 2.4), '#3d5730', 0.12, 5),
-    paint(xf(new THREE.IcosahedronGeometry(1, 0), -0.6, 5.2, 0.5, 0, 0.5, 0, 1.6, 0.6, 1.5), '#466236', 0.12, 6),
+    // Beş örtüşen dal kümesi, toplam 100 üçgen.
+    paint(xf(new THREE.IcosahedronGeometry(1), -.42, 5.86, 0, 0, .35, 0, 1.92, 1.02, 1.76), '#597737', .1, 5),
+    paint(xf(new THREE.IcosahedronGeometry(1), -1.55, 5.25, .48, 0, .9, .18, 1.6, .84, 1.36), '#3b6036', .09, 6),
+    paint(xf(new THREE.IcosahedronGeometry(1), .78, 5.42, .62, 0, -.2, -.15, 1.68, .86, 1.52), '#4a713c', .12, 9),
+    paint(xf(new THREE.IcosahedronGeometry(1), .33, 5.3, -1.04, 0, .5, 0, 1.65, .82, 1.31), '#42643a', .1, 10),
+    paint(xf(new THREE.IcosahedronGeometry(1), -.98, 5.05, -.74, 0, -.32, 0, 1.53, .78, 1.36), '#385830', .09, 11),
   ]);
 }
 
 /** Çalı. */
 function bushGeometry(): THREE.BufferGeometry {
   return finish([
-    paint(xf(new THREE.IcosahedronGeometry(0.75, 0), 0, 0.4, 0, 0, 0, 0, 1, 0.75, 1), '#4f6833', 0.18, 7),
-    paint(xf(new THREE.IcosahedronGeometry(0.5, 0), 0.5, 0.3, 0.2, 0.3, 0, 0, 1, 0.7, 1), '#5c7438', 0.18, 8),
+    paint(xf(new THREE.IcosahedronGeometry(0.75, 0), 0, 0.4, 0, 0, 0, 0, 1, 0.75, 1), '#587638', 0.11, 7),
+    paint(xf(new THREE.IcosahedronGeometry(0.5, 0), 0.5, 0.3, 0.2, 0.3, 0, 0, 1, 0.7, 1), '#819345', 0.13, 8),
   ]);
 }
 
@@ -81,15 +101,17 @@ function tuftGeometry(): THREE.BufferGeometry {
   const blades = 6;
   for (let i = 0; i < blades; i++) {
     const a = (i / blades) * Math.PI * 2 + i;
-    const r = 0.08 + (i % 3) * 0.05;
+    const r = 0.06 + (i % 3) * 0.09;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
-    const h = 0.23 + (i % 4) * 0.07;
-    const lean = 0.32;
-    const px = -Math.sin(a) * 0.035;
-    const pz = Math.cos(a) * 0.035;
+    const h = 0.26 + (i % 4) * 0.095;
+    const lean = .18 + .09 * (i % 3);
+    const px = -Math.sin(a) * 0.059;
+    const pz = Math.cos(a) * 0.059;
     pos.push(x - px, 0, z - pz, x + px, 0, z + pz, x * (1 + lean * 4), h, z * (1 + lean * 4));
-    col.push(0.1, 0.14, 0.04, 0.1, 0.14, 0.04, 0.57, 0.53, 0.2);
+    col.push(.065, .117, .027, .095, .14, .04);
+    if (i % 3 === 0) col.push(.83, .61, .22);
+    else col.push(.38, .52, .12);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -104,6 +126,11 @@ function swayMaterial(strength: number, opts: THREE.MeshStandardMaterialParamete
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true, ...opts });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = groundUniforms.uTime;
+    if (opts.side === THREE.DoubleSide) {
+      // İnce yaprakların arka yüzü de üstten ışık alsın.
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
+        '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+    }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nuniform float uTime;`)
       .replace(
@@ -118,6 +145,7 @@ function swayMaterial(strength: number, opts: THREE.MeshStandardMaterialParamete
         }`,
       );
   };
+  if (opts.side === THREE.DoubleSide) mat.forceSinglePass = true;
   mat.customProgramCacheKey = () => `sway${strength}`;
   return mat;
 }
@@ -236,10 +264,10 @@ function vineRows(map: GameMap): THREE.BufferGeometry | null {
 }
 
 /** Bütün bitki örtüsü tek grupta; her tür tek çizim çağrısı (InstancedMesh). */
-export function createNature(map: GameMap): THREE.Group {
+export function createNature(map: GameMap, plan = planVegetation(map)): THREE.Group {
   const group = new THREE.Group();
   group.name = 'nature';
-  const plan = planVegetation(map);
+
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -252,6 +280,15 @@ export function createNature(map: GameMap): THREE.Group {
       m.compose(new THREE.Vector3(p.x, groundHeight(map, p.x, p.z) - 0.05, p.z), q, new THREE.Vector3(p.s, p.s * (0.92 + (p.tint + 1) * 0.08), p.s));
       mesh.setMatrixAt(i, m);
       c.setRGB(1, 1, 1).offsetHSL(p.tint * 0.015, 0, p.tint * tintAmt);
+      if (list === plan.tuft || list === plan.bush) {
+        const bank = Math.abs(p.z - map.riverZ(p.x)) - map.riverHalfWidth;
+        const dry = THREE.MathUtils.smoothstep(bank, 2, 12) * vnoise(p.x*.17, p.z*.17);
+        c.setRGB(.53 + dry*.97, .87 + p.tint*.13, .88 - dry*.38);
+        if (list === plan.tuft && bank < 4.5) {
+          m.scale(new THREE.Vector3(.84, 1.62, .84));
+          mesh.setMatrixAt(i, m);
+        }
+      }
       mesh.setColorAt(i, c);
     });
     mesh.castShadow = shadow;

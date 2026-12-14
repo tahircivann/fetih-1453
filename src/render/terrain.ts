@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap } from '../sim/map';
 import { sampleHeight } from '../sim/map';
-import { groundHeight, isCity, roadAmount, roadSegments, SKIRT, vnoise, type RoadSegment } from './ground';
+import { groundHeight, isCity, segDist, roadAmount, roadSegments, SKIRT, vnoise, type RoadSegment } from './ground';
+import type { planVegetation } from './nature';
 import { applyMasonry } from './masonry';
 
 /** Arazi gölgelendiricisinin paylaşılan zamanı (bulut gölgeleri kayar). */
@@ -16,20 +17,69 @@ float gvn(vec2 p) {
 }
 `;
 
+// R: tekerlek izleri, G: bitki ve kaya diplerinde temas gölgesi.
+// Yalnız harita yüklenirken hazırlanır, piksel başına tek doku okuması.
+type PlantPlan = ReturnType<typeof planVegetation>;
+function fieldDetail(map: GameMap, plan: PlantPlan) {
+  const scale = 4;
+  const w = map.width * scale, h = map.depth * scale;
+  const pixels = new Uint8Array(w*h*2);
+  function stamp(x0:number,z0:number,x1:number,z1:number,channel:number,weight:(x:number,z:number)=>number) {
+    for (let j=Math.max(0, Math.floor(z0*scale)); j<Math.min(h,z1*scale); j++) {
+      for (let i=Math.max(0, Math.floor(x0*scale)); i<Math.min(w,x1*scale); i++) {
+        const k = (j*w+i)*2+channel;
+        pixels[k] = Math.max(pixels[k], Math.round(weight((i+.5)/scale,(j+.5)/scale)*255));
+      }
+    }
+  }
+  for (const {ax,az,bx,bz} of roadSegments(map)) {
+    stamp(Math.min(ax,bx)-2, Math.min(az,bz)-2, Math.max(ax,bx)+2, Math.max(az,bz)+2, 0, (x,z) => {
+      const wobble = (vnoise(x*.15,z*.15)-.5)*1.6;
+      const d = segDist(x+wobble,z+wobble*.6,ax,az,bx,bz);
+      return 1-THREE.MathUtils.smoothstep(Math.abs(d-.71),.055,.27);
+    });
+  }
+  function shade(x:number,z:number,r:number) {
+    stamp(x-r,z-r,x+r,z+r,1,(px,pz) => {
+      const v = Math.max(0, 1-((px-x)**2+(pz-z)**2)/(r*r));
+      return v*v;
+    });
+  }
+  for (const list of [plan.cypress,plan.olive,plan.pine,plan.bush]) {
+    for (const t of list) shade(t.x,t.z,t.s*(list === plan.bush ? 1.24 : 1.88));
+  }
+  for (const f of map.features) if (f.kind === 'rock') shade(f.x,f.z,f.radius*1.72);
+  const texture = new THREE.DataTexture(pixels,w,h,THREE.RGFormat);
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /**
  * Zemin malzemesi: köşe rengi temel tonu verir, fragment gölgelendirici dünya koordinatında
  * çim dokusu, kuru lekeler, yol tekerlek izi, şehir taş döşemesi, ıslak kıyı ve kayan bulut gölgesi ekler.
  * aMask = (yol, şehir, ıslak).
  */
-function groundMaterial(): THREE.MeshStandardMaterial {
+function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
+  const detail = plan && fieldDetail(map,plan);
+  if (detail) {
+    mat.defines = { ...mat.defines, FIELD_DETAIL: 1 };
+    mat.addEventListener('dispose', () => detail.dispose());
+  }
   mat.onBeforeCompile = (sh) => {
+    if (detail) {
+      sh.uniforms.uField = { value: detail };
+      sh.uniforms.uExtent = { value: new THREE.Vector2(map.width,map.depth) };
+    }
     sh.uniforms.uTime = groundUniforms.uTime;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 aMask;\nvarying vec3 vMask;\nvarying vec3 vGPos;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvMask = aMask;\nvGPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vMask;\nvarying vec3 vGPos;\n' + GLSL_NOISE)
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform sampler2D uField;\nuniform vec2 uExtent;\nvarying vec3 vMask;\nvarying vec3 vGPos;\n' + GLSL_NOISE)
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
@@ -52,8 +102,14 @@ function groundMaterial(): THREE.MeshStandardMaterial {
           col *= 0.96 + 0.08 * gvn(p * 23.0);
           col = mix(col, col * vec3(1.06, 1.08, 0.86), grass * smoothstep(0.7, 0.9, n4) * 0.5);
           // Yol: çakıl ve tekerlek izleri
-          float rut = abs(fract(dot(p, vec2(0.7, 0.7)) * 0.9) - 0.5);
-          col = mix(col, col * (0.86 + 0.28 * n4) * (0.94 + 0.06 * smoothstep(0.1, 0.25, rut)), vMask.x * 0.8);
+          #ifdef FIELD_DETAIL
+          vec2 detailMask = texture2D(uField, p / uExtent).rg;
+          col *= 1.0 - detailMask.g * .49;
+          float wear = vMask.x * (1.0 - vMask.y);
+          col *= 1.0 + wear * (.24 * (n4-.5) - detailMask.r * (.19 + .18*n2));
+          float grit = smoothstep(.72,.93,n4) * smoothstep(.26,.65,n3);
+          col += vec3(.105,.081,.05) * grit * (shoulder + vMask.z);
+          #endif
           // Şehir: kaydırmalı taş döşeme
           if (vMask.y > 0.01) {
             vec2 g = p / vec2(1.3, 0.85);
@@ -136,12 +192,12 @@ function buildGround(geo: THREE.BufferGeometry, map: GameMap, height: (x: number
 }
 
 /** Oynanan arazi: sim'in yükseklik haritasından; zemine tıklama bu mesh'e yapılır. */
-export function createTerrain(map: GameMap): THREE.Mesh {
+export function createTerrain(map: GameMap, plan?: PlantPlan): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(map.width, map.depth, map.width, map.depth);
   geo.rotateX(-Math.PI / 2);
   geo.translate(map.width / 2, 0, map.depth / 2);
   buildGround(geo, map, (x, z) => map.heights[Math.round(z) * (map.width + 1) + Math.round(x)]);
-  const mesh = new THREE.Mesh(geo, groundMaterial());
+  const mesh = new THREE.Mesh(geo, groundMaterial(map,plan));
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
   return mesh;
@@ -176,7 +232,7 @@ export function createBackdropTerrain(map: GameMap): THREE.Mesh {
     const inMap = x >= 0 && x <= map.width && z >= 0 && z <= map.depth;
     return groundHeight(map, x, z) - (inMap ? 0.35 : 0);
   });
-  const mesh = new THREE.Mesh(full, groundMaterial());
+  const mesh = new THREE.Mesh(full, groundMaterial(map));
   mesh.receiveShadow = true;
   mesh.name = 'backdrop-terrain';
   return mesh;
