@@ -9,14 +9,14 @@ const CAPTURE_PER_TICK = 100 / 300;
 /** Düşman noktasını nötrleştirmek ele geçirmekten hızlı: tutulan bayrak geri alınabilsin. */
 const NEUTRALIZE_MULT = 1.5;
 /**
- * Kalabalık: çemberdeki asker sayısı alma hızını çarpar. 6 asker (bir tam takım) = 1×,
- * her 6 asker +0,5× (12 → 1,5×, 18 → 2×), en çok 2,5×; eksik takım (3 asker) 0,75×.
+ * Kalabalık: alma hızı çemberdeki asker sayısıyla doğru orantılı. 6 asker (bir tam takım) = 1×,
+ * 12 → 2×, 18 → 3×, en çok 4× (24 asker); eksik takım (3 asker) 0,5×.
  */
-const CROWD_SOLDIERS = 12;
-const CROWD_MIN = 0.6;
-const CROWD_MAX = 2.5;
+const CROWD_SOLDIERS = 6;
+const CROWD_MIN = 0.5;
+const CROWD_MAX = 4;
 export function crowdMul(soldiers: number): number {
-  return Math.max(CROWD_MIN, Math.min(CROWD_MAX, 0.5 + soldiers / CROWD_SOLDIERS));
+  return Math.max(CROWD_MIN, Math.min(CROWD_MAX, soldiers / CROWD_SOLDIERS));
 }
 export const VICTORY_START = 250;
 export const DRAIN_PER_POINT = 0.3; // saniyede, fark başına (3 nokta farkı ≈ 5 dk, 2 nokta ≈ 7 dk)

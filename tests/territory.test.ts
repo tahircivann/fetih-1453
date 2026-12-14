@@ -49,10 +49,10 @@ describe('sancak noktaları', () => {
 
   it('çembere daha çok asker girerse bayrak daha hızlı alınır', () => {
     expect(crowdMul(6)).toBe(1);
-    expect(crowdMul(12)).toBeGreaterThan(crowdMul(6));
-    expect(crowdMul(18)).toBeGreaterThan(crowdMul(12));
-    expect(crowdMul(100)).toBe(2.5);
-    expect(crowdMul(3)).toBeLessThan(1);
+    expect(crowdMul(12)).toBe(2);
+    expect(crowdMul(18)).toBe(3);
+    expect(crowdMul(100)).toBe(4);
+    expect(crowdMul(3)).toBe(0.5);
     const timeToCapture = (n: number) => {
       const { sim } = newSim();
       const p = point('Harabe Pazarı');
