@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
 import { Effects } from '../render/particles';
 import { createSoldierModel } from '../render/soldiers';
+import { SiegeRenderer } from '../render/siege';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -49,6 +50,30 @@ const models = (closeUp ? ids.concat(ids) : ids).map((id, i) => {
 });
 const fx = new Effects();
 scene.add(fx.group);
+
+// Kuşatma makinesi (?gun=manganon|sahi|hafifTop|sakaloz): oyundaki modelin aynısı, yanında ölçek için asker
+const gunKind = new URLSearchParams(location.search).get('gun');
+let gun: { root: THREE.Group; barrel: THREE.Object3D } | null = null;
+if (gunKind) {
+  const sr = new SiegeRenderer({} as never, {} as never, {} as never) as unknown as { makeGun(k: string): typeof gun };
+  gun = sr.makeGun(gunKind)!;
+  scene.add(gun.root);
+  for (const m of models) {
+    m.mesh.visible = false;
+    m.lbl.hidden = true;
+  }
+  let tris = 0;
+  gun.root.traverse((o) => {
+    const g = (o as THREE.Mesh).geometry;
+    if (g) tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+  });
+  const lbl = document.createElement('div');
+  lbl.className = 'lbl';
+  lbl.style.cssText = 'left:50%;top:92%';
+  lbl.textContent = `${UNIT_TYPES[gunKind as UnitTypeId]?.name ?? gunKind} · ${tris}△`;
+  document.body.appendChild(lbl);
+}
+Object.assign(window, { gun });
 
 let pose: 'dur' | 'yürü' | 'koş' | 'nişan' | 'darbe' = 'dur';
 const running = new URLSearchParams(location.search).get('pose') === 'run';
@@ -105,6 +130,13 @@ function frame(now: number) {
   last = now;
   t += dt;
   if (spin) yaw += dt * 0.25;
+  if (gun) {
+    camera.position.set(Math.sin(yaw) * 11, 5, Math.cos(yaw) * 11);
+    camera.lookAt(0, 2, 0);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+    return;
+  }
   const radius = portrait ? 1.65 : closeUp ? Math.max(4.1, 2.8 / camera.aspect) : 17;
   camera.position.set(Math.sin(yaw) * radius, portrait ? 1.67 : closeUp ? 1.52 : 3.6, Math.cos(yaw) * radius);
   camera.lookAt(0, portrait ? 1.685 : closeUp ? 1.14 : 0.9, 0);

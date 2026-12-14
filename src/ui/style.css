@@ -686,7 +686,7 @@ body.duelmode #hud .prod, body.duelmode #hud .victory, body.duelmode #hud .match
 body.duelmode #hud .topbar, body.duelmode #hud .dock { display: none; }
 /* Orta genişlikte kaynak çubuğu zafer sayacına değmesin: gelir yazısı gizlenir */
 @media (min-width: 901px) and (max-width: 1380px) {
-  .res small { display: none; }
+  .res:not(.pop) small { display: none; }
   #hud { --log-w: 240px; }
 }
 /* Ara genişlik (yaklaşık 13–14 inç dizüstü): şerit kalır, üretim ve mini harita biraz küçülür */
@@ -875,3 +875,9 @@ body.duelmode #hud .logbtn { display: none; }
 #hud.utipfull .prod .utip { animation: none; }
 @keyframes utip-in { from { opacity: 0; transform: translateY(4px); } }
 #hud:not(.utipfull) .prod .utip p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.prod .costs .c.npop { color: #c9b8e8; }
+/* Nüfus çipi: sınır her genişlikte görünür (19 / 60); sınıra yaklaşınca sarı, dolunca kırmızı */
+.res.pop small { display: inline; color: #cdbb92; font-size: 12px; margin-left: -5px; }
+.res.pop b { min-width: 0; }
+.res.pop.near b { color: #f0c060; }
+.res.pop.full b, .res.pop.full small { color: var(--warn); }

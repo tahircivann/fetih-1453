@@ -1,5 +1,5 @@
 import { CONTROLS_HTML } from './controls';
-import { isSiegeUnit, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
+import { isSiegeUnit, popCost, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
 import type { DomainEvent } from '../sim/events';
 import type { Simulation } from '../sim/simulation';
 import { POP_CAP, TRADE_LOT, type TradeGood } from '../sim/systems/economy';
@@ -110,9 +110,12 @@ export class Hud {
         <div class="cards" style="grid-template-columns: repeat(${this.playerUnits.length}, 1fr)">${this.playerUnits
           .map((id, i) => {
             const u = UNIT_TYPES[id];
-            const costs = RES.filter((k) => u.cost[k] > 0)
-              .map((k) => `<span class="c" data-res="${k}" title="${RES_NAMES[k]}">${ICONS[k]}${u.cost[k]}</span>`)
-              .join('');
+            const costs =
+              RES.filter((k) => u.cost[k] > 0)
+                .map((k) => `<span class="c" data-res="${k}" title="${RES_NAMES[k]}">${ICONS[k]}${u.cost[k]}</span>`)
+                .join('') +
+              // Topçu nüfusta askerinden fazla yer tutar: kartta ayrıca gösterilir
+              (popCost(u) !== u.size ? `<span class="c npop" title="Nüfusta kapladığı yer">${ICONS.nufus}${popCost(u)}</span>` : '');
             return `<button class="card" data-unit="${id}">
               <kbd>${HOTKEYS[i]}</kbd><span class="qn" title="İptal et, kaynaklar geri gelir (ya da kartta sağ tık)"></span><span class="qbar"><i></i></span>${unitIcon(id)}<span class="nm">${u.name}</span><span class="costs">${costs}</span></button>`;
           })
@@ -478,7 +481,7 @@ export class Hud {
       return { k, miss, eta };
     });
     const pop = this.sim.economy.population(this.sim.world, this.sim.squads, this.player);
-    const popFull = pop + u.size > POP_CAP;
+    const popFull = pop + popCost(u) > POP_CAP;
     const eta = Math.max(0, ...rows.map((r) => r.eta));
     const lines = rows
       .map((r) => `<div class="nrow">${ICONS[r.k]}<b>${r.miss}</b> ${RES_SHORT[r.k].toLowerCase()} eksik</div>`)
@@ -601,7 +604,7 @@ export class Hud {
       (k) => `<span class="res ${k}" title="${RES_NAMES[k]}">${ICONS[k]}<span class="rlabel">${RES_SHORT[k]}</span><b>${Math.floor(r[k])}</b><small>+${+(inc[k]).toFixed(1)}</small></span>`,
     ).join('');
     this.top.innerHTML = `<div class="row">${res}
-      <span class="res pop ${pop >= POP_CAP ? 'full' : ''}" title="Nüfus">${ICONS.nufus}<b>${pop}</b><small>/${POP_CAP}</small></span>
+      <span class="res pop ${pop >= POP_CAP ? 'full' : pop >= POP_CAP - 6 ? 'near' : ''}" title="Nüfus: ${pop} / ${POP_CAP} (toplar daha çok yer tutar)">${ICONS.nufus}<b>${pop}</b><small>/${POP_CAP}</small></span>
       <span class="res time" title="Maç süresi">${ICONS.saat}<b>${clock(this.sim.tick / 20)}</b></span></div>${
         f.mobilization > 0
           ? `<div class="mobilize" title="Rakip ${f.mobilization} nokta önde: ek gelir ve hızlı üretim">⚑ Seferberlik · rakip ${f.mobilization} nokta önde · üretim +${Math.round(this.sim.economy.buildBonus(f) * 100)}%</div>`

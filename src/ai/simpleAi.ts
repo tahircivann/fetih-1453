@@ -1,5 +1,5 @@
 import type { Command } from '../sim/commands';
-import { isMeleeUnit, isSiegeUnit, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
+import { isMeleeUnit, isSiegeUnit, popCost, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
 import { isReachable, nearestWalkable } from '../sim/nav/flowfield';
 import type { PointKind, StrategicPoint } from '../sim/map';
 import type { Simulation } from '../sim/simulation';
@@ -216,7 +216,7 @@ export class SimpleAi {
       const foot = this.buildOrder.filter((id) => !isSiegeUnit(UNIT_TYPES[id]));
       next = foot[built % foot.length];
     }
-    if (pop + UNIT_TYPES[next].size > POP_CAP) return;
+    if (pop + popCost(UNIT_TYPES[next]) > POP_CAP) return;
     const affordable = (id: UnitTypeId) => {
       const c = UNIT_TYPES[id].cost;
       return r.asker >= c.asker && r.akce >= c.akce && r.barut >= c.barut;

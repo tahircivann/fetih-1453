@@ -1,4 +1,4 @@
-import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, MELEE_RANGED_RESIST, rangedResist, shotArmorMul, UNIT_TYPES, type UnitType, type UnitTypeId } from '../sim/content/units';
+import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, MELEE_RANGED_RESIST, popCost, rangedResist, shotArmorMul, UNIT_TYPES, type UnitType, type UnitTypeId } from '../sim/content/units';
 import { ARMOR_PIERCE_SUPPRESSION, MOVING_ACCURACY } from '../sim/systems/combat';
 import { CHARGE_DAMAGE } from '../sim/systems/melee';
 import { preyCounterLines } from './matchups';
@@ -107,6 +107,7 @@ function detailRows(u: UnitType): [string, string][] {
   const ok = ARMOR_TABLE.delici[u.armor] * rangedResist(u, 'delici').damage;
   const shot = shotArmorMul('mermi', u.armor, melee) * rangedResist(u, 'mermi').damage;
   rows.push(['Savunma', `${u.size} asker × ${u.hp} can · ${ARMOR[u.armor]} zırh`]);
+  if (popCost(u) !== u.size) rows.push(['Nüfus', `${popCost(u)} (top, araba ve cephane yer tutar)`]);
   rows.push(['Alınan hasar', `ok ${mul(ok)} · kurşun/civata ${mul(shot)} · gülle/saçma ${mul(ARMOR_TABLE.mermi[u.armor])} · kılıç ${mul(ARMOR_TABLE.kesici[u.armor])}`]);
   const shields: string[] = [];
   if (melee) shields.push(`oktan moral kaybı ${pct(1 - MELEE_RANGED_RESIST.suppression)} az`);

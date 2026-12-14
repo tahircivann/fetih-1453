@@ -1,4 +1,4 @@
-import { UNIT_TYPES, type Cost, type UnitTypeId } from '../content/units';
+import { popCost, squadPop, UNIT_TYPES, type Cost, type UnitTypeId } from '../content/units';
 import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import type { GameMap, PointKind } from '../map';
@@ -84,9 +84,11 @@ export class EconomySystem {
     let n = 0;
     for (const s of squads) {
       if (s.faction !== faction || s.destroyed) continue;
-      for (const e of s.members) if (world.alive[e]) n++;
+      let alive = 0;
+      for (const e of s.members) if (world.alive[e]) alive++;
+      n += squadPop(s.type, alive);
     }
-    for (const q of this.factions[faction].queue) n += UNIT_TYPES[q.unitType].size;
+    for (const q of this.factions[faction].queue) n += popCost(UNIT_TYPES[q.unitType]);
     return n;
   }
 
@@ -114,7 +116,7 @@ export class EconomySystem {
     if (!type || type.faction !== faction) return 'geçersiz birim';
     const f = this.factions[faction];
     if (f.queue.length >= MAX_QUEUE) return 'kuyruk dolu';
-    if (this.population(world, squads, faction) + type.size > POP_CAP) return 'nüfus sınırı';
+    if (this.population(world, squads, faction) + popCost(type) > POP_CAP) return 'nüfus sınırı';
     const r = f.resources;
     if (r.asker < type.cost.asker) return 'asker yetersiz';
     if (r.akce < type.cost.akce) return 'akçe yetersiz';

@@ -1,5 +1,6 @@
 import { oakLeaf, parapet } from './architecture';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isSiegeUnit } from '../sim/content/units';
 import { sampleHeight, type GameMap } from '../sim/map';
 import { Rng } from '../sim/rng';
@@ -213,6 +214,32 @@ export class WallRenderer {
 }
 
 /** Top ve mancınık modelleri, gülle / taş yayları, düşüş tozları ve namlu dumanı. */
+/**
+ * Grubun doğrudan çocuğu olan sabit parçaları malzemeye göre tek ağa birleştirir (çizim çağrısı azalır).
+ * Alt gruplar (oynayan kol, sandık, sapan) olduğu gibi kalır.
+ */
+function mergeByMaterial(group: THREE.Object3D, into: THREE.Object3D) {
+  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  for (const o of [...group.children]) {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) continue;
+    m.updateMatrix();
+    const g = m.geometry.clone().applyMatrix4(m.matrix);
+    const geo = g.index ? g.toNonIndexed() : g;
+    geo.deleteAttribute('uv');
+    (byMat.get(m.material) ?? byMat.set(m.material, []).get(m.material)!).push(geo);
+    group.remove(m);
+  }
+  for (const [mat, geos] of byMat) {
+    const merged = mergeGeometries(geos);
+    if (merged) into.add(new THREE.Mesh(merged, mat));
+  }
+}
+
+/** Mancınık kolu: kurulu (uzun uç arkada, aşağıda) ve atış sonu (uzun uç önde, yukarıda) açıları (rad). */
+const MANGANON_REST = -0.5;
+const MANGANON_FIRE = 1.95;
+
 export class SiegeRenderer {
   readonly group = new THREE.Group();
   private guns = new Map<number, { root: THREE.Group; barrel: THREE.Object3D; kind: string; upgraded?: boolean }>();
@@ -354,27 +381,182 @@ export class SiegeRenderer {
       root.traverse((o) => (o.castShadow = true));
       return { root, barrel, kind };
     }
-    // Mancınık: çerçeve + kol
-    for (const sx of [-0.7, 0.7]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.6, 0.2), wood);
-      post.position.set(sx, 1.3, 0);
-      root.add(post);
+    return this.makeManganon(root, wood);
+  }
+
+  /**
+   * Mancınık: karşı ağırlıklı Bizans mancınığı (ön yön +z).
+   * Kızak çatkı, iki yanda A-dikmeler ve payandalar, üstte demir mil; mil üstünde sivrilen kol,
+   * kısa ucunda menteşeli taş sandığı, uzun ucunda ipli sapan. Arkada çarklı vinç, yanda taş yığını,
+   * dikme başında mor Bizans flaması. Kol, sandık ve sapan userData ile güncellemede oynatılır.
+   */
+  private makeManganon(root: THREE.Group, wood: THREE.MeshStandardMaterial) {
+    const dark = new THREE.MeshStandardMaterial({ color: '#4a3119', roughness: 0.95 });
+    const iron = new THREE.MeshStandardMaterial({ color: '#3b3a38', metalness: 0.55, roughness: 0.55 });
+    const rope = new THREE.MeshStandardMaterial({ color: '#b39a6a', roughness: 1 });
+    const stone = new THREE.MeshStandardMaterial({ color: '#8d877c', roughness: 0.95, flatShading: true });
+    const leather = new THREE.MeshStandardMaterial({ color: '#6b4426', roughness: 0.9 });
+    const purple = new THREE.MeshStandardMaterial({ color: '#6a3d8f', roughness: 0.8, side: THREE.DoubleSide });
+    const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = root) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      b.position.set(x, y, z);
+      parent.add(b);
+      return b;
+    };
+    /** İki nokta arasına kare kesitli kiriş. */
+    const beam = (a: THREE.Vector3, b: THREE.Vector3, t: number, m: THREE.Material, parent: THREE.Object3D = root) => {
+      const d = new THREE.Vector3().subVectors(b, a);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(t, d.length(), t), m);
+      mesh.position.copy(a).addScaledVector(d, 0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+      parent.add(mesh);
+      return mesh;
+    };
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const PIVOT_Y = 2.9;
+    const HALF = 0.62;
+
+    // Kızak çatkı: iki uzun kiriş, uçlarda ve ortada traversler, kirişlerin ucu yukarı kalkık
+    for (const sx of [-HALF, HALF]) {
+      box(0.22, 0.22, 4.2, wood, sx, 0.13, 0);
+      beam(V(sx, 0.13, 2.05), V(sx, 0.32, 2.35), 0.2, wood);
     }
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.25, 2.6), wood);
-    base.position.y = 0.15;
-    root.add(base);
+    for (const z of [-1.9, -0.2, 1.9]) box(HALF * 2 + 0.3, 0.18, 0.22, dark, 0, 0.3, z);
+    // Dikmeler: her yanda öne ve arkaya açılan A, mil yatağında birleşir; dış payandalar
+    for (const sx of [-HALF, HALF]) {
+      const top = V(sx, PIVOT_Y, 0);
+      beam(V(sx, 0.25, -1.25), top, 0.2, wood);
+      beam(V(sx, 0.25, 1.25), top, 0.2, wood);
+      beam(V(sx * 1.9, 0.15, 0), V(sx, 1.9, 0), 0.14, dark);
+      beam(V(sx, 1.15, -0.85), V(sx, 1.15, 0.85), 0.14, dark); // ara kuşak
+      box(0.3, 0.3, 0.36, dark, sx, PIVOT_Y, 0); // mil yatağı
+      for (const y of [PIVOT_Y - 0.12, PIVOT_Y + 0.12]) box(0.33, 0.04, 0.39, iron, sx, y, 0); // demir kuşak
+    }
+    // Üst bağ kirişi ve ayakların yere bastığı kazıklar
+    beam(V(-HALF, PIVOT_Y + 0.25, -0.35), V(HALF, PIVOT_Y + 0.25, -0.35), 0.14, dark);
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, HALF * 2 + 0.5, 10), iron);
+    axle.rotation.z = Math.PI / 2;
+    axle.position.y = PIVOT_Y;
+    root.add(axle);
+
+    // Vinç: arka traversin üstünde iki çatal, mil, iki yanda dört kollu çark; kola giden halat
+    for (const sx of [-0.4, 0.4]) beam(V(sx, 0.3, -1.95), V(sx, 0.95, -1.95), 0.12, dark);
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.95, 10), wood);
+    drum.rotation.z = Math.PI / 2;
+    drum.position.set(0, 0.9, -1.95);
+    root.add(drum);
+    const ropeWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.4, 10), rope);
+    ropeWrap.rotation.z = Math.PI / 2;
+    ropeWrap.position.copy(drum.position);
+    root.add(ropeWrap);
+    for (const sx of [-0.55, 0.55]) {
+      const wheel = new THREE.Group();
+      wheel.position.set(sx, 0.9, -1.95);
+      for (let i = 0; i < 4; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.0, 0.05), wood);
+        spoke.rotation.x = (i * Math.PI) / 4;
+        wheel.add(spoke);
+      }
+      root.add(wheel);
+    }
+
+    // Kol: mil etrafında döner; uzun uç -z (sapan), kısa uç +z (sandık). Uca doğru incelir.
     const arm = new THREE.Group();
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 4.2), wood);
-    beam.position.z = -1.2;
-    arm.add(beam);
-    const weight = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), new THREE.MeshStandardMaterial({ color: '#6d665c' }));
-    weight.position.z = 0.9;
-    arm.add(weight);
-    arm.position.y = 2.5;
-    arm.rotation.x = 0.5;
+    arm.position.y = PIVOT_Y;
+    const LONG = 4.4;
+    const SHORT = 1.15;
+    const armGeo = new THREE.CylinderGeometry(0.07, 0.15, LONG + SHORT, 8, 1);
+    armGeo.rotateX(Math.PI / 2);
+    armGeo.translate(0, 0, (SHORT - LONG) / 2);
+    const armMesh = new THREE.Mesh(armGeo, wood);
+    armMesh.scale.set(1, 1.35, 1); // yassı kesit
+    arm.add(armMesh);
+    // Demir bilezikler ve ip sargıları
+    for (const z of [0.95, 0.25, -0.25, -1.4]) {
+      const r = 0.16 - (Math.max(0, -z) / LONG) * 0.08;
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.07, 10), z > 0 ? iron : rope);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.z = z;
+      ring.scale.set(1, 1, 1.35);
+      arm.add(ring);
+    }
+    // Kısa uçta çatal ve menteşe pimi
+    box(0.36, 0.1, 0.2, iron, 0, 0, SHORT);
+    // Menteşeli taş sandığı: pimden sarkar, dünyaya göre hep dik durur
+    const bucket = new THREE.Group();
+    bucket.position.z = SHORT;
+    for (const sx of [-0.2, 0.2]) beam(V(sx, 0, 0), V(sx * 1.6, -0.6, 0), 0.06, iron, bucket);
+    const crate = new THREE.Group();
+    crate.position.y = -0.95;
+    box(0.8, 0.06, 0.7, dark, 0, -0.32, 0, crate);
+    for (const [w, d, x, z] of [[0.8, 0.06, 0, 0.32], [0.8, 0.06, 0, -0.32], [0.06, 0.7, 0.37, 0], [0.06, 0.7, -0.37, 0]] as const) {
+      box(w, 0.62, d, wood, x, 0, z, crate);
+    }
+    for (const y of [-0.22, 0.22]) {
+      box(0.84, 0.05, 0.74, iron, 0, y, 0, crate).scale.set(1, 1, 1);
+    }
+    // Sandığın üstünden taşan taşlar
+    const rock = new THREE.IcosahedronGeometry(0.17, 0);
+    for (const [x, z, sc] of [[-0.18, -0.12, 1], [0.15, -0.1, 0.9], [0, 0.14, 1.1], [-0.16, 0.16, 0.8], [0.17, 0.15, 0.85]] as const) {
+      const r = new THREE.Mesh(rock, stone);
+      r.position.set(x, 0.32, z);
+      r.scale.setScalar(sc);
+      r.rotation.set(x * 9, z * 7, x * z * 20);
+      crate.add(r);
+    }
+    bucket.add(crate);
+    arm.add(bucket);
+    // Sapan: uzun ucun ucundaki kancadan sarkan iki ip ve deri kese (içinde taş)
+    const sling = new THREE.Group();
+    sling.position.z = -LONG;
+    box(0.05, 0.05, 0.22, iron, 0, 0, 0.05, arm).position.z = -LONG + 0.05; // uç kancası
+    for (const sx of [-0.09, 0.09]) beam(V(0, 0, 0), V(sx, -0.62, 0), 0.025, rope, sling);
+    const pouch = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), leather);
+    pouch.position.y = -0.58;
+    pouch.rotation.x = Math.PI;
+    sling.add(pouch);
+    const shot = new THREE.Mesh(rock, stone);
+    shot.position.y = -0.66;
+    shot.scale.setScalar(1.05);
+    sling.add(shot);
+    arm.add(sling);
+    // Vinç halatı: kolun uzun ucuna (kurulu dururken gergin görünür)
+    arm.userData.hang = [bucket, sling];
+    arm.userData.shot = shot;
     root.add(arm);
+
+    // Dikme başında mor Bizans flaması
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), dark);
+    pole.position.set(HALF, PIVOT_Y + 0.75, 0.12);
+    root.add(pole);
+    const flagGeo = new THREE.BufferGeometry();
+    flagGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.38, 0, 0, -0.19, 0.7], 3));
+    flagGeo.computeVertexNormals();
+    const flag = new THREE.Mesh(flagGeo, purple);
+    flag.position.set(HALF, PIVOT_Y + 1.32, 0.12);
+    root.add(flag);
+
+    // Yanda yedek taş yığını
+    for (const [x, z, sc] of [[1.35, -0.9, 1.3], [1.6, -0.7, 1.1], [1.45, -0.55, 1.2], [1.5, -0.75, 1], [1.62, -1.0, 0.9]] as const) {
+      const r = new THREE.Mesh(rock, stone);
+      r.position.set(x, 0.18 + (sc > 1.15 ? 0 : 0.17), z);
+      r.scale.setScalar(sc * 1.3);
+      r.rotation.set(x * 5, z * 3, 0);
+      root.add(r);
+    }
+
+    mergeByMaterial(root, root);
+    mergeByMaterial(arm, arm);
+    mergeByMaterial(crate, crate);
     root.traverse((o) => (o.castShadow = true));
-    return { root, barrel: arm, kind };
+    arm.rotation.x = MANGANON_REST;
+    this.hangLevel(arm);
+    return { root, barrel: arm, kind: 'manganon' };
+  }
+
+  /** Sandık ve sapan kol dönerken dünyaya göre dik sarkar. */
+  private hangLevel(arm: THREE.Object3D) {
+    for (const h of arm.userData.hang as THREE.Object3D[]) h.rotation.x = -arm.rotation.x;
   }
 
   update(alpha: number, dt: number) {
@@ -440,7 +622,20 @@ export class SiegeRenderer {
         const k = since < 12 ? Math.sin((since / 12) * Math.PI) : 0;
         gun.barrel.position.z = 0.3 - k * 0.6;
       } else {
-        gun.barrel.rotation.x = since < 10 ? 0.5 - (since / 10) * 2.2 : since < 60 ? -1.7 + ((since - 10) / 50) * 2.2 : 0.5;
+        // Atış: ağırlık düşer, uzun kol öne ve yukarı savrulur (0,5 sn); sonra vinçle yavaşça geri kurulur (2,5 sn)
+        const swing = MANGANON_FIRE - MANGANON_REST;
+        let a = MANGANON_REST;
+        if (since < 10) {
+          const t = since / 10;
+          a = MANGANON_REST + swing * t * t;
+        } else if (since < 60) {
+          const t = (since - 10) / 50;
+          a = MANGANON_FIRE - swing * (t * t * (3 - 2 * t));
+        }
+        gun.barrel.rotation.x = a;
+        this.hangLevel(gun.barrel);
+        // Taş, atıştan sonra sapanda yok; kol kurulunca yeniden konur
+        (gun.barrel.userData.shot as THREE.Object3D).visible = !(since >= 7 && since < 55);
       }
     }
 
