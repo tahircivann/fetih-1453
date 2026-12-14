@@ -4,7 +4,7 @@ import { sampleHeight } from '../sim/map';
 import type { Simulation } from '../sim/simulation';
 import { CAPTURE_RADIUS } from '../sim/systems/territory';
 
-export const OWNER_COLORS = ['#b0302a', '#6a3d8f', '#bdb5a2'];
+export const OWNER_COLORS = ['#8a1f2d', '#6a3d8f', '#bdb5a2'];
 
 /** Sancak noktaları: direk + sahibinin renginde bayrak + yerde ele geçirme halkası. */
 export class PointRenderer {

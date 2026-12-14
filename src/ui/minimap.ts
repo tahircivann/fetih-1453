@@ -1,6 +1,6 @@
 import type { Simulation } from '../sim/simulation';
 import { OWNER_COLORS } from '../render/points';
-import { regionField, type RegionField } from '../render/territoryOverlay';
+import { regionField, TERRITORY_STYLE, type RegionField } from '../render/territoryOverlay';
 
 const SIZE = 190;
 
@@ -84,14 +84,14 @@ export class Minimap {
     const img = new ImageData(w, h);
     for (let k = 0; k < region.length; k++) {
       const own = state[region[k]].owner;
-      // Sınırda yumuşak geçiş: 0,4 m içinde tam, 1,4 m'de söner
-      const edge = own !== state[neighbor[k]].owner ? Math.max(0, Math.min(1, (1.4 - border[k]) / 1)) : 0;
+      const other = state[neighbor[k]].owner;
+      const edge = own !== other ? Math.max(0, Math.min(1, TERRITORY_STYLE.minimapLineWidth - border[k])) : 0;
       const c = rgb[own === -1 ? 2 : own];
       const o = k * 4;
       img.data[o] = c[0];
       img.data[o + 1] = c[1];
       img.data[o + 2] = c[2];
-      img.data[o + 3] = Math.max(own === -1 ? 0 : 60, edge * 210);
+      img.data[o + 3] = Math.max(own === -1 ? 0 : TERRITORY_STYLE.minimapFillAlpha, edge * TERRITORY_STYLE.minimapLineAlpha);
     }
     this.tint.getContext('2d')!.putImageData(img, 0, 0);
   }

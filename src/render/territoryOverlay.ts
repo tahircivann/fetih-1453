@@ -66,8 +66,39 @@ export function regionPulsing(p: StrategicPoint, st: PointState): boolean {
   return st.contested >= 0 && (st.contested !== st.owner || Math.abs(st.progress) < 100);
 }
 
+/** Bölge katmanının görünüm ayarları (sahada ve mini haritada); hepsi burada. Uzunluklar metre, saydamlık 0–1. */
+export const TERRITORY_STYLE = {
+  /** Sınır çizgisinin genişliği (çan eğrisi): ince, kenarı yumuşak. */
+  lineWidth: 0.2,
+  lineAlpha: 0.8,
+  /** Çizgi ortasının beyaza açılması (sahipli tarafta). */
+  lineLighten: 0.06,
+  /** Çizginin iki yanına yayılan ışımanın genişliği ve saydamlığı. */
+  glowWidth: 0.9,
+  glowAlpha: 0.18,
+  /** İki tarafın renginin sınırda birbirine karıştığı genişlik. */
+  blendWidth: 0.4,
+  /** Köşe yuvarlatma: cephe hattının kıvrıldığı köşeler bu ölçüde yumuşar (0'a yaklaştıkça sivri). */
+  cornerRound: 1.5,
+  /** Bölge içi dolgu: taban saydamlık + sınıra doğru ek koyulaşma (genişliği fillEdgeWidth). */
+  fillAlpha: 0.02,
+  fillEdgeAlpha: 0.04,
+  fillEdgeWidth: 4,
+  /** Alınmakta olan bölgenin sınır nabzı: hız (rad/sn) ve derinlik. */
+  pulseSpeed: 4.5,
+  pulseDepth: 0.45,
+  /** Bayrak el değiştirince renk geçiş hızı (1/sn). */
+  fadePerSec: 1.6,
+  /** Mini harita: dolgu ve sınır saydamlığı (0–255), sınırın söndüğü uzaklık. */
+  minimapFillAlpha: 30,
+  minimapLineAlpha: 210,
+  minimapLineWidth: 1.4,
+};
+
 const MAX_POINTS = 24;
-const FADE_PER_SEC = 1.6;
+/** GLSL ondalık sayısı. */
+const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
+const S = TERRITORY_STYLE;
 
 const VERT = /* glsl */ `
 #include <fog_pars_vertex>
@@ -81,15 +112,16 @@ void main() {
 `;
 
 /**
- * Her piksel için en yakın sancak noktası (bölge) ve en yakın sınıra uzaklık burada hesaplanır:
- * çizgi her yakınlıkta keskin, kenarları yumuşak (fwidth ile kenar yumuşatma).
+ * Taraflar (Osmanlı, Bizans, nötr) arasına çizgi çekilir; aynı tarafın bölgeleri arasında çizgi yok.
+ * Pikselin kendi tarafına ve karşı tarafa (yumuşak) uzaklıkları farkının yarısı cephe hattına işaretli uzaklıktır:
+ * sınırın iki yanında aynı hesaplanır, ışıma ve renk sınırın üstünden kesintisiz akar; köşeler yuvarlanır.
  */
 const FRAG = /* glsl */ `
 #define MAX_POINTS ${MAX_POINTS}
 uniform vec2 uPts[MAX_POINTS];
 uniform vec3 uCol[MAX_POINTS];
 uniform float uFill[MAX_POINTS];
-uniform float uOwner[MAX_POINTS];
+uniform float uGroup[MAX_POINTS];
 uniform float uPulse[MAX_POINTS];
 uniform int uCount;
 uniform float uTime;
@@ -98,57 +130,72 @@ varying vec2 vXZ;
 
 void main() {
   vec2 p = vXZ;
-  float da = 1e9;
-  vec2 pa = vec2(0.0);
-  vec3 col = vec3(1.0);
-  float fill = 0.0;
-  float owner = -1.0;
-  float pulseA = 0.0;
+  float k = ${f(S.cornerRound)};
+  // Taraflar: Osmanlı, Bizans ve nötr (−1) ayrı gruplar; pikselin grubu en yakın bayrağınki
+  float dOwn = 1e9;
+  float grp = -99.0;
+  float dAny = 1e9;
   for (int i = 0; i < MAX_POINTS; i++) {
     if (i >= uCount) break;
-    vec2 d = p - uPts[i];
-    float dd = dot(d, d);
-    if (dd < da) {
-      da = dd;
-      pa = uPts[i];
-      col = uCol[i];
-      fill = uFill[i];
-      owner = uOwner[i];
-      pulseA = uPulse[i];
-    }
+    float d = length(p - uPts[i]);
+    dAny = min(dAny, d);
+    if (d < dOwn) { dOwn = d; grp = uGroup[i]; }
   }
-  // En yakın sınır: komşu noktayla orta dikmeye uzaklık
-  float db = 1e9;
-  float ownerB = owner;
-  float pulseB = 0.0;
+  float dOth = 1e9;
   for (int i = 0; i < MAX_POINTS; i++) {
     if (i >= uCount) break;
-    vec2 q = uPts[i];
-    float ab = length(q - pa);
-    if (ab < 0.01) continue;
-    vec2 d = p - q;
-    float dist = (dot(d, d) - da) / (2.0 * ab);
-    if (dist < db) {
-      db = dist;
-      ownerB = uOwner[i];
-      pulseB = uPulse[i];
-    }
+    if (abs(uGroup[i] - grp) < 0.5) continue;
+    float d = length(p - uPts[i]);
+    dOth = min(dOth, d);
   }
+  if (dOth > 1e8) discard;
 
-  float pulse = max(pulseA, pulseB);
-  float front = max(step(0.5, abs(owner - ownerB)), pulse);
-  float aa = max(fwidth(db), 0.02);
-  // İnce, keskin çekirdek çizgi + yumuşak ışıma; sınıra doğru hafifçe koyulaşan dolgu
-  float core = 1.0 - smoothstep(0.14 - aa, 0.14 + aa, db);
-  float glow = exp(-db / 0.85);
-  float beat = mix(1.0, 0.55 + 0.45 * sin(uTime * 4.5), pulse);
-  // Nötr bölgenin yanı yalnız soluk ince çizgi; sahipli bölge çizgisi kendi renginde, ışımalı
-  float strength = mix(0.22, 1.0, fill) * beat * front;
-  float lineA = (core * 0.9 + glow * 0.38 * fill) * strength;
-  float fillA = fill * (0.045 + 0.09 * exp(-db / 5.0));
-  vec3 lineCol = mix(col, vec3(1.0), core * 0.12 * fill);
+  // Yumuşak (log-toplam-üs) taraf uzaklıkları ve renkleri; dolgu ve nabız tüm bayraklardan yumuşak ağırlıkla
+  float sOwn = 0.0, sOth = 0.0, sAny = 0.0, fillHere = 0.0, pulse = 0.0;
+  vec3 cOwn = vec3(0.0), cOth = vec3(0.0);
+  float fOwn = 0.0, fOth = 0.0;
+  vec2 gOwn = vec2(0.0), gOth = vec2(0.0);
+  for (int i = 0; i < MAX_POINTS; i++) {
+    if (i >= uCount) break;
+    float d = length(p - uPts[i]);
+    float wa = exp(-(d - dAny) / k);
+    sAny += wa; fillHere += wa * uFill[i]; pulse += wa * uPulse[i];
+    vec2 u = (p - uPts[i]) / max(d, 1e-3);
+    if (abs(uGroup[i] - grp) < 0.5) {
+      float w = exp(-(d - dOwn) / k);
+      sOwn += w; cOwn += w * uCol[i]; fOwn += w * uFill[i]; gOwn += w * u;
+    } else {
+      float w = exp(-(d - dOth) / k);
+      sOth += w; cOth += w * uCol[i]; fOth += w * uFill[i]; gOth += w * u;
+    }
+  }
+  cOwn /= sOwn; cOth /= sOth; fOwn /= sOwn; fOth /= sOth;
+  fillHere /= sAny; pulse /= sAny;
+  float s = 0.5 * ((dOth - k * log(sOth)) - (dOwn - k * log(sOwn)));
+  // Metreye çevir: yumuşak uzaklıkların eğimi (ağırlıklı yön ortalaması) her yerde sürekli; tek bir en yakın
+  // bayrağın yönünü kullanmak bölge geçişlerinde sıçrama yapıp hayalet çizgi bırakıyordu
+  float g = 0.5 * length(gOth / sOth - gOwn / sOwn);
+  s /= max(g, 0.25);
+
+  float lw = max(${f(S.lineWidth)}, 1.5 * fwidth(s));
+  float x = s / lw;
+  float line = exp(-x * x);
+  float glow = exp(-abs(s) / ${f(S.glowWidth)});
+  // İki tarafın rengi sınırın ortasında karışır; nötrle sınırda çizgi sahipli tarafın renginde
+  float side = smoothstep(-${f(S.blendWidth)}, ${f(S.blendWidth)}, s);
+  float wo = (fOwn + 0.001) * side;
+  float wt = (fOth + 0.001) * (1.0 - side);
+  vec3 edgeCol = (cOwn * wo + cOth * wt) / (wo + wt);
+  float beat = mix(1.0, 1.0 - ${f(S.pulseDepth)} + ${f(S.pulseDepth)} * sin(uTime * ${f(S.pulseSpeed)}), pulse);
+  float lineA = (line * ${f(S.lineAlpha)} + glow * ${f(S.glowAlpha)}) * beat;
+  vec3 lineCol = mix(edgeCol, vec3(1.0), line * ${f(S.lineLighten)});
+
+  // Bölge içi hafif dolgu: yalnız sahipli bölgede (nötrde sıfır), cephede sıfırdan başlayıp içeri doğru belirir
+  vec3 colHere = cOwn;
+  float fillA = fillHere * (${f(S.fillAlpha)} + ${f(S.fillEdgeAlpha)} * exp(-abs(s) / ${f(S.fillEdgeWidth)})) * smoothstep(0.0, 4.0 * lw, abs(s));
   float alpha = max(fillA, lineA);
-  vec3 rgb = mix(col, lineCol, lineA / max(alpha, 1e-4));
+  if (alpha < 0.002) discard;
+  vec3 rgb = mix(colHere, lineCol, lineA / alpha);
   gl_FragColor = vec4(rgb, alpha);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -156,9 +203,9 @@ void main() {
 `;
 
 /**
- * Bölge sınırları: zemine yatırılmış yarı saydam katman. Her bölge sahibinin rengine çok hafif boyanır
- * (sınıra doğru biraz koyulaşır); farklı sahipli bölgelerin arasına, her yanda kendi renginde ince bir çizgi
- * ve yumuşak ışıma çekilir (aynı tarafın bölgeleri arasında çizgi yok: cephe hattı öne çıkar).
+ * Bölge sınırları: zemine yatırılmış yarı saydam katman. Sahipli bölgeler sahibinin rengine çok hafif boyanır;
+ * farklı tarafların (nötr dahil) arasına ince, yumuşak kenarlı bir çizgi ve iki yana sönen ışıma çekilir.
+ * Nötrle sınırın çizgisi sahipli tarafın renginde.
  * Bayrak el değiştirince renk yavaşça geçer; alınmakta olan bölgenin sınırı nabız gibi atar.
  */
 export class TerritoryOverlay {
@@ -183,7 +230,7 @@ export class TerritoryOverlay {
           uPts: { value: Array.from({ length: MAX_POINTS }, (_, i) => new THREE.Vector2(pts[i]?.x ?? 0, pts[i]?.z ?? 0)) },
           uCol: { value: Array.from({ length: MAX_POINTS }, () => new THREE.Color()) },
           uFill: { value: new Array(MAX_POINTS).fill(0) },
-          uOwner: { value: new Array(MAX_POINTS).fill(-1) },
+          uGroup: { value: new Array(MAX_POINTS).fill(-1) },
           uPulse: { value: new Array(MAX_POINTS).fill(0) },
           uCount: { value: pts.length },
           uTime: { value: 0 },
@@ -219,14 +266,15 @@ export class TerritoryOverlay {
     this.time += dt;
     const terr = this.sim.territory;
     const u = this.material.uniforms;
-    const step = Math.min(1, dt * FADE_PER_SEC);
+    const step = Math.min(1, dt * S.fadePerSec);
     for (let i = 0; i < this.shown.length; i++) {
       const s = this.shown[i];
       s.color.lerp(this.targetColor(i), step);
       s.fill += (this.targetFill(i) - s.fill) * step;
       (u.uCol.value as THREE.Color[])[i].copy(s.color);
       (u.uFill.value as number[])[i] = s.fill;
-      (u.uOwner.value as number[])[i] = terr.state[i].owner;
+      // Taraf (nötr −1 de ayrı bir grup)
+      (u.uGroup.value as number[])[i] = terr.state[i].owner;
       (u.uPulse.value as number[])[i] = regionPulsing(terr.points[i], terr.state[i]) ? 1 : 0;
     }
     u.uTime.value = this.time;
