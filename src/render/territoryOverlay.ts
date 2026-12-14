@@ -80,10 +80,6 @@ export const TERRITORY_STYLE = {
   blendWidth: 0.4,
   /** Köşe yuvarlatma: cephe hattının kıvrıldığı köşeler bu ölçüde yumuşar (0'a yaklaştıkça sivri). */
   cornerRound: 4,
-  /** Bölge içi dolgu: taban saydamlık + sınıra doğru ek koyulaşma (genişliği fillEdgeWidth). */
-  fillAlpha: 0.02,
-  fillEdgeAlpha: 0.04,
-  fillEdgeWidth: 4,
   /** Alınmakta olan bölgenin sınır nabzı: hız (rad/sn) ve derinlik. */
   pulseSpeed: 4.5,
   pulseDepth: 0.45,
@@ -150,8 +146,7 @@ void main() {
     dAny = min(dAny, d);
   }
   vec3 sw = vec3(0.0), gx = vec3(0.0), gz = vec3(0.0);
-  float sAny = 0.0, fillHere = 0.0, pulse = 0.0;
-  vec3 cFill = vec3(0.0);
+  float sAny = 0.0, pulse = 0.0;
   for (int i = 0; i < MAX_POINTS; i++) {
     if (i >= uCount) break;
     float d = length(p - uPts[i]);
@@ -162,12 +157,9 @@ void main() {
     vec2 u = (p - uPts[i]) / max(d, 1e-3);
     sw += w; gx += w * u.x; gz += w * u.y;
     float wa = exp(-(d - dAny) / k);
-    float fi = W.y + W.z;
-    sAny += wa; fillHere += wa * fi; pulse += wa * uPulse[i];
-    cFill += wa * (W.y * uGc[1] + W.z * uGc[2]);
+    sAny += wa; pulse += wa * uPulse[i];
   }
-  cFill /= max(fillHere, 1e-6);
-  fillHere /= sAny; pulse /= sAny;
+  pulse /= sAny;
   vec3 has = step(vec3(1e-20), sw);
   vec3 D = mix(vec3(1e9), dm - k * log(max(sw, vec3(1e-20))), has);
   // En yakın taraf (e1) ve en yakın karşı taraf (e2), tek sıcak vektör
@@ -210,13 +202,10 @@ void main() {
   float lineA = (line * ${f(S.lineAlpha)} + glow * ${f(S.glowAlpha)}) * beat * max(fOwn, fOth);
   vec3 lineCol = mix(edgeCol, vec3(1.0), line * ${f(S.lineLighten)});
 
-  // Bölge içi hafif dolgu: yalnız sahipli bölgede (nötrde sıfır), cephede sıfırdan başlayıp içeri doğru belirir
-  // Dolgu rengi yalnız sahipli bayraklardan (nötrün açık rengi sınırda beyazımsı bant bırakmasın)
-  vec3 colHere = cFill;
-  float fillA = fillHere * (${f(S.fillAlpha)} + ${f(S.fillEdgeAlpha)} * exp(-abs(s) / ${f(S.fillEdgeWidth)})) * smoothstep(0.0, 4.0 * lw, abs(s));
-  float alpha = max(fillA, lineA);
-  if (alpha < 0.002) discard;
-  vec3 rgb = mix(colHere, lineCol, lineA / alpha);
+  // Yalnız çizgi: zemin boyanmaz
+  if (lineA < 0.002) discard;
+  vec3 rgb = lineCol;
+  float alpha = lineA;
   gl_FragColor = vec4(rgb, alpha);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -224,7 +213,7 @@ void main() {
 `;
 
 /**
- * Bölge sınırları: zemine yatırılmış yarı saydam katman. Sahipli bölgeler sahibinin rengine çok hafif boyanır;
+ * Bölge sınırları: zemine yatırılmış yarı saydam katman; zemin boyanmaz, yalnız çizgi çekilir:
  * farklı tarafların (nötr dahil) arasına ince, yumuşak kenarlı bir çizgi ve iki yana sönen ışıma çekilir.
  * Nötrle sınırın çizgisi sahipli tarafın renginde.
  * Bayrak el değiştirince sınır kayarak yeni yerine gider: önce eski tarafın bölgesi küçülüp söner, sonra yeni
