@@ -31,6 +31,16 @@ interface LogLine {
 export class Hud {
   private top: HTMLDivElement;
   private victory: HTMLDivElement;
+  private root: HTMLElement;
+  /** Seçili takımların anahtarı: kart giriş animasyonu yalnız seçim değişince oynar (panel 0,25 sn'de bir yenilenir). */
+  private selKey = '';
+  /**
+   * Son yazılan HTML metinleri. innerHTML ile karşılaştırma işe yaramaz: tarayıcının ürettiği metin bizimkinden
+   * hep farklıdır, panel her 0,25 sn'de baştan kurulur ve simgeler yanıp söner.
+   */
+  private selHtml = '';
+  private armyHtml = '';
+  private freshTimer = 0;
   private toasts: HTMLDivElement;
   private sel: HTMLDivElement;
   private army: HTMLDivElement;
@@ -42,6 +52,9 @@ export class Hud {
   private matchups: HTMLDivElement;
   private end: HTMLDivElement;
   private lines: LogLine[] = [];
+  /** Olaylar paneli açık mı (varsayılan kapalı, tercih saklanır) ve kapalıyken biriken olay sayısı. */
+  private logOpen = localStorage.getItem('fetih.olaylar') === '1';
+  private unread = 0;
   private lootAccum = { asker: 0, akce: 0, barut: 0 };
   private lastLootToast = 0;
   /** Performans satırı (F3 ya da Ayarlar). */
@@ -77,13 +90,18 @@ export class Hud {
     private onTrade: (good: TradeGood) => void = () => {},
   ) {
     this.playerUnits = (Object.keys(UNIT_TYPES) as UnitTypeId[]).filter((k) => UNIT_TYPES[k].faction === player);
+    // Tarafın rengi bütün arayüze işler (çerçeve vurgusu, amblem)
+    root.classList.remove('osm', 'biz');
+    root.classList.add(FACTION_CLASS[player], 'nosel');
     root.innerHTML = `
+      <div class="topbar" aria-hidden="true"></div>
+      <div class="dock" aria-hidden="true"><div class="dockbg"></div><span class="dockem">${EMBLEMS[player]}</span></div>
       <div class="panel top ${FACTION_CLASS[player]}"></div>
       <div class="victory"></div>
       <div class="toasts"></div>
-      <div class="panel log hidden"><h3>Olaylar</h3><div class="lines"></div></div>
+      <div class="panel log hidden"><h3>Olaylar<button class="logx" title="Kapat (L)">×</button></h3><div class="lines"></div></div>
       <div class="panel army"></div>
-      <div class="panel sel"></div>
+      <div class="panel sel none"></div>
       <div class="panel prod${this.playerUnits.length > 5 ? ' wide' : ''}">
         <h3>Üretim<button class="techbtn" title="Teknoloji (F2)">Teknoloji<span class="tstate"></span><kbd>F2</kbd></button><button class="techbtn mbtn" title="Düello tablosu (F4)">Anti<kbd>F4</kbd></button><span class="helpkey" title="Kontroller"><kbd>F1</kbd></span></h3>
         <div class="cards" style="grid-template-columns: repeat(${this.playerUnits.length}, 1fr)">${this.playerUnits
@@ -93,7 +111,7 @@ export class Hud {
               .map((k) => `<span class="c" data-res="${k}" title="${RES_NAMES[k]}">${ICONS[k]}${u.cost[k]}</span>`)
               .join('');
             return `<button class="card" data-unit="${id}">
-              <kbd>${HOTKEYS[i]}</kbd>${unitIcon(id)}<span class="nm">${u.name}</span><span class="costs">${costs}</span></button>`;
+              <kbd>${HOTKEYS[i]}</kbd><span class="qn"></span><span class="qbar"><i></i></span>${unitIcon(id)}<span class="nm">${u.name}</span><span class="costs">${costs}</span></button>`;
           })
           .join('')}</div>
         ${this.playerUnits.map((id) => `<div class="utip" data-unit="${id}">${unitInfoHtml(id)}</div>`).join('')}
@@ -103,7 +121,6 @@ export class Hud {
           ${(['asker', 'barut'] as const).map((g) => `<button class="trade" data-good="${g}"><span class="give">${ICONS.akce}${TRADE_LOT}</span><span class="arrow">→</span><span class="get">${ICONS[g]}<b></b></span></button>`).join('')}
         </div>
         ${this.gateRowHtml()}
-        <div class="queue"></div>
       </div>
       <div class="panel help hidden">
         <h3>Kontroller</h3>
@@ -125,8 +142,10 @@ export class Hud {
         }).join('')}</div>
         <div class="tprog"></div>
       </div>
+      <button class="panel logbtn" title="Olaylar (L)">${ICONS.olay}<span class="lbadge hidden"></span></button>
       <button class="panel menubtn" title="Menü (Esc)">${ICONS.menu}</button>
       <div class="end hidden"></div>`;
+    this.root = root;
     this.top = root.querySelector('.top')!;
     this.victory = root.querySelector('.victory')!;
     this.toasts = root.querySelector('.toasts')!;
@@ -183,6 +202,9 @@ export class Hud {
     this.techBtn.addEventListener('click', () => this.techPanel.classList.toggle('hidden'));
     root.querySelector('.tclose')!.addEventListener('click', () => this.techPanel.classList.add('hidden'));
     root.querySelector('.menubtn')!.addEventListener('click', () => this.onMenu());
+    root.querySelector('.logbtn')!.addEventListener('click', () => this.setLogOpen(!this.logOpen));
+    root.querySelector('.logx')!.addEventListener('click', () => this.setLogOpen(false));
+    this.setLogOpen(this.logOpen);
     root.querySelector('.helpkey')!.addEventListener('click', () => this.help.classList.toggle('hidden'));
     root.querySelector('.mbtn')!.addEventListener('click', () => this.matchups.classList.toggle('hidden'));
     root.querySelector('.mclose')!.addEventListener('click', () => this.matchups.classList.add('hidden'));
@@ -190,6 +212,7 @@ export class Hud {
       const i = HOTKEYS.indexOf(e.key.toUpperCase());
       if (i >= 0 && i < this.playerUnits.length && !e.ctrlKey && !e.metaKey) this.onProduce(this.playerUnits[i]);
       if (e.code === 'KeyT') this.onReinforce();
+      if (e.code === 'KeyL' && !e.ctrlKey && !e.metaKey) this.setLogOpen(!this.logOpen);
       if (e.code === 'F1') {
         e.preventDefault();
         this.help.classList.toggle('hidden');
@@ -406,8 +429,26 @@ export class Hud {
     this.announce(e);
     this.lines.unshift({ html: text, time: clock(e.tick / 20), born: performance.now() });
     this.lines.length = Math.min(this.lines.length, 7);
-    this.log.parentElement!.classList.remove('hidden');
+    if (!this.logOpen) {
+      this.unread++;
+      this.updateBadge();
+    }
     this.renderLog();
+  }
+
+  private setLogOpen(open: boolean) {
+    this.logOpen = open;
+    localStorage.setItem('fetih.olaylar', open ? '1' : '0');
+    this.log.parentElement!.classList.toggle('hidden', !open);
+    this.root.querySelector('.logbtn')!.classList.toggle('on', open);
+    if (open) this.unread = 0;
+    this.updateBadge();
+  }
+
+  private updateBadge() {
+    const b = this.root.querySelector('.lbadge')!;
+    b.textContent = this.unread > 9 ? '9+' : String(this.unread);
+    b.classList.toggle('hidden', this.unread === 0);
   }
 
   private renderLog() {
@@ -488,18 +529,23 @@ export class Hud {
       }${this.showDev ? `<div class="dev">${fps.toFixed(0)} FPS · sim ${simMs.toFixed(2)} ms</div>` : ''}`;
 
     this.renderVictory();
+    this.layoutTop();
     if (this.lines.length) this.renderLog();
 
-    this.prod.querySelector('.queue')!.innerHTML = f.queue.length
-      ? f.queue
-          .map((q, i) => {
-            const u = UNIT_TYPES[q.unitType];
-            const pct = i === 0 ? (1 - q.remaining / u.buildTicks) * 100 : 0;
-            const left = i === 0 ? `${Math.ceil(q.remaining / 20)} sn` : '';
-            return `<div class="qitem" title="${u.name}">${unitIcon(q.unitType)}<div class="qfill" style="height:${pct}%"></div><span>${left}</span></div>`;
-          })
-          .join('')
-      : '<span class="muted">Üretim sırası boş</span>';
+    // Üretim sırası kartların üstünde: sıradaki sayı rozeti, üretilen birimin kartında ilerleme çubuğu
+    const head = f.queue[0];
+    this.prod.querySelectorAll<HTMLButtonElement>('.card').forEach((b) => {
+      const id = b.dataset.unit as UnitTypeId;
+      const n = f.queue.filter((q) => q.unitType === id).length;
+      const qn = b.querySelector('.qn')!;
+      const nTxt = n > 0 ? `×${n}` : '';
+      if (qn.textContent !== nTxt) qn.textContent = nTxt;
+      const building = head?.unitType === id;
+      const pct = building ? (1 - head.remaining / UNIT_TYPES[id].buildTicks) * 100 : 0;
+      (b.querySelector('.qbar i') as HTMLElement).style.width = `${pct}%`;
+      b.classList.toggle('queued', n > 0);
+      b.classList.toggle('building', building);
+    });
     this.prod.querySelectorAll('.card').forEach((b) => {
       const u = UNIT_TYPES[(b as HTMLButtonElement).dataset.unit as UnitTypeId];
       let ok = true;
@@ -562,6 +608,29 @@ export class Hud {
     }
   }
 
+  /**
+   * Üst sıra (geniş ekran): kaynaklar | zafer sayacı | olaylar | menü.
+   * Sayaç kaynaklar ile olaylar arasındaki boşluğu doldurur; arayüz büyütülüp yer yetmezse
+   * olaylar paneli çubuğun altına iner ve sayaç menüye kadar uzanır. Hiçbir panel üst üste binmez.
+   */
+  private layoutTop() {
+    const v = this.victory;
+    if (window.innerWidth <= 900) {
+      v.style.left = v.style.width = '';
+      return;
+    }
+    const ui = parseFloat(getComputedStyle(this.root).getPropertyValue('--ui')) || 1;
+    const gap = 14;
+    const left = this.top.getBoundingClientRect().right + gap;
+    // Sağda menü ve olaylar düğmeleri; olaylar paneli açılınca çubuğun altına iner, sayaca değmez
+    const menu = (10 + 46 + 46) * ui + gap;
+    const right = window.innerWidth - menu;
+    const w = `${Math.max(0, right - left) / ui}px`;
+    const l = `${left}px`;
+    if (v.style.left !== l) v.style.left = l;
+    if (v.style.width !== w) v.style.width = w;
+  }
+
   /** Zafer sayacı: iki taraf karşılıklı çubuklar, ortada zafer noktaları. */
   private renderVictory() {
     const terr = this.sim.territory;
@@ -606,12 +675,14 @@ export class Hud {
 
   updateSelection(selected: ReadonlySet<number>) {
     if (selected.size === 0) {
-      const html = '<span class="muted empty">Takım seçilmedi — sol tık veya kutu seçimi</span>';
-      if (this.sel.innerHTML !== html) this.sel.innerHTML = html;
+      // Alan boş kalır: son kartlar yerinde durur, panel yumuşakça kaybolur (içerik silinirse solma görünmez)
       this.sel.classList.add('none');
+      this.root.classList.add('nosel');
+      this.selKey = '';
       return;
     }
-    this.sel.classList.remove('none');
+    if (this.sel.classList.contains('none')) this.sel.classList.remove('none');
+    if (this.root.classList.contains('nosel')) this.root.classList.remove('nosel');
     const w = this.sim.world;
     const ids = [...selected];
     const cards = ids
@@ -638,13 +709,29 @@ export class Hud {
     const btns = (missing ? `<button class="reinforce">Kayıp tamamla <kbd>T</kbd></button>` : '') + (canRetreat ? `<button class="retreat" title="Üsse koş: yolda yarı hasar, moral düşmez; üste can yenilenir">Geri çekil <kbd>R</kbd></button>` : '');
     const btn = btns ? `<div class="sbtns">${btns}</div>` : '';
     const html = `<div class="scards ${ids.length > 6 ? 'compact' : ''}">${cards}</div>${btn}`;
-    if (this.sel.innerHTML !== html) this.sel.innerHTML = html;
+    if (this.selHtml !== html) {
+      this.selHtml = html;
+      this.sel.innerHTML = html;
+    }
+    const key = ids.join(',');
+    if (key !== this.selKey) {
+      this.selKey = key;
+      this.sel.classList.remove('fresh');
+      void this.sel.offsetWidth;
+      this.sel.classList.add('fresh');
+      clearTimeout(this.freshTimer);
+      this.freshTimer = window.setTimeout(() => this.sel.classList.remove('fresh'), 500);
+    }
   }
 
   updateArmy(selected: ReadonlySet<number>) {
     const w = this.sim.world;
     const squads = this.sim.squads.filter((s) => s.faction === this.player && !s.destroyed);
-    if (squads.length === 0) { this.army.innerHTML = ''; return; }
+    if (squads.length === 0) {
+      this.armyHtml = '';
+      this.army.innerHTML = '';
+      return;
+    }
     const html = squads.map((s) => {
       const alive = s.members.filter((e) => w.alive[e]).length;
       const hpPct = (alive / s.type.size) * 100;
@@ -653,6 +740,9 @@ export class Hud {
       return `<div class="abtn ${sel} ${mcls}" data-id="${s.id}" title="${s.name} · ${alive}/${s.type.size}">
         ${unitIcon(s.type.id as UnitTypeId)}<div class="ahp"><div style="width:${hpPct}%"></div></div></div>`;
     }).join('');
-    if (this.army.innerHTML !== html) this.army.innerHTML = html;
+    if (this.armyHtml !== html) {
+      this.armyHtml = html;
+      this.army.innerHTML = html;
+    }
   }
 }

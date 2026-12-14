@@ -31,8 +31,9 @@ export class Minimap {
     this.tint.width = this.regions.w;
     this.tint.height = this.regions.h;
     const jump = (e: PointerEvent) => {
+      // Tuval CSS ile ölçeklenir (alt şeride göre büyür): tıklamayı tuval pikseline çevir
       const r = canvas.getBoundingClientRect();
-      const [x, z] = this.toWorld(e.clientX - r.left, e.clientY - r.top);
+      const [x, z] = this.toWorld(((e.clientX - r.left) * SIZE) / r.width, ((e.clientY - r.top) * SIZE) / r.height);
       onJump(x, z);
     };
     canvas.addEventListener('pointerdown', (e) => {

@@ -137,8 +137,7 @@ kbd { display: inline-block; min-width: 16px; text-align: center; background: #3
 .log .t { display: inline-block; width: 34px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11px; }
 
 /* Seçim kartları */
-#hud .sel { bottom: 10px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 540px); pointer-events: auto; padding: 6px 8px; }
-#hud .sel.none { padding: 5px 12px; font-size: 12px; background: rgba(26, 21, 15, 0.7); }
+#hud > .sel { bottom: 10px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 540px); pointer-events: auto; padding: 6px 8px; }
 .scards { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
 .scard { display: flex; gap: 7px; align-items: center; width: 168px; padding: 5px 7px; border-radius: 3px; background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(210, 171, 92, 0.25); border-left: 3px solid var(--osm); cursor: pointer; }
 .scard.biz { border-left-color: var(--biz); }
@@ -305,31 +304,31 @@ body.spectating #hud .prod .card { opacity: 0.45; pointer-events: none; }
 #hud .watch button:hover { border-color: var(--gold); }
 #hud .watch button.on { background: var(--gold-dim); color: #fff; }
 #hud .watch .speeds { display: inline-flex; gap: 2px; }
-body.spectating #hud .sel { display: none; }
+body.spectating #hud > .sel { display: none; }
 
 /* Dar ekranlar: paneller üst üste binmesin */
-@media (max-width: 1150px) {
+@media (max-width: 900px) {
   #hud .victory { top: auto; bottom: calc(22px + 192px * var(--ui)); left: 10px; transform: none; width: 300px; }
   #hud .victory .vmain { gap: 5px; padding: 5px 7px; }
   #hud .toasts { top: 64px; }
   #hud .log { width: 230px; }
   #hud .log .lines div:nth-child(n + 6) { display: none; }
-  #hud .sel { bottom: calc(22px + var(--prod-h, 192px) * var(--ui)); left: auto; right: 10px; transform: none; max-width: 312px; }
-  #hud .sel .scard { width: 143px; }
-  #hud .sel .scard .ico.unit { width: 24px; height: 24px; }
+  #hud > .sel { bottom: calc(22px + var(--prod-h, 192px) * var(--ui)); left: auto; right: 10px; transform: none; max-width: 312px; }
+  #hud > .sel .scard { width: 143px; }
+  #hud > .sel .scard .ico.unit { width: 24px; height: 24px; }
   #hud .watch { top: auto; bottom: calc(78px + 192px * var(--ui)); }
 }
 
 /* Arayüz boyutu (Ayarlar): paneller köşelerine göre ölçeklenir */
 #hud .top, #hud .watch { scale: var(--ui); transform-origin: top left; }
-#hud .log, #hud .menubtn { scale: var(--ui); transform-origin: top right; }
+#hud .log, #hud .menubtn, #hud .logbtn { scale: var(--ui); transform-origin: top right; }
 #hud .victory, #hud .toasts { scale: var(--ui); transform-origin: top center; }
-#hud .sel { scale: var(--ui); transform-origin: bottom center; }
+#hud > .sel { scale: var(--ui); transform-origin: bottom center; }
 #hud .prod { scale: var(--ui); transform-origin: bottom right; }
 #hud .minimap { scale: var(--ui); transform-origin: bottom left; }
-@media (max-width: 1150px) {
+@media (max-width: 900px) {
   #hud .watch, #hud .victory { transform-origin: bottom left; }
-  #hud .sel { transform-origin: bottom right; }
+  #hud > .sel { transform-origin: bottom right; }
 }
 #labels.off .squad-label { display: none; }
 
@@ -508,3 +507,268 @@ body.duelmode #hud .prod, body.duelmode #hud .victory, body.duelmode #hud .match
 .duelboardwrap h3 button[data-act="all"] { margin-left: auto; background: var(--gold-dim); color: #fff; border: 1px solid var(--gold); border-radius: 3px; padding: 3px 10px; font: 600 12px var(--serif); letter-spacing: 0; text-transform: none; }
 .duelboardwrap h3 button[data-act="close"] { margin-left: 4px; }
 .duelboardwrap h3 .dprog { font-size: 11px; letter-spacing: 0; text-transform: none; }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   Divan düzeni: üstte kaynak ve zafer çubuğu, altta tek parça komuta şeridi
+   (mini harita · seçim · üretim). Çerçeveler çini bordürü ve rumî baklava ile süslü;
+   oyuncunun tarafının rengi (bordo / mor) vurgu olarak işler.
+   ─────────────────────────────────────────────────────────────────────────── */
+:root {
+  --acc: var(--osm);
+  --acc-dark: var(--osm-dark);
+  /* Çini bordürü: ortada baklava, iki yanda ince cetvel ve inci */
+  --ornament: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='12'%3E%3Cpath d='M16 1.2l4.8 4.8-4.8 4.8-4.8-4.8z' fill='none' stroke='%23d2ab5c' stroke-width='1'/%3E%3Cpath d='M16 3.6l2.4 2.4-2.4 2.4-2.4-2.4z' fill='%23d2ab5c' opacity='.55'/%3E%3Cpath d='M0 6h9.5M22.5 6H32' stroke='%23d2ab5c' stroke-width='.7' opacity='.55'/%3E%3Ccircle cx='0' cy='6' r='1.3' fill='%23d2ab5c'/%3E%3Ccircle cx='32' cy='6' r='1.3' fill='%23d2ab5c'/%3E%3C/svg%3E");
+  --prod-w: 492px;
+  --map-w: 186px;
+}
+/* --prod-h #hud üzerinde güncellenir: şerit yüksekliği orada hesaplanmalı */
+#hud { --dock-h: max(206px, calc(var(--prod-h, 190px) + 16px)); --map-w: min(200px, calc(var(--dock-h) - 20px)); }
+#hud.biz { --acc: var(--biz); --acc-dark: var(--biz-dark); }
+
+/* Ortak kadife zemin: koyu ceviz, hafif ışık süzmesi */
+.topbar, .dock {
+  position: absolute; left: 0; right: 0;
+  background:
+    radial-gradient(ellipse 60% 140% at 50% 0%, rgba(210, 171, 92, 0.07), transparent 70%),
+    linear-gradient(180deg, rgba(40, 30, 21, 0.97), rgba(19, 14, 9, 0.97));
+}
+
+/* Üst çubuk */
+.topbar { top: 0; height: calc(60px * var(--ui)); pointer-events: none; border-bottom: 1px solid var(--gold-dim); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.6), 0 6px 18px rgba(0, 0, 0, 0.35); }
+.topbar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -13px; height: 12px; background: var(--ornament) repeat-x center / auto 12px; opacity: 0.55; filter: drop-shadow(0 1px 1px #000); }
+
+/* Alt komuta şeridi */
+.dock { bottom: 0; height: calc(var(--dock-h) * var(--ui)); pointer-events: none; background: none; }
+/*
+ * Şeridin zemini ayrı katmanda: takım seçili değilken orta bölüm (harita ile üretim arası) maskeyle şeffaflaşır,
+ * oyun alanı görünür. Bordür ve vurgu çizgisi de bu katmanda, böylece onlar da ortada kaybolur.
+ */
+@property --hole { syntax: '<number>'; inherits: true; initial-value: 1; }
+.dockbg {
+  position: absolute; left: 0; right: 0; top: -14px; bottom: 0;
+  --hl: calc((var(--map-w) + 22px) * var(--ui));
+  --hr: calc(100% - (var(--prod-w) + 16px) * var(--ui));
+  background:
+    radial-gradient(ellipse 60% 140% at 50% 14px, rgba(210, 171, 92, 0.07), transparent 70%) 0 14px / 100% calc(100% - 14px) no-repeat,
+    linear-gradient(180deg, rgba(40, 30, 21, 0.97), rgba(19, 14, 9, 0.97)) 0 14px / 100% calc(100% - 14px) no-repeat;
+  border-bottom: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 var(--hl), rgba(0, 0, 0, var(--hole)) calc(var(--hl) + 28px), rgba(0, 0, 0, var(--hole)) calc(var(--hr) - 28px), #000 var(--hr));
+  mask-image: linear-gradient(90deg, #000 var(--hl), rgba(0, 0, 0, var(--hole)) calc(var(--hl) + 28px), rgba(0, 0, 0, var(--hole)) calc(var(--hr) - 28px), #000 var(--hr));
+  transition: --hole 0.35s ease;
+}
+/* Üst kenar: altın çizgi, çini bordürü ve taraf renginde vurgu */
+.dockbg::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 12px; background: var(--ornament) repeat-x center / auto 12px; opacity: 0.6; }
+.dockbg::after { content: ''; position: absolute; left: 0; right: 0; top: 13px; height: 6px; border-top: 1px solid var(--gold-dim); background: linear-gradient(90deg, transparent, var(--acc) 20%, var(--acc) 80%, transparent) 0 3px / 100% 2px no-repeat; opacity: 0.9; }
+#hud.nosel .dockbg { --hole: 0; }
+#hud.nosel .dockem { opacity: 0; }
+.dockem { transition: opacity 0.35s ease; }
+.dockem { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -46%); color: var(--acc); opacity: 0.09; pointer-events: none; }
+.dockem .emblem { width: calc(150px * var(--ui)); height: calc(150px * var(--ui)); display: block; }
+
+/* Bölmeler: şeridin içinde gömme çerçeve, köşelerde altın köşebent */
+#hud .prod, #hud > .sel, #hud .army, #hud .log, #hud .tech, #hud .matchups, #hud .help, .minimap {
+  border-color: rgba(210, 171, 92, 0.45);
+}
+#hud .prod, #hud > .sel {
+  background:
+    linear-gradient(135deg, var(--gold) 0 5px, transparent 5px) top left / 12px 12px no-repeat,
+    linear-gradient(225deg, var(--gold) 0 5px, transparent 5px) top right / 12px 12px no-repeat,
+    linear-gradient(45deg, var(--gold) 0 5px, transparent 5px) bottom left / 12px 12px no-repeat,
+    linear-gradient(315deg, var(--gold) 0 5px, transparent 5px) bottom right / 12px 12px no-repeat,
+    linear-gradient(180deg, rgba(12, 9, 6, 0.55), rgba(12, 9, 6, 0.35));
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+/* Başlıklar: önünde rumî baklava, tarafın renginde */
+.panel h3::before { content: ''; width: 7px; height: 7px; flex: none; transform: rotate(45deg); background: var(--acc); box-shadow: 0 0 0 1px var(--gold); order: -1; }
+.panel h3 { color: var(--gold); }
+
+/* Kaynaklar: üst çubuğun içinde, kese gibi yan yana */
+#hud .top .row { gap: 6px; align-items: center; }
+.res { height: 32px; padding: 0 10px 0 7px; gap: 6px; background: linear-gradient(180deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.22)); border: 1px solid rgba(210, 171, 92, 0.28); border-radius: 16px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6); }
+.res .ico { width: 18px; height: 18px; }
+.res b { font: 700 16px var(--serif); font-variant-numeric: tabular-nums; }
+.res small { color: #b9d79a; font-weight: 600; }
+/* Kaynak kesesi: simge | üstte ad, altta miktar ve gelir */
+.res.asker, .res.akce, .res.barut { display: grid; grid-template-columns: auto auto auto; grid-template-rows: 12px 17px; column-gap: 5px; align-content: center; height: 34px; }
+.res.asker .ico, .res.akce .ico, .res.barut .ico { grid-row: 1 / 3; align-self: center; }
+.res .rlabel { grid-column: 2 / 4; font: 600 9px/12px var(--serif); letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); opacity: 0.85; }
+.res.asker b, .res.akce b, .res.barut b { line-height: 17px; }
+.res.asker small, .res.akce small, .res.barut small { line-height: 17px; align-self: end; }
+.res.pop, .res.time { height: 34px; }
+.res.asker .ico { color: #e9cf96; } .res.akce .ico { color: #e8e2c8; } .res.barut .ico { color: #c89e6c; }
+.res.pop small { color: var(--muted); font-weight: 400; }
+.res.time { margin-left: 2px; border-radius: 3px; }
+#hud .top .mobilize { position: absolute; top: calc(100% + 18px); left: 0; white-space: nowrap; background: rgba(26, 18, 10, 0.92); border: 1px solid rgba(240, 178, 90, 0.5); border-left-width: 3px; }
+
+/* Zafer sayacı: çubuğun ortasında; merkez canı altta sarkan kartuşta */
+.vside b { font-size: 18px; }
+.vside .emblem { width: 22px; height: 22px; filter: drop-shadow(0 1px 2px #000); }
+.vbar { height: 10px; border: 1px solid rgba(210, 171, 92, 0.35); }
+.pip { width: 13px; height: 13px; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6); }
+.victory .pips { gap: 7px; padding: 0 4px; }
+.hqrow { width: 330px; margin: 3px auto 0; padding: 0 6px; }
+.hqbar { height: 9px; border: 1px solid rgba(210, 171, 92, 0.25); }
+.vnote { margin-top: 17px; background: rgba(22, 16, 10, 0.8); border: 1px solid rgba(210, 171, 92, 0.18); font: italic 11.5px var(--serif); color: #d9c9a2; }
+
+/* Menü düğmesi çubuğun içinde */
+
+/* Seçim kartları */
+.scard { background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.25)); border-left-width: 3px; border-radius: 3px; }
+.scard .ico.unit { color: var(--gold); filter: drop-shadow(0 1px 1px #000); }
+.scard .pips i.on { background: #efe1bd; box-shadow: 0 0 3px rgba(239, 225, 189, 0.4); }
+.sel .retreat, .sel .reinforce { font: 600 12px var(--serif); letter-spacing: 0.04em; padding: 4px 14px; }
+
+/* Üretim kartları: tek sıra, iki satırlık ad, maliyet yan yana */
+#hud .prod, #hud .prod.wide { width: var(--prod-w); padding: 8px 10px 8px; }
+.prod .cards { gap: 5px; }
+.prod .card { padding: 15px 3px 5px; gap: 3px; min-height: 96px; justify-content: flex-start; background: linear-gradient(180deg, #3d261a, #24160e); border: 1px solid #7a5530; border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.08), 0 2px 4px rgba(0, 0, 0, 0.4); }
+.prod .card:hover:not(:disabled) { background: linear-gradient(180deg, #5a3520, #321e12); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--acc), 0 0 10px rgba(210, 171, 92, 0.35); }
+.prod .card .ico.unit { width: 30px; height: 30px; filter: drop-shadow(0 1px 2px #000); }
+.prod .card .nm { font: 600 10.5px/1.15 var(--serif); min-height: 24px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.prod .costs { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 5px; margin-top: auto; font-size: 10.5px; }
+.prod .card kbd { top: 3px; left: 3px; }
+.prod .market, .prod .gates { margin-top: 6px; }
+.prod .market .mlabel, .prod .gates .mlabel { width: 52px; }
+.prod .trade, .prod .gbtn { border-radius: 4px; }
+.prod .queue { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(210, 171, 92, 0.15); }
+.qitem { border-radius: 4px; }
+.qitem .qfill { background: linear-gradient(0deg, rgba(210, 171, 92, 0.5), rgba(210, 171, 92, 0.15)); }
+.prod .utip { bottom: calc(100% + 16px); }
+
+/* Ordu sütunu: sol kenarda, şeridin üstünde */
+.abtn { border-radius: 4px; border-color: rgba(210, 171, 92, 0.3); }
+.abtn.sel { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--acc), 0 0 8px rgba(210, 171, 92, 0.45); }
+
+/* Mini harita: çift çerçeve */
+.minimap { border: 2px solid var(--gold-dim); outline: 1px solid rgba(0, 0, 0, 0.7); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(210, 171, 92, 0.18), 0 4px 14px rgba(0, 0, 0, 0.6); border-radius: 2px; }
+
+/* Geniş ekran yerleşimi: her şey şeride hizalı */
+@media (min-width: 901px) {
+  #hud .top { top: calc(14px * var(--ui)); left: 12px; padding: 0; background: none; border: none; box-shadow: none; }
+  #hud .victory { top: calc(4px * var(--ui)); width: 470px; }
+  .vmain { background: none; border: none; box-shadow: none; padding: 2px 6px; }
+  #hud .menubtn { top: calc(11px * var(--ui)); width: 38px; height: 38px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #4a3a26, #1d150d); }
+  /* Harita şeritte dikey ortada; şerit kapılar satırıyla uzasa da en fazla 200 px */
+  .minimap { left: 12px; bottom: calc((var(--dock-h) - var(--map-w)) / 2 * var(--ui)); width: var(--map-w); height: var(--map-w); }
+  #hud .prod { right: 10px; bottom: 8px; }
+  #hud > .sel {
+    left: calc((var(--map-w) + 30px) * var(--ui)); bottom: 8px;
+    transform: none; max-width: none; height: calc(var(--dock-h) - 16px); transform-origin: bottom left;
+    width: calc((100vw - (var(--map-w) + var(--prod-w) + 52px) * var(--ui)) / var(--ui));
+    display: flex; flex-direction: column; justify-content: center; overflow-y: auto;
+  }
+  #hud .army { top: auto; bottom: calc((var(--dock-h) + 24px) * var(--ui)); transform: none; max-height: calc(100vh - (var(--dock-h) + 90px) * var(--ui)); }
+  /* Üst sıra: kaynaklar | zafer sayacı | olaylar | menü. Sayaç aradaki boşluğun ortasında, kimseye değmez */
+  #hud { --log-w: 290px; }
+  #hud .log { top: calc(72px * var(--ui)); right: 10px; width: var(--log-w); max-height: calc(48px + 7 * 19px); }
+  #hud .logbtn { top: calc(11px * var(--ui)); border-radius: 50%; background: radial-gradient(circle at 50% 35%, #4a3a26, #1d150d); }
+  /* Sol kenar ve genişlik Hud.layoutTop'ta hesaplanır (ölçek sonrası boşluğa tam oturur) */
+  #hud .victory { transform: none; transform-origin: top left; }
+  #hud .victory .vmain { max-width: 470px; margin: 0 auto; }
+  #hud .watch { top: calc(80px * var(--ui)); }
+  #hud .toasts { top: calc(110px * var(--ui)); }
+  /* Seferberlik etiketi izleme düğmesinin sağında, aynı hizada */
+  #hud .top .mobilize { top: calc(100% + 20px); left: 232px; }
+  #hud .tech { bottom: calc((var(--dock-h) + 20px) * var(--ui)); right: 10px; }
+}
+/* Dar ekranda (900 px ve altı) şerit ve çubuk yok: paneller eski köşe yerleşiminde */
+@media (max-width: 900px) {
+  .topbar, .dock { display: none; }
+  #hud .top { padding: 6px 10px; background: linear-gradient(180deg, rgba(43, 34, 25, 0.93), rgba(26, 21, 15, 0.93)); border: 1px solid var(--gold-dim); }
+  .vmain { background: linear-gradient(180deg, rgba(43, 34, 25, 0.93), rgba(26, 21, 15, 0.93)); border: 1px solid var(--gold-dim); }
+  #hud .prod, #hud .prod.wide { width: 400px; background: linear-gradient(180deg, rgba(43, 34, 25, 0.95), rgba(26, 21, 15, 0.95)); }
+  #hud > .sel { background: linear-gradient(180deg, rgba(43, 34, 25, 0.93), rgba(26, 21, 15, 0.93)); }
+  .hqrow { margin-top: 4px; }
+  .vnote { margin-top: 3px; }
+  #hud .watch { bottom: calc(100px + 192px * var(--ui)); }
+}
+body.duelmode #hud .topbar, body.duelmode #hud .dock { display: none; }
+/* Orta genişlikte kaynak çubuğu zafer sayacına değmesin: gelir yazısı gizlenir */
+@media (min-width: 901px) and (max-width: 1380px) {
+  .res small { display: none; }
+  #hud { --log-w: 240px; }
+}
+/* Ara genişlik (yaklaşık 13–14 inç dizüstü): şerit kalır, üretim ve mini harita biraz küçülür */
+@media (min-width: 901px) and (max-width: 1150px) {
+  :root { --prod-w: 432px; }
+  .prod .card { padding: 14px 2px 4px; min-height: 82px; }
+  .prod .card .ico.unit { width: 26px; height: 26px; }
+  #hud { --dock-h: max(186px, calc(var(--prod-h, 180px) + 16px)); --map-w: min(200px, calc(var(--dock-h) - 20px)); }
+  .prod .card .nm { font-size: 9.5px; }
+  .prod .costs { font-size: 9.5px; }
+  .scard { width: 150px; }
+}
+
+/* Basık üretim paneli: sıra kartların üstünde, kapılar tek satır */
+.prod .card { padding: 5px 3px 4px; min-height: 0; gap: 2px; }
+.prod .card .ico.unit { width: 26px; height: 26px; margin-top: 8px; }
+.prod .card .nm { min-height: 23px; }
+.prod .card .qn { position: absolute; top: 2px; right: 3px; font: 700 10px/14px var(--serif); color: #fff3d6; background: var(--acc); padding: 0 4px; border-radius: 7px; box-shadow: 0 0 0 1px var(--gold); }
+.prod .card .qn:empty { display: none; }
+.prod .card .qbar { position: absolute; left: 3px; right: 3px; bottom: 2px; height: 3px; border-radius: 2px; background: rgba(0, 0, 0, 0.5); overflow: hidden; opacity: 0; }
+.prod .card.building .qbar { opacity: 1; }
+.prod .card .qbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold-dim), var(--gold)); transition: width 0.3s linear; }
+.prod .card.queued { border-color: var(--gold); }
+.prod .market, .prod .gates { margin-top: 5px; }
+.prod .gbtn { flex-direction: row; justify-content: center; gap: 5px; padding: 3px 4px; }
+.prod .gbtn .gst::before { content: '·'; margin-right: 4px; color: var(--muted); }
+#hud { --dock-h: max(150px, calc(var(--prod-h, 150px) + 16px)); }
+@media (min-width: 901px) and (max-width: 1150px) {
+  #hud { --dock-h: max(150px, calc(var(--prod-h, 150px) + 16px)); }
+  .prod .card { padding: 5px 2px 4px; }
+  .prod .card .ico.unit { width: 24px; height: 24px; }
+}
+
+/* Seçim alanı: takım seçilmemişken boş; seçilince aşağıdan hafifçe süzülerek belirir */
+#hud > .sel { transition: opacity 0.28s ease, translate 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+#hud > .sel.none { opacity: 0; translate: 0 12px; pointer-events: none; transition-duration: 0.2s; }
+#hud > .sel.fresh .scard { animation: scard-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+#hud > .sel.fresh .scard:nth-child(2) { animation-delay: 0.03s; }
+#hud > .sel.fresh .scard:nth-child(3) { animation-delay: 0.06s; }
+#hud > .sel.fresh .scard:nth-child(4) { animation-delay: 0.09s; }
+#hud > .sel.fresh .scard:nth-child(n + 5) { animation-delay: 0.12s; }
+@keyframes scard-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) {
+  #hud > .sel, #hud > .sel.fresh .scard { transition: none; animation: none; }
+}
+
+/* Olaylar düğmesi (menünün solunda) ve kapalıyken biriken olay sayısı */
+#hud .logbtn { top: 10px; right: calc(10px + 46px * var(--ui)); width: 38px; height: 38px; padding: 0; display: grid; place-items: center; pointer-events: auto; cursor: pointer; color: var(--gold); }
+#hud .logbtn .ico { width: 20px; height: 20px; }
+#hud .logbtn:hover, #hud .logbtn.on { border-color: var(--gold); }
+#hud .logbtn.on { box-shadow: inset 0 0 0 1px var(--acc), 0 0 8px rgba(210, 171, 92, 0.4); }
+#hud .lbadge { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--acc); color: #fff; font: 700 10px/17px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px #1d150d; animation: lbadge-pop 0.3s ease-out; }
+@keyframes lbadge-pop { from { transform: scale(0.4); } to { transform: scale(1); } }
+#hud .log { pointer-events: auto; }
+#hud .log h3 { display: flex; align-items: center; }
+#hud .logx { order: 1; margin-left: 6px; background: none; border: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 0 2px; cursor: pointer; }
+#hud .logx:hover { color: var(--gold); }
+@media (max-width: 900px) {
+  #hud .log { top: calc(10px + 46px * var(--ui)); right: 10px; }
+}
+body.duelmode #hud .logbtn { display: none; }
+
+/*
+ * Üst çubuk: yarı saydam zemin (arkadaki savaş alanı süzülür), rakam ve etiketlerde Cinzel —
+ * Roma/Bizans yazıtlarından gelen başlık harfleri. Okunurluk için hafif gölge.
+ */
+:root { --title: 'Cinzel', var(--serif); }
+@media (min-width: 901px) {
+  .topbar {
+    background:
+      radial-gradient(ellipse 50% 160% at 50% 0%, rgba(210, 171, 92, 0.08), transparent 70%),
+      linear-gradient(180deg, rgba(26, 19, 12, 0.72), rgba(26, 19, 12, 0.38));
+    -webkit-backdrop-filter: blur(4px) saturate(0.9);
+    backdrop-filter: blur(4px) saturate(0.9);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  }
+  .res { background: rgba(10, 7, 4, 0.32); border-color: rgba(210, 171, 92, 0.32); box-shadow: inset 0 1px 0 rgba(255, 230, 180, 0.06); }
+}
+.res b, .vside b, .res.time b { font-family: var(--title); font-weight: 700; letter-spacing: 0.02em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); color: #f1e3c0; }
+.res b { font-size: 16px; }
+.res .rlabel { font-family: var(--title); font-weight: 600; font-size: 9.5px; letter-spacing: 0.16em; text-shadow: 0 1px 1px #000; }
+.res small { font-family: var(--title); font-weight: 600; letter-spacing: 0.02em; }
+.vside b { font-size: 19px; }
+.vside.osm b { color: #f3c9b6; } .vside.biz b { color: #ddd0f2; }
+.hqrow, .hqrow * { font-family: var(--title); letter-spacing: 0.14em; }

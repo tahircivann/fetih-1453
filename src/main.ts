@@ -1,3 +1,5 @@
+import '@fontsource/cinzel/600.css';
+import '@fontsource/cinzel/700.css';
 import * as THREE from 'three';
 import { SimpleAi } from './ai/simpleAi';
 import { SelectionController } from './input/selection';
@@ -158,7 +160,8 @@ scene.add(coverOverlay.mesh);
 const rts = new RtsCamera(canvas, { width: map.width, depth: map.depth });
 rts.height = 60;
 const home = sim.base(PLAYER);
-rts.lookAt(home.x, home.z + (PLAYER === 0 ? 18 : -18));
+// Alt komuta şeridi ekranın altını kapatır: merkez ekranın ortasına yakın açılsın
+rts.lookAt(home.x, home.z + (PLAYER === 0 ? 9 : -9));
 if (PLAYER === 1) rts.yaw = 0;
 if (duel) {
   // Dövüşü ortala, mesafe arttıkça uzaklaş (panel küçültülebilir)
