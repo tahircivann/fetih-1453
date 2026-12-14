@@ -188,7 +188,8 @@ export class Hud {
       b.addEventListener('click', (e) => {
         // Sayı rozetine tıklamak üretim değil iptal: kuyruktaki son birim çıkar
         if ((e.target as HTMLElement).closest('.qn')) this.onCancel(id);
-        else if (!b.classList.contains('off')) this.onProduce(id);
+        else if (b.classList.contains('off')) this.showNeed(b, id);
+        else this.onProduce(id);
       });
       // Sağ tık: o türden son sıradaki birimi iptal et
       b.addEventListener('contextmenu', (e) => {
@@ -222,7 +223,14 @@ export class Hud {
     root.querySelector('.helpkey')!.addEventListener('click', () => this.help.classList.toggle('hidden'));
     root.querySelector('.mbtn')!.addEventListener('click', () => this.matchups.classList.toggle('hidden'));
     root.querySelector('.mclose')!.addEventListener('click', () => this.matchups.classList.add('hidden'));
+    // Üretim kartı bilgisi kısa gelir; Shift basılıyken ayrıntılar (değerler, güçlü / zayıf) açılır
+    const full = (on: boolean) => this.root.classList.toggle('utipfull', on);
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Shift') full(false);
+    });
+    window.addEventListener('blur', () => full(false));
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'Shift') full(true);
       const i = HOTKEYS.indexOf(e.key.toUpperCase());
       if (i >= 0 && i < this.playerUnits.length && !e.ctrlKey && !e.metaKey) this.onProduce(this.playerUnits[i]);
       if (e.code === 'KeyT') this.onReinforce();
@@ -452,6 +460,60 @@ export class Hud {
       this.updateBadge();
     }
     this.renderLog();
+  }
+
+  private needTimer = 0;
+
+  /**
+   * Kaynak yetmeyen karta tıklanınca kartın üstünde balon: hangi kaynaktan ne kadar eksik
+   * ve şu anki gelirle yaklaşık kaç saniyede birikeceği.
+   */
+  private showNeed(card: HTMLElement, id: UnitTypeId) {
+    const f = this.sim.economy.factions[this.player];
+    const u = UNIT_TYPES[id];
+    const rows = RES.filter((k) => f.resources[k] < u.cost[k]).map((k) => {
+      const miss = Math.ceil(u.cost[k] - f.resources[k]);
+      const inc = f.income[k];
+      const eta = inc > 0 ? Math.ceil(miss / inc) : Infinity;
+      return { k, miss, eta };
+    });
+    const pop = this.sim.economy.population(this.sim.world, this.sim.squads, this.player);
+    const popFull = pop + u.size > POP_CAP;
+    const eta = Math.max(0, ...rows.map((r) => r.eta));
+    const lines = rows
+      .map((r) => `<div class="nrow">${ICONS[r.k]}<b>${r.miss}</b> ${RES_SHORT[r.k].toLowerCase()} eksik</div>`)
+      .join('');
+    const foot = popFull
+      ? `<div class="nfoot warn">Nüfus sınırı dolu (${pop}/${POP_CAP})</div>`
+      : rows.length && Number.isFinite(eta)
+        ? `<div class="nfoot">Şu anki gelirle ~${eta} sn</div>`
+        : rows.length
+          ? '<div class="nfoot warn">Bu kaynaktan gelir yok: noktaları tut ya da pazardan al</div>'
+          : '';
+    let pop$ = this.prod.querySelector<HTMLElement>('.needpop');
+    if (!pop$) {
+      pop$ = document.createElement('div');
+      pop$.className = 'needpop';
+      this.prod.appendChild(pop$);
+    }
+    pop$.innerHTML = `<div class="nhead">${u.name}</div>${lines}${foot}`;
+    // Kartın üstüne ortala (panel ölçekli: ekran pikselini panel pikseline çevir)
+    const pr = this.prod.getBoundingClientRect();
+    const cr = card.getBoundingClientRect();
+    const scale = pr.width / this.prod.offsetWidth || 1;
+    pop$.style.left = `${(cr.left + cr.width / 2 - pr.left) / scale}px`;
+    pop$.style.top = `${(cr.top - pr.top) / scale}px`;
+    pop$.classList.remove('show');
+    void pop$.offsetWidth;
+    pop$.classList.add('show');
+    card.classList.remove('shake');
+    void card.offsetWidth;
+    card.classList.add('shake');
+    clearTimeout(this.needTimer);
+    this.needTimer = window.setTimeout(() => {
+      pop$!.classList.remove('show');
+      card.classList.remove('shake');
+    }, 2600);
   }
 
   private setLogOpen(open: boolean) {

@@ -37,9 +37,9 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
     bad: 'Çok yavaş, 20 sn’de bir atar, yürüdükten sonra 5 sn kurulur, yakına atamaz; yaklaşan piyadeye karşı çaresiz, saçma menzilindeki Hafif Top mürettebatını biçer; bayrak alamaz',
   },
   sakaloz: {
-    role: 'Osmanlı hafif sahra topu. Hafif Top’tan hızlı yürür, 2 saniyede kurulur, daha ucuz ve çabuk üretilir; alanı daha dar, mürettebatı daha kırılgan. 30 m içinde saçma, 46 m’ye kadar gülle atar.',
-    good: 'Mancınık, uzaktan üstüne yürüyen Milis (saçma zırhsız piyadeyi biçer), yakındaki okçular; piyadenin peşinden gidip hattın yanında hızla mevzilenmek',
-    bad: 'Skutatoi (ağır zırh saçmaya dayanır), yakına sokulan Milis, uzaktan okçular; Hafif Top ve Arbaletli ile denk; sura az işler, bayrak alamaz',
+    role: 'Osmanlı hafif sahra topu, Hafif Top’un dengi. Hareket ettikten sonra 2 saniyede kurulur. 34 m içinde geniş bir alanı, 50 m’ye kadar daha dar bir alanı etkiler.',
+    good: 'Milis hücumunu biçer; Toksotes’i gülleyle döver, Mancınık’ı alt eder; Skutatoi’yi uzaktan karşılarsa çoğu zaman durdurur',
+    bad: 'Skutatoi yakına sokulursa (tek top durduramaz), Arbaletli ve Hafif Top ile denk; sura az işler, bayrak alamaz',
   },
   toksotes: {
     role: 'Ucuz menzilli destek. Okçu ile denk; sur üstünde ve mevzide en iyisidir.',
@@ -131,5 +131,6 @@ export function unitInfoHtml(id: UnitTypeId): string {
     <div class="utip-g"><span>Avı:</span> ${duel.beats}</div>
     <div class="utip-b"><span>Antisi:</span> ${duel.losesTo}</div>
     <div class="utip-n"><span>Güçlü:</span> ${info.good}</div>
-    <div class="utip-n"><span>Zayıf:</span> ${info.bad}</div>`;
+    <div class="utip-n"><span>Zayıf:</span> ${info.bad}</div>
+    <div class="utip-more">Ayrıntılar için <kbd>Shift</kbd> basılı tut</div>`;
 }

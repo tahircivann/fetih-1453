@@ -49,16 +49,12 @@ describe('Bizans hafif topu', () => {
 });
 
 describe('Osmanlı Şakaloz', () => {
-  it('Hafif Top’tan hareketli, ucuz ve çabuk; alanı dar, canı az; bayrak alamaz', async () => {
+  it('Hafif Top’un aynası: değerler, fiyat ve üretim süresi aynı; bayrak alamaz', async () => {
     const { UNIT_TYPES } = await import('../src/sim/content/units');
-    const s = UNIT_TYPES.sakaloz;
-    const h = UNIT_TYPES.hafifTop;
-    expect(s.faction).toBe(0);
-    expect(s.speed).toBeGreaterThan(h.speed);
-    expect(s.buildTicks).toBe(20 * 25);
-    expect(s.cost.akce + s.cost.asker + s.cost.barut).toBeLessThan(h.cost.akce + h.cost.asker + h.cost.barut);
-    expect(s.siege.splashRadius * s.siege.splashDamage).toBeLessThan(h.siege.splashRadius * h.siege.splashDamage);
-    expect(s.hp).toBeLessThan(h.hp);
+    const { id: _a, name: _b, faction, ...s } = UNIT_TYPES.sakaloz;
+    const { id: _c, name: _d, faction: _e, ...h } = UNIT_TYPES.hafifTop;
+    expect(faction).toBe(0);
+    expect(s).toEqual(h);
     expect(s.capture).toBe(0);
   });
 
