@@ -116,6 +116,8 @@ void main() {
  */
 const FRAG = /* glsl */ `
 #define MAX_POINTS ${MAX_POINTS}
+// Yok sayılan uzaklık: düşük hassasiyetli ekran kartlarında da (16 bit, en çok ~65000) taşmasın diye küçük tutulur
+#define BIG 5000.0
 uniform vec2 uPts[MAX_POINTS];
 // Her bayrağın taraflara aitliği (x nötr, y Osmanlı, z Bizans; 0–1, el değiştirirken kayar)
 uniform vec3 uW[MAX_POINTS];
@@ -133,16 +135,16 @@ void main() {
   // Üç taraf (nötr, Osmanlı, Bizans: x, y, z bileşenleri) için yumuşak (log-toplam-üs) uzaklık. Pikselin tarafı ve
   // karşı taraf bu yumuşak uzaklıklardan seçilir: sınırın iki yanında ve üç tarafın birleştiği noktalarda değer
   // kesintisiz kalır (kopuk çizgi parçası, çentik olmaz).
-  vec3 dm = vec3(1e9);
-  float dAny = 1e9;
+  vec3 dm = vec3(BIG);
+  float dAny = BIG;
   for (int i = 0; i < MAX_POINTS; i++) {
     if (i >= uCount) break;
     float d = length(p - uPts[i]);
     // Aitlik azaldıkça bayrak o taraf için uzaklaşmış sayılır: bölgesi küçülür ve söner (sınır kayar)
     vec3 W = uW[i];
     vec3 off = step(W, vec3(0.001));
-    // mix(1e9, d, m) kullanma: 32 bitte d 64 m'lik adımlara yuvarlanıyor, ince çizgi bırakıyordu
-    dm = min(dm, vec3(d) + (1.0 - W) * ${f(S.moveReach)} + off * 1e9);
+    // Taraf dışı bayrak BIG eklenerek yok sayılır (mix ile karıştırma: hassasiyet kaybı ince çizgi bırakıyordu)
+    dm = min(dm, vec3(d) + (1.0 - W) * ${f(S.moveReach)} + off * BIG);
     dAny = min(dAny, d);
   }
   vec3 sw = vec3(0.0), gx = vec3(0.0), gz = vec3(0.0);
@@ -160,15 +162,17 @@ void main() {
     sAny += wa; pulse += wa * uPulse[i];
   }
   pulse /= sAny;
-  vec3 has = step(vec3(1e-20), sw);
-  vec3 D = mix(vec3(1e9), dm - k * log(max(sw, vec3(1e-20))), has);
+  // Tarafın bayrağı varsa en yakınının ağırlığı 1'dir (sw ≥ 1); yoksa 0
+  vec3 has = step(vec3(0.5), sw);
+  vec3 swn = max(sw, vec3(1e-3));
+  vec3 D = has * (dm - k * log(swn)) + (vec3(1.0) - has) * BIG;
   // En yakın taraf (e1) ve en yakın karşı taraf (e2), tek sıcak vektör
   vec3 e1 = D.x <= D.y && D.x <= D.z ? vec3(1.0, 0.0, 0.0) : (D.y <= D.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
   // Karşı taraf: kalan iki taraf yumuşak karışımla (en yakını seçmek, ikisi eşit uzaklıktayken renkte ve eğimde
   // sıçrama yapıyor, nötr alanın ortasında kesik çizgi bırakıyordu)
-  vec3 Dm = D + e1 * 1e10;
+  vec3 Dm = D + e1 * BIG;
   float D2 = min(Dm.x, min(Dm.y, Dm.z));
-  if (D2 > 1e8) discard;
+  if (D2 > 0.5 * BIG) discard;
   vec3 w2 = (vec3(1.0) - e1) * has * exp(-(Dm - vec3(D2)) / k);
   float w2s = w2.x + w2.y + w2.z;
   w2 /= w2s;
@@ -176,7 +180,6 @@ void main() {
   // Uzaklık en yakın karşı tarafınki (zaten kesintisiz); yumuşak karışım yalnız eğim ve renk için. Karışımı
   // uzaklığa da katmak sınırı iki yanda da içeri çekip çizgiyi ikiye bölüyor, arada boşluk bırakıyordu
   float dOth = D2;
-  vec3 swn = max(sw, vec3(1e-20));
   vec3 cOwn = uGc[0] * e1.x + uGc[1] * e1.y + uGc[2] * e1.z;
   vec3 cOth = uGc[0] * w2.x + uGc[1] * w2.y + uGc[2] * w2.z;
   // Nötr tarafın dolgusu 0, sahiplilerinki 1
