@@ -251,9 +251,83 @@ export class SiegeRenderer {
     }
   }
 
+  /**
+   * Şakaloz: uzun ince, eskitilmiş tunç namlu; iki büyük parmaklı tekerlekli hafif kundak ve yere değen kuyruk.
+   * Namlu ağzında ve kuyrukta kabarık bilezikler, kulplar (yunus) ve yan muylular.
+   */
+  private makeSakaloz(root: THREE.Group, wood: THREE.MeshStandardMaterial) {
+    const bronze = new THREE.MeshStandardMaterial({ color: '#7d6a3c', metalness: 0.55, roughness: 0.55 });
+    const patina = new THREE.MeshStandardMaterial({ color: '#56664a', metalness: 0.3, roughness: 0.7 });
+    const iron = new THREE.MeshStandardMaterial({ color: '#3a3836', metalness: 0.5, roughness: 0.6 });
+    // Kundak: iki yan tahta, arkada yere inen kuyruk
+    for (const sx of [-0.22, 0.22]) {
+      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.32, 2.4), wood);
+      cheek.position.set(sx, 0.55, -0.45);
+      cheek.rotation.x = 0.2;
+      root.add(cheek);
+    }
+    const trail = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.5), wood);
+    trail.position.set(0, 0.12, -1.55);
+    root.add(trail);
+    // Dingil ve tekerlekler (jant + parmaklar + demir şerit)
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.15, 8), iron);
+    axle.rotation.z = Math.PI / 2;
+    axle.position.set(0, 0.55, 0.35);
+    root.add(axle);
+    for (const sx of [-0.5, 0.5]) {
+      const wheel = new THREE.Group();
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 6, 20), wood);
+      rim.rotation.y = Math.PI / 2;
+      wheel.add(rim);
+      const tire = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.02, 4, 20), iron);
+      tire.rotation.y = Math.PI / 2;
+      wheel.add(tire);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 10), wood);
+      hub.rotation.z = Math.PI / 2;
+      wheel.add(hub);
+      for (let i = 0; i < 8; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.92, 0.04), wood);
+        spoke.rotation.x = (i * Math.PI) / 8;
+        wheel.add(spoke);
+      }
+      wheel.position.set(sx, 0.55, 0.35);
+      root.add(wheel);
+    }
+    // Namlu: uzun ince tüp, ağızda kabarma, kuyrukta topuz, ortada yunus kulpları
+    const barrel = new THREE.Group();
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 2.6, 14), bronze);
+    tube.rotation.x = Math.PI / 2;
+    barrel.add(tube);
+    const bands: [number, number, THREE.Material][] = [[1.25, 0.18, bronze], [0.6, 0.17, patina], [-0.2, 0.2, patina], [-1.2, 0.23, bronze]];
+    for (const [z, r, mat] of bands) {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.1, 14), mat);
+      band.rotation.x = Math.PI / 2;
+      band.position.z = z;
+      barrel.add(band);
+    }
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), bronze);
+    knob.position.z = -1.42;
+    barrel.add(knob);
+    for (const sx of [-0.1, 0.1]) {
+      const dolphin = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.025, 6, 10, Math.PI), bronze);
+      dolphin.position.set(sx, 0.17, 0.05);
+      dolphin.rotation.y = Math.PI / 2;
+      barrel.add(dolphin);
+    }
+    const trunnion = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.52, 8), bronze);
+    trunnion.rotation.z = Math.PI / 2;
+    barrel.add(trunnion);
+    barrel.position.set(0, 0.78, 0.35);
+    barrel.rotation.x = -0.06;
+    root.add(barrel);
+    root.traverse((o) => (o.castShadow = true));
+    return { root, barrel, kind: 'sakaloz' };
+  }
+
   private makeGun(kind: string) {
     const root = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: '#5a3d22', roughness: 0.9 });
+    if (kind === 'sakaloz') return this.makeSakaloz(root, wood);
     if (kind === 'sahi' || kind === 'hafifTop') {
       // Hafif top: tekerlekli kundakta kısa, açık renk tunç namlu
       const light = kind === 'hafifTop';

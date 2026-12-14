@@ -7,7 +7,7 @@ import { unitIcon } from './icons';
  * Veri src/ui/duelData.ts'te; denge değişince `WRITE_DUELS=1 npx vitest run tests/duelData.test.ts` ile yeniden üretilir.
  */
 export const DUEL_GAMES = 40;
-export const OSM_UNITS = ['okcu', 'tufekci', 'azap', 'yeniceri', 'sahi'] as const satisfies readonly UnitTypeId[];
+export const OSM_UNITS = ['okcu', 'tufekci', 'azap', 'yeniceri', 'sahi', 'sakaloz'] as const satisfies readonly UnitTypeId[];
 export const BIZ_UNITS = ['toksotes', 'arbaletli', 'milis', 'skutatos', 'manganon', 'hafifTop'] as const satisfies readonly UnitTypeId[];
 type Osm = (typeof OSM_UNITS)[number];
 type Biz = (typeof BIZ_UNITS)[number];

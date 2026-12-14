@@ -36,6 +36,11 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
     good: 'Surlar ve kapı, Mancınık ve uzaktaki Hafif Top (karşı batarya: menzili daha uzun, güllesi mürettebatı ezer); hedefe nişan alması 5 sn sürer',
     bad: 'Çok yavaş, 20 sn’de bir atar, yürüdükten sonra 5 sn kurulur, yakına atamaz; yaklaşan piyadeye karşı çaresiz, saçma menzilindeki Hafif Top mürettebatını biçer; bayrak alamaz',
   },
+  sakaloz: {
+    role: 'Osmanlı hafif sahra topu. Hafif Top’tan hızlı yürür, 2 saniyede kurulur, daha ucuz ve çabuk üretilir; alanı daha dar, mürettebatı daha kırılgan. 30 m içinde saçma, 46 m’ye kadar gülle atar.',
+    good: 'Mancınık, uzaktan üstüne yürüyen Milis (saçma zırhsız piyadeyi biçer), yakındaki okçular; piyadenin peşinden gidip hattın yanında hızla mevzilenmek',
+    bad: 'Skutatoi (ağır zırh saçmaya dayanır), yakına sokulan Milis, uzaktan okçular; Hafif Top ve Arbaletli ile denk; sura az işler, bayrak alamaz',
+  },
   toksotes: {
     role: 'Ucuz menzilli destek. Okçu ile denk; sur üstünde ve mevzide en iyisidir.',
     good: 'Kuşatma mürettebatı, surdan savunma',

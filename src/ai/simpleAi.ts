@@ -78,7 +78,7 @@ export class SimpleAi {
     private issue: (command: Command) => void,
   ) {
     this.buildOrder =
-      faction === 1 ? ['milis', 'toksotes', 'skutatos', 'arbaletli', 'hafifTop', 'milis', 'toksotes', 'skutatos', 'arbaletli', 'manganon'] : ['azap', 'okcu', 'yeniceri', 'tufekci', 'sahi'];
+      faction === 1 ? ['milis', 'toksotes', 'skutatos', 'arbaletli', 'hafifTop', 'milis', 'toksotes', 'skutatos', 'arbaletli', 'manganon'] : ['azap', 'okcu', 'yeniceri', 'sakaloz', 'tufekci', 'sahi'];
   }
 
   update() {
@@ -208,7 +208,7 @@ export class SimpleAi {
     const infantry = this.sim.squads.filter((s) => s.faction === this.faction && !s.destroyed && !isSiegeUnit(s.type)).length;
     // Kuşatma silahı ancak onu koruyacak piyade varken
     // Hafif top piyadeye eşlik eder: daha az koruyucuyla da çıkar
-    const minInfantry = next === 'hafifTop' ? 3 : MIN_INFANTRY_FOR_SIEGE;
+    const minInfantry = next === 'hafifTop' || next === 'sakaloz' ? 3 : MIN_INFANTRY_FOR_SIEGE;
     const r = f.resources;
     // Barut birikmişse (Osmanlı) sırayı beklemeden Şahi: barutun asıl harcandığı yer kuşatma topu
     if (this.faction === 0 && r.barut >= UNIT_TYPES.sahi.cost.barut * SAHI_SURPLUS) next = 'sahi';
@@ -522,7 +522,7 @@ export class SimpleAi {
       return;
     }
     // Hafif top: çatışmadaki en yakın dost piyadenin ~18 m gerisine geç (hücumu yaklaşırken kır)
-    if (s.type.id === 'hafifTop') {
+    if (s.type.id === 'hafifTop' || s.type.id === 'sakaloz') {
       let ally: Squad | null = null;
       let allyD = 60;
       for (const o of this.ownSquads()) {

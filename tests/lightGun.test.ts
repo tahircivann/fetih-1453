@@ -47,3 +47,30 @@ describe('Bizans hafif topu', () => {
     expect(s.type.siege!.wallDamage).toBeLessThan(120);
   });
 });
+
+describe('Osmanlı Şakaloz', () => {
+  it('Hafif Top’tan hareketli, ucuz ve çabuk; alanı dar, canı az; bayrak alamaz', async () => {
+    const { UNIT_TYPES } = await import('../src/sim/content/units');
+    const s = UNIT_TYPES.sakaloz;
+    const h = UNIT_TYPES.hafifTop;
+    expect(s.faction).toBe(0);
+    expect(s.speed).toBeGreaterThan(h.speed);
+    expect(s.buildTicks).toBe(20 * 25);
+    expect(s.cost.akce + s.cost.asker + s.cost.barut).toBeLessThan(h.cost.akce + h.cost.asker + h.cost.barut);
+    expect(s.siege.splashRadius * s.siege.splashDamage).toBeLessThan(h.siege.splashRadius * h.siege.splashDamage);
+    expect(s.hp).toBeLessThan(h.hp);
+    expect(s.capture).toBe(0);
+  });
+
+  it('yaklaşan piyadeye saçma atar', () => {
+    const queue = new LocalCommandQueue();
+    const events: DomainEvent[] = [];
+    const sim = new Simulation(map, queue, { publish: (e) => events.push(e) }, 512, 3);
+    const gun = sim.addSquad('sakaloz', 'Şakaloz', 64, 52, 0, 1);
+    const foe = sim.addSquad('milis', 'Milis', 64, 75, 0, -1);
+    const hp0 = hpSum(sim, foe);
+    for (let i = 0; i < 20 * 12; i++) sim.step();
+    expect(events.some((e) => e.kind === 'TopAtesi' && e.squadId === gun.id)).toBe(true);
+    expect(hpSum(sim, foe)).toBeLessThan(hp0);
+  });
+});

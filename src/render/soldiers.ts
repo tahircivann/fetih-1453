@@ -166,7 +166,7 @@ function tailored(part: Part, x: number, rings: Section[], colors: string[], n =
 // Yakın plan için kıyafet işlemeleri ve yüz hatları. Tüm parçalar aynı ağda birleşir.
 function portraitDetails(id: UnitTypeId, look: Look): Geo[] {
   const B = Part.Body, H = Part.Head;
-  const ottoman = ['azap','okcu','sahi','yeniceri','tufekci'].includes(id);
+  const ottoman = ['azap','okcu','sahi','sakaloz','yeniceri','tufekci'].includes(id);
   const felt = id === 'yeniceri' || id === 'tufekci';
   const gold = ottoman ? '#e9b65b' : '#d1ae77';
   const hair = ottoman ? '#2c1b19' : '#513426';
@@ -501,6 +501,9 @@ function baseSpec(id: UnitTypeId, detail: boolean): ModelSpec {
       return { parts: [...dressedSoldier(id, detail, {coat:'#b32531', legs:'#233449', skirtBottom:.43}), ...sword()], aims: false, carryR: 0, carryL: 0 };
     case 'sahi':
       return { parts: [...uniform({ coat: '#9a3a2c', legs: '#6b5540', sleeves: '#cbb894', sash: '#cbb894' }), ...kulah('#a8322b')], aims: false, carryR: 0, carryL: 0 };
+    case 'sakaloz':
+      // Topçu neferi: kısa kaftan, kuşak, kırmızı külah
+      return { parts: [...uniform({ coat: '#8a2b2a', legs: '#3f4a5a', sleeves: '#d2c29c', sash: GOLD }), ...kulah('#9e2a2a')], aims: false, carryR: 0, carryL: 0 };
     case 'toksotes':
       return { parts: [...uniform({ coat: BYZ_PURPLE, legs: '#4a3b30', skirt: '#4a2670', sash: '#8a6a3c' }), ...leatherCap(), ...bow(), ...quiver()], aims: true, carryR: 0, carryL: AIM_ANGLE, bow: true };
     case 'arbaletli':

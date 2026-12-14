@@ -206,6 +206,16 @@ export const UNIT_TYPES = {
     // Yeniçeri'nin canı yüksek ve kolay kırılmadığı için çarpanı biraz büyük), sura az işler. Tek top hücumu durduramaz: Yeniçeri ağır kayıpla ele geçirir.
     siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 32, minRange: 5, indirect: false, scatter: 0.05, crew: 2, setupTicks: 20 * 2, lightMul: 1.9, heavyMul: 2.18, canisterRange: 34, roundShotRadius: 2.5, roundShotStaticMul: 1.7, staticMul: 1.25, firstShotTicks: 10 },
   },
+  sakaloz: {
+    id: 'sakaloz', name: 'Şakaloz', faction: Faction.Osmanli, size: 3, hp: 75, armor: 'hafif',
+    // Osmanlı hafif sahra topu: Hafif Top'tan hareketli, ucuz ve çabuk üretilir; alanı daha dar, mürettebatı daha kırılgan.
+    // Piyadenin peşinden gider, hücum hattının yanında hızla kurulur.
+    range: 46, cooldown: 20 * 4, accuracy: 0.8, damage: 0, damageType: 'mermi', suppression: 7,
+    projectile: 'gulle', projectileSpeed: 90, fireOnMove: false, salvo: false,
+    cost: { asker: 180, akce: 80, barut: 20 }, buildTicks: 20 * 25,
+    melee: SIDEARM, shield: false, capture: 0, speed: 1,
+    siege: { wallDamage: 45, splashRadius: 4, splashDamage: 31, minRange: 5, indirect: false, scatter: 0.05, crew: 2, setupTicks: 20 * 2, lightMul: 1.9, heavyMul: 2.18, canisterRange: 30, roundShotRadius: 2.2, roundShotStaticMul: 1.7, staticMul: 1.25, firstShotTicks: 20 },
+  },
 } satisfies Record<string, UnitType>;
 
 export type UnitTypeId = keyof typeof UNIT_TYPES;
