@@ -21,7 +21,7 @@ describe.skipIf(!process.env.WRITE_DUELS)('düello verisi', () => {
       }
     }
     const body = `// Otomatik üretildi: WRITE_DUELS=1 npx vitest run tests/duelData.test.ts (${new Date().toISOString().slice(0, 10)})
-// [Osmanlı galibiyeti / 8, galibin kalan canı %, ortalama süre sn]; sur önünde, yakın (25 m) ve uzak (50 m) başlangıç.
+// [Osmanlı galibiyeti / 40, galibin kalan canı %, ortalama süre sn]; sur önünde, yakın (25 m) ve uzak (50 m) başlangıç.
 export const DUEL_DATA: Record<'25' | '50', Record<string, Record<string, [number, number, number]>>> = ${JSON.stringify(data)};
 `;
     writeFileSync(new URL('../src/ui/duelData.ts', import.meta.url), body);

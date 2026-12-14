@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UNIT_TYPES, type UnitTypeId } from '../src/sim/content/units';
-import { BIZ_UNITS, duelWins, OSM_UNITS, preyAndCounters } from '../src/ui/matchups';
+import { BIZ_UNITS, DUEL_GAMES, duelWins, OSM_UNITS, preyAndCounters } from '../src/ui/matchups';
 import { unitInfoHtml } from '../src/ui/unitInfo';
 
 describe('av ve anti tablosu', () => {
@@ -9,7 +9,7 @@ describe('av ve anti tablosu', () => {
       for (const b of BIZ_UNITS) {
         const w = duelWins(o, b)!;
         expect(w).toBeGreaterThanOrEqual(0);
-        expect(w + duelWins(b, o)!).toBe(8);
+        expect(w + duelWins(b, o)!).toBe(DUEL_GAMES);
       }
   });
 

@@ -9,9 +9,9 @@ const osmanliWins = (a: string, b: string, n = 4) => {
 };
 
 describe('anti döngüsü', () => {
-  it('kurşun ve civata ağır piyadenin antisi', () => {
-    expect(osmanliWins('tufekci', 'skutatos')).toBeGreaterThanOrEqual(0.75);
+  it('kurşun kalkansız ağır piyadeyi deler, büyük kalkan kurşunu tutar', () => {
     expect(osmanliWins('yeniceri', 'arbaletli')).toBeLessThanOrEqual(0.25);
+    expect(osmanliWins('tufekci', 'skutatos')).toBeLessThanOrEqual(0.25);
   });
 
   it('ağır piyade hafif piyadeyi, hafif piyade menzilliyi yener', () => {

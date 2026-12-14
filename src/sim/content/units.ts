@@ -123,7 +123,7 @@ export const UNIT_TYPES = {
     range: 34, cooldown: 140, accuracy: 0.52, damage: 44, damageType: 'mermi', suppression: 4,
     projectile: 'kursun', projectileSpeed: 180, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 80, barut: 10 }, buildTicks: 20 * 25,
-    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: false, falloff: 0.4, capture: RANGED_CAPTURE,
+    melee: { damage: 10, cooldown: 28, skill: 0.5 }, shield: false, falloff: 0.4, capture: RANGED_CAPTURE,
     // Tahta siper: dururken oktan %68 az hasar ve baskı (arbaletlinin pavezi gibi): okçunun antisi
     pavise: 0.32,
   },
@@ -139,7 +139,7 @@ export const UNIT_TYPES = {
     range: 34, cooldown: 140, accuracy: 0.52, damage: 44, damageType: 'mermi', suppression: 4,
     projectile: 'civata', projectileSpeed: 60, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 90, barut: 0 }, buildTicks: 20 * 25,
-    melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: true, falloff: 0.4, capture: RANGED_CAPTURE,
+    melee: { damage: 10, cooldown: 28, skill: 0.5 }, shield: true, falloff: 0.4, capture: RANGED_CAPTURE,
     // Pavez: dururken oktan %68 az hasar ve baskı: okçunun antisi
     pavise: 0.32,
   },
@@ -155,7 +155,7 @@ export const UNIT_TYPES = {
     range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
     projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
     cost: { asker: 300, akce: 100, barut: 0 }, buildTicks: 20 * 26,
-    melee: { damage: 17, cooldown: 22, skill: 0.6 }, shield: false,
+    melee: { damage: 17, cooldown: 22, skill: 0.64 }, shield: false,
   },
   milis: {
     id: 'milis', name: 'Şehir Milisi', faction: Faction.Bizans, size: 7, hp: 100, armor: 'hafif',
@@ -212,10 +212,11 @@ export const MELEE_RANGED_RESIST = { damage: { delici: 0.9, mermi: 1, kesici: 1 
 
 /**
  * Kurşun ve arbalet civatası (menzilli birimin 'mermi' atışı) zırhı deler: ağır zırha daha çok işler,
- * zırhsız hedefi delip geçer (daha az). Tüfekçi ve Arbaletli ağır piyadeye karşı güçlü, hafif piyadeye zayıftır.
+ * zırhsız hedefi delip geçer (biraz az). Kalkanlı yakın dövüşçü kurşunu ayrıca kalkanla karşılar (combat.ts SHIELD_VS_BULLET):
+ * Skutatoi'nin büyük kalkanı Tüfekçi'yi yener; kalkansız Yeniçeri Arbaletli'ye yenilir.
  * Gülle ve taşın alan hasarı ARMOR_TABLE'ı kullanır.
  */
-export const SMALL_ARMS_ARMOR: Record<ArmorType, number> = { hafif: 0.5, orta: 1, agir: 1.05 };
+export const SMALL_ARMS_ARMOR: Record<ArmorType, number> = { hafif: 0.8, orta: 1, agir: 1.05 };
 
 /**
  * Menzilli atışta hasar türü × zırh çarpanı (kurşun / civata zırh deler).

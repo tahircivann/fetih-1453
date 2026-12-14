@@ -18,8 +18,8 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   tufekci: {
     role: 'Yaylım ateşli ağır piyade avcısı, siperli. Ceneviz Arbaletli ile denk; dururken siperinin arkasında oktan az etkilenir.',
-    good: 'Zırhlı hedefler (kurşun ağır zırhı deler), okçular (siper oku tutar, kurşun kalkansız okçuyu deler); göğüs göğüse de namlu dayayıp ateş eder',
-    bad: 'Milis hücumu (kurşun zırhsız piyadeyi delip geçer), Mancınık (eğik atış siperi aşar); yürürken siper korumaz ve ateş edemez; bayrağı yavaş alır',
+    good: 'Kalkansız zırhlı hedefler (kurşun Yeniçeri zırhını deler), okçular (siper oku tutar, kurşun kalkansız okçuyu deler); göğüs göğüse de namlu dayayıp ateş eder',
+    bad: 'Skutatoi (büyük kalkan kurşunu tutar), Milis hücumu (küçük kalkan ve dağınık koşu kurşunu azaltır; yakına gelirse namlu dayayarak durdurabilir), Mancınık (eğik atış siperi aşar); yürürken siper korumaz ve ateş edemez; bayrağı yavaş alır',
   },
   azap: {
     role: 'Ucuz, zırhsız hat piyadesi. Milis ile denk; sancak noktalarını hızlı alır.',
@@ -28,8 +28,8 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   yeniceri: {
     role: 'Ağır zırhlı seçkin piyade. Skutatoi ile denk; ağır zırh oka da kılıca da dayanır.',
-    good: 'Hafif piyade (Milis), okçular, hücum bonusuyla hattı yarmak; Hafif Top ile denk (saçmayı yiyip mürettebata ulaşabilirse kazanır)',
-    bad: 'Pahalı; kurşun ve civata ağır zırhını deler (Arbaletli); bayrağı normal hızda alır',
+    good: 'Hafif piyade (Milis), okçular, Skutatoi (kılıçta daha usta, kalkanlı hattı yarar; çekişmeli), hücum bonusuyla hattı yarmak; Hafif Top ile denk (saçmayı yiyip mürettebata ulaşabilirse kazanır)',
+    bad: 'Pahalı; kalkansız olduğu için kurşun ve civata ağır zırhını deler (Arbaletli); bayrağı normal hızda alır',
   },
   sahi: {
     role: 'Ağır kuşatma topu. Sura büyük hasar, düşman topçusuna ağır gülle (Hafif Top ve Mancınık mürettebatına 5 kat). Piyadeyi az sindirir.',
@@ -53,8 +53,8 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   skutatos: {
     role: 'Ağır zırhlı seçkin piyade. Yeniçeri ile denk; ağır zırh oka da kılıca da dayanır.',
-    good: 'Hafif piyade (Azap), Hafif Top gibi açıkta kalan mürettebat, hattı ve kapıyı tutmak',
-    bad: 'Pahalı; kurşun ve civata ağır zırhını deler (Tüfekçi); bayrağı normal hızda alır',
+    good: 'Hafif piyade (Azap), Tüfekçi (büyük kalkan kurşunu tutar), Hafif Top gibi açıkta kalan mürettebat, hattı ve kapıyı tutmak',
+    bad: 'Pahalı ve yavaş; Yeniçeri kılıçta daha usta (hafif üstün); bayrağı normal hızda alır',
   },
   hafifTop: {
     role: 'Saçma atan hafif top. Kısa menzilde geniş alana misket yayar; üstüne yürüyen her piyadeyi biçer, zırh misketi pek durdurmaz.',

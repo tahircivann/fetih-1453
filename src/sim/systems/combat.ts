@@ -39,11 +39,19 @@ const HEAVY_COVER_ACCURACY = 0.6;
 const HEAVY_COVER_DAMAGE = 0.5;
 const LIGHT_COVER_DAMAGE = 0.75;
 const ELEVATION_BONUS = 0.15;
-/** Göğüs göğüse yaylım (namlu dayayarak): kurşun ve civata dipten iki kat işler. */
+/** Göğüs göğüse yaylım (namlu dayayarak): kurşun ve civata dipten iki kat işler, ıskalamak zordur. */
 const POINT_BLANK_DAMAGE = 2;
-const POINT_BLANK_ACCURACY = 0.75;
+const POINT_BLANK_ACCURACY = 1;
 /** Kurşun ve civata ağır zırhlıyı sarsar: zırhını delen yaylım moralini daha çok kırar. */
 export const ARMOR_PIERCE_SUPPRESSION = 1.8;
+/**
+ * Kalkanlı yakın dövüşçü kurşunu kalkanla karşılar: hasar ve baskı azalır, zırh delinmez.
+ * Skutatoi'nin büyük kalkanı (skutarion) Azap ve Milis'in küçük kalkanından çok daha fazla tutar.
+ */
+export const SHIELD_VS_BULLET: Record<'hafif' | 'agir', { damage: number; suppression: number }> = {
+  hafif: { damage: 0.85, suppression: 1 },
+  agir: { damage: 0.6, suppression: 0.6 },
+};
 /** Takımın tamamının ölümü bu kadar moral eder: büyük takımda tek kayıp daha az sarsar. */
 const SQUAD_DEATH_MORALE = 50;
 
@@ -199,7 +207,9 @@ export class CombatSystem {
     const resist = rangedResist(target.type, t.damageType);
     // Pavez oka karşı korur, kurşun ve civatayı durdurmaz
     const pavise = t.damageType === 'delici' ? paviseMul(target) : 1;
-    let damage = t.damage * shotArmorMul(t.damageType, target.type.armor, isMeleeUnit(target.type)) * resist.damage * pavise * this.damageMul(s.faction, s.type.id);
+    const shielded = t.damageType === 'mermi' && target.type.shield && isMeleeUnit(target.type);
+    const shield = shielded ? SHIELD_VS_BULLET[target.type.armor === 'agir' ? 'agir' : 'hafif'] : { damage: 1, suppression: 1 };
+    let damage = t.damage * shotArmorMul(t.damageType, target.type.armor, isMeleeUnit(target.type)) * resist.damage * pavise * shield.damage * this.damageMul(s.faction, s.type.id);
     if (cover === Cover.Agir) damage *= HEAVY_COVER_DAMAGE;
     else if (cover === Cover.Hafif) damage *= LIGHT_COVER_DAMAGE;
     if (pointBlank) damage *= POINT_BLANK_DAMAGE;
@@ -230,7 +240,7 @@ export class CombatSystem {
       arriveTick: tick + flight,
       hit,
       damage,
-      suppression: t.suppression * resist.suppression * pavise * (t.damageType === 'mermi' && target.type.armor === 'agir' ? ARMOR_PIERCE_SUPPRESSION : 1) * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
+      suppression: t.suppression * resist.suppression * pavise * shield.suppression * (t.damageType === 'mermi' && target.type.armor === 'agir' && !shielded ? ARMOR_PIERCE_SUPPRESSION : 1) * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
     });
   }
 

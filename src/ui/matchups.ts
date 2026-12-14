@@ -6,7 +6,7 @@ import { unitIcon } from './icons';
  * Düello tablosu: sur önünde teke tek, 8 düello, yakın (25 m) ve uzak (50 m) başlangıç.
  * Veri src/ui/duelData.ts'te; denge değişince `WRITE_DUELS=1 npx vitest run tests/duelData.test.ts` ile yeniden üretilir.
  */
-export const DUEL_GAMES = 8;
+export const DUEL_GAMES = 40;
 export const OSM_UNITS = ['okcu', 'tufekci', 'azap', 'yeniceri', 'sahi'] as const satisfies readonly UnitTypeId[];
 export const BIZ_UNITS = ['toksotes', 'arbaletli', 'milis', 'skutatos', 'manganon', 'hafifTop'] as const satisfies readonly UnitTypeId[];
 type Osm = (typeof OSM_UNITS)[number];
@@ -15,7 +15,7 @@ export type DuelDist = '25' | '50';
 export const DUEL_DISTS: readonly DuelDist[] = ['25', '50'];
 export const DIST_LABEL: Record<DuelDist, string> = { '25': 'Yakın · 25 m', '50': 'Uzak · 50 m' };
 
-/** Osmanlı bakışıyla [galibiyet/8, galibin kalan canı %, süre sn]. */
+/** Osmanlı bakışıyla [galibiyet/40, galibin kalan canı %, süre sn]. */
 export type DuelCell = [number, number, number];
 export type DuelTable = Record<string, Record<string, DuelCell>>;
 
@@ -24,9 +24,15 @@ export const DUEL_WINS: Record<Osm, Record<Biz, number>> = Object.fromEntries(
   OSM_UNITS.map((a) => [a, Object.fromEntries(BIZ_UNITS.map((b) => [b, (DUEL_DATA['25'][a][b][0] + DUEL_DATA['50'][a][b][0]) / 2]))]),
 ) as Record<Osm, Record<Biz, number>>;
 
-/** Ortalamada bu kadar ve üstü galibiyet "yener", bu kadar ve altı "yenilir"; arası "denk". */
-const BEATS_AT = 5.5;
-const LOSES_AT = 2.5;
+/**
+ * Ortalamada bu kadar ve üstü galibiyet "avı", bu kadar ve altı "antisi"; arası "denk".
+ * Antiler yumuşak olduğu için "hafif üstün" ve "hafif zayıf" da sayılır.
+ */
+const BEATS_AT = 4.5;
+const LOSES_AT = 3.5;
+
+/** Ayna birimler (aynı değerler): aralarındaki fark zar gürültüsüdür, av ya da anti sayılmaz. Yeniçeri ile Skutatoi artık ayna değil. */
+const MIRROR: Partial<Record<UnitTypeId, UnitTypeId>> = { okcu: 'toksotes', toksotes: 'okcu', tufekci: 'arbaletli', arbaletli: 'tufekci', azap: 'milis', milis: 'azap' };
 
 /** a'nın b'ye karşı sonucu, a'nın bakışıyla (kazandığı/8, galibin kalan canı, süre). */
 export function duelCell(a: UnitTypeId, b: UnitTypeId, dist: DuelDist, table: DuelTable = DUEL_DATA[dist]): DuelCell | null {
@@ -55,7 +61,12 @@ export function preyAndCounters(id: UnitTypeId): { beats: UnitTypeId[]; losesTo:
   for (const e of enemiesOf(id)) {
     const w = duelWins(id, e);
     if (w === null) continue;
-    (w >= BEATS_AT ? beats : w <= LOSES_AT ? losesTo : even).push(e);
+    if (MIRROR[id] === e) {
+      even.push(e);
+      continue;
+    }
+    const w8 = (w * 8) / DUEL_GAMES;
+    (w8 >= BEATS_AT ? beats : w8 <= LOSES_AT ? losesTo : even).push(e);
   }
   return { beats, losesTo, even };
 }
@@ -69,7 +80,8 @@ export function preyCounterLines(id: UnitTypeId): { beats: string; losesTo: stri
 }
 
 /** Kademe: kazanma oranı ve galibin ne kadar hırpalandığı birlikte ("ezer" ile "zor yener" farklıdır). */
-export function duelTier(w: number, hp: number): { cls: string; label: string } {
+export function duelTier(wins: number, hp: number): { cls: string; label: string } {
+  const w = (wins * 8) / DUEL_GAMES; // eşikler 8 düello üzerinden
   if (w >= 7.5) return hp >= 65 ? { cls: 'w3', label: 'Ezer' } : { cls: 'w2', label: 'Yener' };
   if (w >= 5.5) return { cls: 'w2', label: 'Güçlü' };
   if (w >= 4.5) return { cls: 'w1', label: 'Hafif üstün' };

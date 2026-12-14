@@ -41,7 +41,10 @@ describe('birim dengesi', () => {
     expect(core('arbaletli')).toEqual(core('tufekci'));
     expect(core('toksotes')).toEqual(core('okcu'));
     expect(core('milis')).toEqual(core('azap'));
-    expect(core('skutatos')).toEqual(core('yeniceri'));
+    // Yeniçeri ile Skutatoi tek farkla eş: Skutatoi'nin büyük kalkanı kurşunu tutar, Yeniçeri kılıçta biraz daha ustadır
+    expect({ ...core('skutatos'), melee: { ...UNIT_TYPES.skutatos.melee, skill: 0 } }).toEqual({ ...core('yeniceri'), melee: { ...UNIT_TYPES.yeniceri.melee, skill: 0 } });
+    expect(UNIT_TYPES.yeniceri.melee.skill).toBeGreaterThan(UNIT_TYPES.skutatos.melee.skill);
+    expect(UNIT_TYPES.skutatos.shield && !UNIT_TYPES.yeniceri.shield).toBe(true);
   });
 
   it('Okçu = Toksotes, Azap = Milis, Yeniçeri = Skutatoi: menzil, zırh, yürürken isabet, bayrak gücü ve fiyat aynı', () => {
