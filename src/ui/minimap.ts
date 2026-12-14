@@ -86,7 +86,8 @@ export class Minimap {
       const own = state[region[k]].owner;
       const other = state[neighbor[k]].owner;
       const edge = own !== other ? Math.max(0, Math.min(1, TERRITORY_STYLE.minimapLineWidth - border[k])) : 0;
-      const c = rgb[own === -1 ? 2 : own];
+      // Nötrün yanındaki kenar da sahipli komşunun renginde (nötr renk açık; beyaz çizgi gibi görünüyordu)
+      const c = rgb[own === -1 ? (other === -1 ? 2 : other) : own];
       const o = k * 4;
       img.data[o] = c[0];
       img.data[o + 1] = c[1];
