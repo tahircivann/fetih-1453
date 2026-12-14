@@ -74,10 +74,14 @@ export interface SiegeStats {
   setupTicks?: number;
   /** Alan hasarının hafif zırhlı yakın dövüş piyadesine çarpanı (saçma: toplu hücum eden zırhsız piyadeyi biçer). */
   lightMul?: number;
+  /** Alan hasarının orta ve ağır zırhlı yakın dövüş piyadesine çarpanı (saçmaya karşı zırh az korur). */
+  heavyMul?: number;
   /** Sahaya çıktıktan sonra ilk atışa kadar bekleme (tick; varsayılan 60). */
   firstShotTicks?: number;
   /** Alan hasarının kuşatma silahı mürettebatına çarpanı (karşı batarya: top topu susturur). */
   siegeMul?: number;
+  /** Havan: yerinde duran menzilli takıma ve top mürettebatına ek çarpan (pavez ve siper eğik atışa karşı korumaz). */
+  staticMul?: number;
 }
 
 /** Kuşatma silahı mı? */
@@ -120,8 +124,8 @@ export const UNIT_TYPES = {
     projectile: 'kursun', projectileSpeed: 180, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 80, barut: 10 }, buildTicks: 20 * 25,
     melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: false, falloff: 0.4, capture: RANGED_CAPTURE,
-    // Tahta siper: dururken oktan %40 az hasar ve baskı (arbaletlinin pavezi gibi)
-    pavise: 0.6,
+    // Tahta siper: dururken oktan %68 az hasar ve baskı (arbaletlinin pavezi gibi): okçunun antisi
+    pavise: 0.32,
   },
   toksotes: {
     id: 'toksotes', name: 'Toksotes', faction: Faction.Bizans, size: 6, hp: 80, armor: 'hafif',
@@ -136,8 +140,8 @@ export const UNIT_TYPES = {
     projectile: 'civata', projectileSpeed: 60, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 90, barut: 0 }, buildTicks: 20 * 25,
     melee: { damage: 9, cooldown: 28, skill: 0.5 }, shield: true, falloff: 0.4, capture: RANGED_CAPTURE,
-    // Pavez: dururken oktan %40 az hasar ve baskı
-    pavise: 0.6,
+    // Pavez: dururken oktan %68 az hasar ve baskı: okçunun antisi
+    pavise: 0.32,
   },
   azap: {
     id: 'azap', name: 'Azap Ortası', faction: Faction.Osmanli, size: 7, hp: 100, armor: 'hafif',
@@ -174,15 +178,17 @@ export const UNIT_TYPES = {
     projectile: 'gulle', projectileSpeed: 70, fireOnMove: false, salvo: false,
     cost: { asker: 300, akce: 150, barut: 60 }, buildTicks: 20 * 35,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.5,
-    siege: { wallDamage: 420, splashRadius: 3, splashDamage: 60, minRange: 20, indirect: false, scatter: 0.04, crew: 2, setupTicks: 20 * 5, siegeMul: 3 },
+    siege: { wallDamage: 420, splashRadius: 3, splashDamage: 35, minRange: 20, indirect: false, scatter: 0.04, crew: 2, setupTicks: 20 * 5, siegeMul: 5 },
   },
   manganon: {
     id: 'manganon', name: 'Mancınık', faction: Faction.Bizans, size: 4, hp: 80, armor: 'hafif',
-    range: 55, cooldown: 20 * 22, accuracy: 0.6, damage: 0, damageType: 'mermi', suppression: 10,
+    // Eğik atış: sur arkasından, görüş hattı olmadan döver; pavez ve siper taşa işlemez (yerinde duran atıcıya ağır gelir).
+    // Şahi'nin menzili daha uzun ve güllesi mürettebatı ezer: topçu düellosunu Şahi kazanır.
+    range: 55, cooldown: 20 * 20, accuracy: 0.6, damage: 0, damageType: 'mermi', suppression: 10,
     projectile: 'tas', projectileSpeed: 28, fireOnMove: false, salvo: false,
     cost: { asker: 260, akce: 120, barut: 0 }, buildTicks: 20 * 30,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.6,
-    siege: { wallDamage: 120, splashRadius: 3.5, splashDamage: 28, minRange: 15, indirect: true, scatter: 0.08, crew: 2 },
+    siege: { wallDamage: 120, splashRadius: 4, splashDamage: 28, minRange: 15, indirect: true, scatter: 0.06, crew: 2, staticMul: 2 },
   },
   hafifTop: {
     id: 'hafifTop', name: 'Hafif Top', faction: Faction.Bizans, size: 3, hp: 80, armor: 'hafif',
@@ -190,8 +196,9 @@ export const UNIT_TYPES = {
     projectile: 'gulle', projectileSpeed: 90, fireOnMove: false, salvo: false,
     cost: { asker: 220, akce: 100, barut: 25 }, buildTicks: 20 * 28,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.8,
-    // Saçma: kısa menzilde geniş alana yayılan misket; piyade hücumunu kırar, sura az işler
-    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 32, minRange: 5, indirect: false, scatter: 0.05, crew: 2, lightMul: 2, firstShotTicks: 10 },
+    // Saçma: kısa menzilde geniş alana yayılan misket; üstüne yürüyen her piyadeyi biçer (zırh misketi pek durdurmaz;
+    // Yeniçeri'nin canı yüksek ve kolay kırılmadığı için çarpanı biraz büyük), sura az işler. Antisi uzaktan vuran okçu ve Şahi.
+    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 32, minRange: 5, indirect: false, scatter: 0.05, crew: 2, lightMul: 2.1, heavyMul: 2.4, firstShotTicks: 10 },
   },
 } satisfies Record<string, UnitType>;
 
@@ -201,14 +208,14 @@ export type UnitTypeId = keyof typeof UNIT_TYPES;
  * Yakın dövüş birimleri menzilli ateşe dayanıklıdır (kalkan duvarı, sık saf): ok ve civata hasarı
  * ile moral baskısı azalır. Böylece okçular hücum eden piyadeyi yolda eritemez.
  */
-export const MELEE_RANGED_RESIST = { damage: { delici: 0.6, mermi: 1, kesici: 1 } as Record<DamageType, number>, suppression: 0.65 };
+export const MELEE_RANGED_RESIST = { damage: { delici: 0.9, mermi: 1, kesici: 1 } as Record<DamageType, number>, suppression: 0.85 };
 
 /**
  * Kurşun ve arbalet civatası (menzilli birimin 'mermi' atışı) zırhı deler: ağır zırha daha çok işler,
  * zırhsız hedefi delip geçer (daha az). Tüfekçi ve Arbaletli ağır piyadeye karşı güçlü, hafif piyadeye zayıftır.
  * Gülle ve taşın alan hasarı ARMOR_TABLE'ı kullanır.
  */
-export const SMALL_ARMS_ARMOR: Record<ArmorType, number> = { hafif: 0.6, orta: 1, agir: 1.3 };
+export const SMALL_ARMS_ARMOR: Record<ArmorType, number> = { hafif: 0.5, orta: 1, agir: 1.05 };
 
 /**
  * Menzilli atışta hasar türü × zırh çarpanı (kurşun / civata zırh deler).
@@ -229,12 +236,17 @@ export function paviseMul(target: { type: UnitType; moving: boolean }): number {
 /** Menzilli isabette hedefin aldığı hasar / moral çarpanı. */
 export function rangedResist(target: UnitType, damageType: DamageType): { damage: number; suppression: number } {
   if (!isMeleeUnit(target)) return { damage: 1, suppression: 1 };
+  // Hafif piyade (Azap, Milis) zırhsızdır: ok ona tam işler; okçu hafif piyadenin antisidir
+  if (target.armor === 'hafif' && damageType === 'delici') return LIGHT_ARROW_RESIST;
   return { damage: MELEE_RANGED_RESIST.damage[damageType], suppression: MELEE_RANGED_RESIST.suppression };
 }
 
+/** Hafif piyadenin oka karşı çarpanı (ağır ve orta yakın dövüşçü MELEE_RANGED_RESIST'i kullanır). */
+export const LIGHT_ARROW_RESIST = { damage: 1.15, suppression: 1.3 };
+
 /** Hasar türü × zırh çarpanı. */
 export const ARMOR_TABLE: Record<DamageType, Record<ArmorType, number>> = {
-  delici: { hafif: 1, orta: 0.8, agir: 0.6 },
+  delici: { hafif: 1, orta: 0.8, agir: 0.75 },
   mermi: { hafif: 1, orta: 1, agir: 0.9 },
-  kesici: { hafif: 1, orta: 0.8, agir: 0.55 },
+  kesici: { hafif: 1, orta: 0.8, agir: 0.72 },
 };

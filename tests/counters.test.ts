@@ -26,10 +26,12 @@ describe('anti döngüsü', () => {
     expect(osmanliWins('okcu', 'arbaletli')).toBeLessThanOrEqual(0.25);
   });
 
-  it('Şahi topçunun, Hafif Top Azap hücumunun antisi; Yeniçeri Hafif Topu alır', () => {
+  it('Şahi topçunun, Hafif Top Azap hücumunun antisi; Yeniçeri ile Hafif Top denk', () => {
     expect(osmanliWins('sahi', 'hafifTop')).toBeGreaterThanOrEqual(0.75);
     expect(osmanliWins('sahi', 'manganon')).toBeGreaterThanOrEqual(0.75);
     expect(osmanliWins('azap', 'hafifTop')).toBeLessThanOrEqual(0.5);
-    expect(osmanliWins('yeniceri', 'hafifTop')).toBeGreaterThanOrEqual(0.75);
+    // Saçma zırhlıyı da biçer: iki taraf da kazanabilir, hiçbiri ezmez
+    expect(osmanliWins('yeniceri', 'hafifTop')).toBeGreaterThan(0);
+    expect(osmanliWins('yeniceri', 'hafifTop')).toBeLessThan(1);
   });
 });

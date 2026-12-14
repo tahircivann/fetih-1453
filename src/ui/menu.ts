@@ -122,6 +122,7 @@ export class Menu {
         <button data-act="watch">${ICONS.goz} Yapay zekâ savaşını izle</button>
         <button data-go="settings">${ICONS.ayar} Ayarlar</button>
         <button data-go="controls">Kontroller</button>
+        <button data-act="duel">Geliştirici: birim düellosu</button>
       </nav>
       <p class="mfoot muted">Prototip · arka planda iki yapay zekâ çarpışıyor</p>
       <p class="mfoot mver muted">${versionText()}</p>`;
@@ -312,6 +313,9 @@ export class Menu {
         return this.actions.onStart({ faction: this.faction, difficulty: this.difficulty });
       case 'watch':
         return this.actions.onStart({ faction: 0, difficulty: 'normal', watch: true });
+      case 'duel':
+        location.href = `${location.pathname}?duello`;
+        return;
       case 'resume':
         return this.actions.onResume();
       case 'restart':

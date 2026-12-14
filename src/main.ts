@@ -29,6 +29,7 @@ import { HASH_EVERY, NetCommandQueue, type NetClient, type OnlineEvent } from '.
 import { PeerGuest, PeerHost } from './net/peer';
 import { setSfxVolume, setMusicVolume, setMuted } from './audio/engine';
 import { DIFFICULTIES, QUALITY_PRESETS, SettingsStore, loadMatch, saveMatch, type MatchConfig } from './ui/settings';
+import { mountDuelPanel, parseDuel, setupDuel } from './dev/duelPanel';
 
 // --- Ses test paneli: ?ses parametresiyle açılır ---
 if (new URLSearchParams(location.search).has('ses')) {
@@ -38,12 +39,14 @@ if (new URLSearchParams(location.search).has('ses')) {
 // --- Maç kurulumu: ana menüden seçilen (oturumda saklı) ya da adres satırından (?basla, ?izle, ?taraf=1) ---
 const params = new URLSearchParams(location.search);
 const settings = new SettingsStore();
-let match: MatchConfig | null = loadMatch();
+/** Geliştirici düellosu (?duello=okcu:toksotes&mesafe=40&tohum=1): iki takım açık arazide, yapay zekâ yok. */
+const duelCfg = parseDuel(params);
+let match: MatchConfig | null = duelCfg ? null : loadMatch();
 if (!match && (params.has('basla') || params.has('izle') || params.has('taraf'))) {
   match = { faction: params.get('taraf') === '1' ? 1 : 0, difficulty: 'normal', watch: params.has('izle') };
 }
 /** Açılış ekranı: maç seçilmedi → arka planda iki yapay zekâ savaşır, üstte ana menü. */
-const titleMode = !match;
+const titleMode = !match && !duelCfg;
 const PLAYER = match?.faction ?? 0;
 const AI_FACTION = 1 - PLAYER;
 /** Çevrim içi maç: iki taraf da insan; emirler sunucudan turlar hâlinde gelir. */
@@ -54,14 +57,17 @@ const map = createLykosValley();
 const queue = new LocalCommandQueue();
 const listeners: ((e: DomainEvent) => void)[] = [];
 const net = onlineCfg ? new NetCommandQueue((id) => sim.squads[id]?.faction ?? -1) : null;
-const sim: Simulation = new Simulation(map, net ?? queue, { publish: (e) => listeners.forEach((l) => l(e)) });
+const sim: Simulation = duelCfg
+  ? new Simulation(map, queue, { publish: (e) => listeners.forEach((l) => l(e)) }, 256, duelCfg.seed)
+  : new Simulation(map, net ?? queue, { publish: (e) => listeners.forEach((l) => l(e)) });
 
-setupStandardMatch(sim);
+const duel = duelCfg ? setupDuel(sim, queue, duelCfg) : null;
+if (!duel) setupStandardMatch(sim);
 if (match && !match.watch && !onlineCfg) sim.economy.factions[AI_FACTION].incomeMul = DIFFICULTIES[match.difficulty].incomeMul;
 const ai = new SimpleAi(sim, AI_FACTION, (cmd) => queue.push(cmd, sim.tick + 1));
 // İzleme modu (?izle ya da HUD düğmesi): oyuncunun tarafını da yapay zekâ yönetir
 const playerAi = new SimpleAi(sim, PLAYER, (cmd) => queue.push(cmd, sim.tick + 1));
-let spectating = titleMode || !!match?.watch;
+let spectating = titleMode || !!match?.watch || !!duel;
 let speed = match?.watch ? 2 : 1;
 let paused = false;
 /** Oyuncu emirleri: izlerken (yapay zekâyla çakışmasın) ve duraklatılmışken yutulur. */
@@ -142,6 +148,11 @@ rts.height = 60;
 const home = sim.base(PLAYER);
 rts.lookAt(home.x, home.z + (PLAYER === 0 ? 18 : -18));
 if (PLAYER === 1) rts.yaw = 0;
+if (duel) {
+  // Dövüşü ortala, mesafe arttıkça uzaklaş (panel küçültülebilir)
+  rts.height = Math.max(50, duel.cfg.dist * 1.6);
+  rts.lookAt(64, 84);
+}
 if (titleMode) {
   rts.enabled = false;
   rts.height = 78;
@@ -389,6 +400,14 @@ window.addEventListener(
 let pointer = { x: 0, y: 0, moved: false };
 canvas.addEventListener('pointermove', (e) => (pointer = { x: e.clientX, y: e.clientY, moved: true }));
 
+const duelPanel = duel
+  ? mountDuelPanel(map, sim, duel, (n) => {
+      paused = n === 0;
+      speed = n || 1;
+    })
+  : null;
+if (duel) document.body.classList.add('duelmode');
+
 // --- Oyun döngüsü: sabit 20 Hz sim, değişken FPS render ---
 const STEP_MS = TICK_DT * 1000;
 let last = performance.now();
@@ -423,8 +442,10 @@ function frame(now: number) {
     if (paused) acc = 0;
     while (acc >= STEP_MS && steps < maxSteps) {
       const t0 = performance.now();
-      if (spectating) playerAi.update();
-      ai.update();
+      if (!duel) {
+        if (spectating) playerAi.update();
+        ai.update();
+      }
       sim.step();
       simMs = simMs * 0.9 + (performance.now() - t0) * 0.1;
       acc -= STEP_MS;
@@ -467,6 +488,7 @@ function frame(now: number) {
     hud.updateSelection(selection.selected);
     hud.updateArmy(selection.selected);
     minimap.update(rts.target.x, rts.target.z);
+    duelPanel?.update();
   }
   requestAnimationFrame(frame);
 }

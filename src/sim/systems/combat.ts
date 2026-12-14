@@ -33,7 +33,7 @@ export interface Projectile {
 }
 
 const RETARGET_INTERVAL = 10;
-const MOVING_ACCURACY = 0.6;
+export const MOVING_ACCURACY = 0.6;
 const SHAKEN_ACCURACY = 0.7;
 const HEAVY_COVER_ACCURACY = 0.6;
 const HEAVY_COVER_DAMAGE = 0.5;
@@ -43,7 +43,7 @@ const ELEVATION_BONUS = 0.15;
 const POINT_BLANK_DAMAGE = 2;
 const POINT_BLANK_ACCURACY = 0.75;
 /** Kurşun ve civata ağır zırhlıyı sarsar: zırhını delen yaylım moralini daha çok kırar. */
-const ARMOR_PIERCE_SUPPRESSION = 2.5;
+export const ARMOR_PIERCE_SUPPRESSION = 1.8;
 /** Takımın tamamının ölümü bu kadar moral eder: büyük takımda tek kayıp daha az sarsar. */
 const SQUAD_DEATH_MORALE = 50;
 

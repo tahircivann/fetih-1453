@@ -12,7 +12,7 @@ const DEFENSIVE_RANGE = 2.2;
 /** Saf yakın dövüş takımı hedefine bu mesafeden itibaren tek tek askerlere dağılır. */
 const ENGAGE_RANGE = 14;
 const CHARGE_SPEED = 2.4;
-const CHARGE_DAMAGE = 1.5;
+export const CHARGE_DAMAGE = 1.5;
 const CHARGE_MORALE = 2.5;
 const HIT_MORALE = 0.6;
 /**

@@ -12,11 +12,19 @@ const accuracyAt = (id: UnitTypeId, frac: number) => {
 };
 
 describe('birim dengesi', () => {
-  it('yakın dövüş birimleri ok ve kurşuna dayanıklı, menzilliler değil', () => {
-    for (const id of ['azap', 'milis', 'yeniceri', 'skutatos'] as const) {
+  it('ağır yakın dövüşçü oka dayanıklı, zırhsız hafif piyadeye ok sert işler; menzilliler dirençsiz', () => {
+    for (const id of ['yeniceri', 'skutatos'] as const) {
       const r = rangedResist(UNIT_TYPES[id], 'delici');
       expect(r.damage).toBeLessThan(1);
       expect(r.suppression).toBeLessThan(1);
+    }
+    // Okçu hafif piyadenin antisi: ok zırhsız Azap ve Milis'e tam (biraz fazla) işler, morali bozar
+    for (const id of ['azap', 'milis'] as const) {
+      const r = rangedResist(UNIT_TYPES[id], 'delici');
+      expect(r.damage).toBeGreaterThan(1);
+      expect(r.suppression).toBeGreaterThan(1);
+    }
+    for (const id of ['azap', 'milis', 'yeniceri', 'skutatos'] as const) {
       // Kurşun ve civata kalkanı deler: yalnız moral baskısı azalır
       expect(rangedResist(UNIT_TYPES[id], 'mermi').damage).toBe(1);
     }

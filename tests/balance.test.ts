@@ -8,6 +8,8 @@ import { LocalCommandQueue, Simulation } from '../src/sim/simulation';
 /** Denge ölçümü: BALANCE=1 npx vitest run tests/balance.test.ts — çok tohumlu yapay zekâ × yapay zekâ maçları. */
 const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
 const SEEDS = Number(env.SEEDS ?? 10);
+/** İlk tohum (SEED_FROM=11 SEEDS=10 → 11..20). */
+const SEED_FROM = Number(env.SEED_FROM ?? 1);
 const map = createLykosValley();
 
 export function runMatch(seed: number) {
@@ -78,7 +80,7 @@ export function runMatch(seed: number) {
 describe.skipIf(!env.BALANCE)('denge ölçümü', () => {
   it(`${SEEDS} tohum`, () => {
     const rows: ReturnType<typeof runMatch>[] = [];
-    for (let s = 1; s <= SEEDS; s++) rows.push(runMatch(s));
+    for (let s = SEED_FROM; s < SEED_FROM + SEEDS; s++) rows.push(runMatch(s));
     for (const r of rows) {
       console.log(
         `tohum ${String(r.seed).padStart(2)} · ${r.min.toFixed(1).padStart(4)} dk · kazanan ${r.winner} (${r.reason}) · sayaç ${r.victory} · ölen O${r.deaths[0]}/B${r.deaths[1]} · üretim O${r.built[0]}/B${r.built[1]} · ilk kan ${r.firstDeath.toFixed(1)} · gedik ${r.breaches}@${r.firstBreach.toFixed(1)} · bozgun ${r.routs} · ele geçirme ${r.captures} · kapı ${r.gateCloses}x${r.gateBroken ? ' kırık' : ''} · merdiven ${r.ladders} · surda O${r.mounts[0]}/B${r.mounts[1]} · zafer noktası O${r.held[0].join('/')} B${r.held[1].join('/')} · öndelik değişti ${r.leadChanges}x (son ${r.lastLeadChange.toFixed(1)} dk)`,

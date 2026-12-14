@@ -1,4 +1,7 @@
-import { isMeleeUnit, isSiegeUnit, MELEE_RANGED_RESIST, UNIT_TYPES, type UnitType, type UnitTypeId } from '../sim/content/units';
+import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, MELEE_RANGED_RESIST, rangedResist, shotArmorMul, UNIT_TYPES, type UnitType, type UnitTypeId } from '../sim/content/units';
+import { ARMOR_PIERCE_SUPPRESSION, MOVING_ACCURACY } from '../sim/systems/combat';
+import { CHARGE_DAMAGE } from '../sim/systems/melee';
+import { preyCounterLines } from './matchups';
 
 /** Üretim kartının üzerine gelince açılan bilgi: birim ne işe yarar, neye karşı güçlü / zayıf. */
 interface UnitInfo {
@@ -10,43 +13,43 @@ interface UnitInfo {
 const INFO: Record<UnitTypeId, UnitInfo> = {
   okcu: {
     role: 'Ucuz, hareketli menzilli destek. Toksotes ile denk.',
-    good: 'Diğer okçular, kuşatma mürettebatı; hücum eden piyadenin arkasından ilerleyerek ateş',
-    bad: 'Yakın dövüşçüler (oklara dayanıklılar), Arbaletli (pavez oku tutar, civata kalkansız okçuyu deler), Hafif Top; bayrağı yavaş alır',
+    good: 'Zırhsız hafif piyade (Milis: ok tam işler, morali çabuk bozulur), kuşatma mürettebatı; yürürken de atar',
+    bad: 'Skutatoi (ağır zırh oka dayanır), Arbaletli (pavez okun çoğunu tutar, civata kalkansız okçuyu deler); bayrağı yavaş alır',
   },
   tufekci: {
     role: 'Yaylım ateşli ağır piyade avcısı, siperli. Ceneviz Arbaletli ile denk; dururken siperinin arkasında oktan az etkilenir.',
     good: 'Zırhlı hedefler (kurşun ağır zırhı deler), okçular (siper oku tutar, kurşun kalkansız okçuyu deler); göğüs göğüse de namlu dayayıp ateş eder',
-    bad: 'Milis hücumu (kalkanlı hafif piyade), Hafif Top saçması; yürürken siper korumaz ve ateş edemez; bayrağı yavaş alır',
+    bad: 'Milis hücumu (kurşun zırhsız piyadeyi delip geçer), Mancınık (eğik atış siperi aşar); yürürken siper korumaz ve ateş edemez; bayrağı yavaş alır',
   },
   azap: {
-    role: 'Ucuz hat piyadesi. Milis ile denk; sancak noktalarını hızlı alır, oklara dayanıklıdır.',
-    good: 'Bayrak almak ve tutmak, okçuların üstüne yürümek, ilk hattı oluşturmak',
-    bad: 'Yeniçeri ve Skutatos gibi seçkin piyade',
+    role: 'Ucuz, zırhsız hat piyadesi. Milis ile denk; sancak noktalarını hızlı alır.',
+    good: 'Arbaletli ve topçunun üstüne yürümek (civata zırhsıza az işler), bayrak almak ve tutmak',
+    bad: 'Skutatoi (seçkin ağır piyade), Toksotes (ok zırhsıza tam işler, moral bozar), Hafif Top saçması',
   },
   yeniceri: {
     role: 'Ağır zırhlı seçkin piyade. Skutatoi ile denk; ağır zırh oka da kılıca da dayanır.',
-    good: 'Hafif piyade (Milis), Hafif Top mürettebatı, hücum bonusuyla hattı yarmak',
+    good: 'Hafif piyade (Milis), okçular, hücum bonusuyla hattı yarmak; Hafif Top ile denk (saçmayı yiyip mürettebata ulaşabilirse kazanır)',
     bad: 'Pahalı; kurşun ve civata ağır zırhını deler (Arbaletli); bayrağı normal hızda alır',
   },
   sahi: {
-    role: 'Ağır kuşatma topu. Sura büyük hasar, düşman topçusuna ağır gülle (Hafif Top ve Mancınık mürettebatına 3 kat). Piyadeyi az sindirir.',
-    good: 'Surlar ve kapı, Hafif Top ve Mancınık (karşı batarya), yerinde duran kümeler',
-    bad: 'Çok yavaş, 20 sn’de bir atar, yürüdükten sonra 5 sn kurulur, yakına atamaz; hücum eden piyade (Milis), bayrak alamaz',
+    role: 'Ağır kuşatma topu. Sura büyük hasar, düşman topçusuna ağır gülle (Hafif Top ve Mancınık mürettebatına 5 kat). Piyadeyi az sindirir.',
+    good: 'Surlar ve kapı, Hafif Top ve Mancınık (karşı batarya: menzili daha uzun, güllesi mürettebatı ezer)',
+    bad: 'Çok yavaş, 20 sn’de bir atar, yürüdükten sonra 5 sn kurulur, yakına atamaz; yaklaşan piyadeye karşı çaresiz, bayrak alamaz',
   },
   toksotes: {
     role: 'Ucuz menzilli destek. Okçu ile denk; sur üstünde ve mevzide en iyisidir.',
-    good: 'Kuşatma mürettebatı, diğer okçular, surdan savunma',
-    bad: 'Yakın dövüşçüler (oklara dayanıklılar), Tüfekçi (siper oku tutar, kurşun kalkansız okçuyu deler); bayrağı yavaş alır',
+    good: 'Zırhsız hafif piyade (Azap), kuşatma mürettebatı, surdan savunma',
+    bad: 'Yeniçeri (ağır zırh oka dayanır), Tüfekçi (siper okun çoğunu tutar, kurşun kalkansız okçuyu deler); bayrağı yavaş alır',
   },
   arbaletli: {
     role: 'Yaylım ateşli ağır piyade avcısı, pavezli. Tüfekçi ile denk; dururken pavezinin arkasında oktan az etkilenir. Barut istemez.',
     good: 'Zırhlı hedefler (civata ağır zırhı deler), okçular (pavez oku tutar, civata kalkansız okçuyu deler)',
-    bad: 'Azap hücumu, Hafif Top ve Şahi ateşi; yürürken pavez korumaz ve ateş edemez; bayrağı yavaş alır',
+    bad: 'Azap hücumu (civata zırhsız piyadeyi delip geçer), Şahi ateşi; yürürken pavez korumaz ve ateş edemez; bayrağı yavaş alır',
   },
   milis: {
-    role: 'Şehrin yerlisi, ucuz hat piyadesi. Azap ile denk; sancak noktalarını hızlı alır, oklara dayanıklıdır.',
-    good: 'Köprülere ilk varmak, bayrak almak ve geri almak, okçuların üstüne yürümek',
-    bad: 'Yeniçeri ve Skutatos gibi seçkin piyade',
+    role: 'Şehrin yerlisi, ucuz ve zırhsız hat piyadesi. Azap ile denk; sancak noktalarını hızlı alır.',
+    good: 'Tüfekçi ve topçunun üstüne yürümek (kurşun zırhsıza az işler), köprülere ilk varmak, bayrak almak',
+    bad: 'Yeniçeri (seçkin ağır piyade), Okçu (ok zırhsıza tam işler, moral bozar)',
   },
   skutatos: {
     role: 'Ağır zırhlı seçkin piyade. Yeniçeri ile denk; ağır zırh oka da kılıca da dayanır.',
@@ -54,35 +57,74 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
     bad: 'Pahalı; kurşun ve civata ağır zırhını deler (Tüfekçi); bayrağı normal hızda alır',
   },
   hafifTop: {
-    role: 'Saçma atan hafif top. Kısa menzilde geniş alana misket yayar; piyade hücumunu yaklaşırken kırar.',
-    good: 'Azap hücumunu yaklaşırken kırar (saçma zırhsız piyadeyi biçer); toplu duran tüfekçi',
-    bad: 'Yeniçeri (zırhı saçmaya dayanır), Şahi, okçu (menzili uzun, mürettebatı vurur); sura az işler, bayrak alamaz',
+    role: 'Saçma atan hafif top. Kısa menzilde geniş alana misket yayar; üstüne yürüyen her piyadeyi biçer, zırh misketi pek durdurmaz.',
+    good: 'Azap hücumunu ezer; Yeniçeri ile denk; uzaktan yaklaşan tüfekçiyi yürürken vurur',
+    bad: 'Okçu (menzili uzun, mürettebatı topun erişemediği yerden vurur), Şahi (karşı batarya), yakına kadar gelmiş tüfekçi; sura az işler, bayrak alamaz',
   },
   manganon: {
-    role: 'Eğik atışlı mancınık. Görüş hattı gerekmez; sur arkasından düşman kümelerini döver.',
-    good: 'Sur önünde toplanan düşman, kuşatma topları, moral baskısı',
-    bad: 'Sura hasarı düşük, yavaş, yakına atamaz; bayrak alamaz',
+    role: 'Eğik atışlı mancınık. Görüş hattı gerekmez; sur arkasından, sur önünde toplanan düşmanı döver. Açık arazi düellosu için değil.',
+    good: 'Sur önünde yerinde duran atıcılar (pavez ve siper taşa işlemez, 2 kat), toplu piyade, moral baskısı',
+    bad: 'Şahi (daha uzun menzil, ağır gülle), yaklaşan her piyade; sura hasarı düşük, yavaş, yakına atamaz; bayrak alamaz',
   },
 };
 
 const ARMOR: Record<string, string> = { hafif: 'hafif', orta: 'orta', agir: 'ağır' };
+const PROJECTILE: Record<string, string> = { ok: 'ok', kursun: 'kurşun', civata: 'civata', gulle: 'gülle', tas: 'taş' };
 const fmt = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+const pct = (n: number) => `%${Math.round(n * 100)}`;
+const sec = (ticks: number) => `${fmt(ticks / 20)} sn`;
+const mul = (n: number) => `×${fmt(n)}`;
+
+/** Ayrıntılı değerler: saldırı, alan saldırısı, savunma, hareket. Hepsi birim tanımından ve savaş sabitlerinden hesaplanır. */
+function detailRows(u: UnitType): [string, string][] {
+  const rows: [string, string][] = [];
+  const melee = isMeleeUnit(u);
+  if (isSiegeUnit(u)) {
+    const g = u.siege;
+    rows.push(['Menzil', `${g.minRange}–${u.range} m${g.indirect ? ' · eğik atış (görüş hattı gerekmez)' : ''}`]);
+    rows.push(['Atış', `${sec(u.cooldown)}’de bir ${PROJECTILE[u.projectile]} · isabet ${pct(u.accuracy)}${g.firstShotTicks ? ` · sahaya çıkınca ilk atış ${sec(g.firstShotTicks)}` : ''}`]);
+    const extra = [g.lightMul ? `hafif piyadeye ${mul(g.lightMul)}` : '', g.heavyMul ? `ağır piyadeye ${mul(g.heavyMul)}` : '', g.siegeMul ? `topçu mürettebatına ${mul(g.siegeMul)}` : '', g.staticMul ? `yerinde duran atıcıya ${mul(g.staticMul)}` : ''].filter(Boolean).join(' · ');
+    rows.push(['Alan saldırısı', `${g.splashDamage} hasar, ${fmt(g.splashRadius)} m yarıçap · moral ${fmt(u.suppression)}${extra ? ' · ' + extra : ''}`]);
+    rows.push(['Sura', `${g.wallDamage} hasar`]);
+    if (g.setupTicks) rows.push(['Kurulma', `yürüdükten sonra ${sec(g.setupTicks)}`]);
+  } else if (!melee) {
+    const pierce = u.damageType === 'mermi' ? ` · ağır zırha ${mul(shotArmorMul('mermi', 'agir'))}, moral ${mul(ARMOR_PIERCE_SUPPRESSION)}` : '';
+    rows.push(['Menzil', `${u.range} m · uzakta isabet ${pct(u.falloff ?? 0.4)}’e kadar düşer`]);
+    rows.push(['Saldırı', `${u.damage} hasar (${PROJECTILE[u.projectile]}) · isabet ${pct(u.accuracy)} · ${sec(u.cooldown)}’de bir${u.salvo ? ' · yaylım' : ''}${pierce}`]);
+    rows.push(['Yürürken', u.fireOnMove ? `atar (isabet ${mul(u.moveAccuracy ?? MOVING_ACCURACY)})` : 'atamaz']);
+    rows.push(['Moral baskısı', `isabet başına ${fmt(u.suppression)}`]);
+    rows.push(['Yakın dövüş', `${u.melee.damage} hasar · ${sec(u.melee.cooldown)}’de bir · beceri ${pct(u.melee.skill)}`]);
+  } else {
+    rows.push(['Saldırı', `yakın dövüş ${u.melee.damage} hasar · ${sec(u.melee.cooldown)}’de bir · beceri ${pct(u.melee.skill)}`]);
+    rows.push(['Hücum', `koşarak çarpınca ilk darbe ${mul(CHARGE_DAMAGE)}`]);
+  }
+  // Savunma: her silahtan alınan hasar çarpanı (zırh × yakın dövüşçünün menzilli direnci × pavez)
+  const ok = ARMOR_TABLE.delici[u.armor] * rangedResist(u, 'delici').damage;
+  const shot = shotArmorMul('mermi', u.armor, melee) * rangedResist(u, 'mermi').damage;
+  rows.push(['Savunma', `${u.size} asker × ${u.hp} can · ${ARMOR[u.armor]} zırh`]);
+  rows.push(['Alınan hasar', `ok ${mul(ok)} · kurşun/civata ${mul(shot)} · gülle/saçma ${mul(ARMOR_TABLE.mermi[u.armor])} · kılıç ${mul(ARMOR_TABLE.kesici[u.armor])}`]);
+  const shields: string[] = [];
+  if (melee) shields.push(`oktan moral kaybı ${pct(1 - MELEE_RANGED_RESIST.suppression)} az`);
+  if (u.pavise !== undefined) shields.push(`${u.shield ? 'pavez' : 'siper'}: dururken oktan ${pct(1 - u.pavise)} az hasar ve moral kaybı`);
+  if (shields.length) rows.push(['Koruma', shields.join(' · ')]);
+  const cap = u.capture ?? 1;
+  rows.push(['Hareket', `hız ${mul(u.speed ?? 1)} · bayrak ${cap === 0 ? 'alamaz' : cap === 1 ? 'normal hızda alır' : `${mul(cap)} hızla alır`}`]);
+  return rows;
+}
 
 /** Kartın bilgi kutusu (HTML). Sayılar birim tanımından gelir, böylece denge değişince metin eskimez. */
 export function unitInfoHtml(id: UnitTypeId): string {
   const u: UnitType = UNIT_TYPES[id];
   const info = INFO[id];
-  const stats: string[] = [`${u.size} asker × ${u.hp} can`, `${ARMOR[u.armor]} zırh`];
-  if (isSiegeUnit(u)) stats.push(`menzil ${u.siege.minRange}–${u.range} m`, `sura ${u.siege.wallDamage} hasar`);
-  else if (!isMeleeUnit(u)) stats.push(`menzil ${u.range} m`, `${fmt(u.cooldown / 20)} sn’de bir atış${u.salvo ? ' (yaylım)' : ''}`);
-  else stats.push(`yakın dövüş ${u.melee.damage} hasar`, `oktan %${Math.round((1 - MELEE_RANGED_RESIST.damage.delici) * 100)} az hasar`);
-  const cap = u.capture ?? 1;
-  if (cap !== 1) stats.push(cap === 0 ? 'bayrak alamaz' : cap === 0.5 ? 'bayrağı yarı hızla alır' : cap < 1 ? `bayrağı ${fmt(cap)} hızla alır` : `bayrağı ${fmt(cap)} kat hızlı alır`);
-  if (u.pavise !== undefined) stats.push(`dururken %${Math.round((1 - u.pavise) * 100)} az menzilli hasar`);
-  if (isSiegeUnit(u) && u.siege.setupTicks) stats.push(`kurulma ${fmt(u.siege.setupTicks / 20)} sn`);
+  const duel = preyCounterLines(id);
+  const rows = detailRows(u)
+    .map(([k, v]) => `<div class="utip-r"><span>${k}</span><span>${v}</span></div>`)
+    .join('');
   return `<div class="utip-h"><b>${u.name}</b><span>${Math.round(u.buildTicks / 20)} sn</span></div>
     <p>${info.role}</p>
-    <div class="utip-s">${stats.join(' · ')}</div>
-    <div class="utip-g"><span>Güçlü:</span> ${info.good}</div>
-    <div class="utip-b"><span>Zayıf:</span> ${info.bad}</div>`;
+    <div class="utip-d">${rows}</div>
+    <div class="utip-g"><span>Avı:</span> ${duel.beats}</div>
+    <div class="utip-b"><span>Antisi:</span> ${duel.losesTo}</div>
+    <div class="utip-n"><span>Güçlü:</span> ${info.good}</div>
+    <div class="utip-n"><span>Zayıf:</span> ${info.bad}</div>`;
 }

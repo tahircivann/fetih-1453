@@ -36,8 +36,11 @@ export interface SiegeShot {
   indirect: boolean;
   /** Hafif zırhlı yakın dövüş piyadesine (Azap, Milis) alan hasarı çarpanı. */
   lightMul: number;
+  /** Orta ve ağır zırhlı yakın dövüş piyadesine alan hasarı çarpanı. */
+  heavyMul: number;
   /** Kuşatma silahı mürettebatına alan hasarı çarpanı. */
   siegeMul: number;
+  staticMul: number;
 }
 
 /** Yakın zamanda düşen atış (render: toz bulutu). */
@@ -206,7 +209,9 @@ export class SiegeSystem {
         suppression: t.suppression,
         indirect: t.siege.indirect,
         lightMul: t.siege.lightMul ?? 1,
+        heavyMul: t.siege.heavyMul ?? 1,
         siegeMul: t.siege.siegeMul ?? 1,
+        staticMul: t.siege.staticMul ?? 1,
       });
       this.cooldown.set(s.id, t.cooldown);
       this.lastFire.set(s.id, tick);
@@ -240,7 +245,7 @@ export class SiegeSystem {
         if (d > r * SUPPRESSION_REACH) continue;
         near = true;
         if (d > r) continue;
-        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor] * (s.type.armor === 'hafif' && isMeleeUnit(s.type) ? p.lightMul : 1) * (isSiegeUnit(s.type) ? p.siegeMul : 1);
+        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor] * (isMeleeUnit(s.type) ? (s.type.armor === 'hafif' ? p.lightMul : p.heavyMul) : 1) * (isSiegeUnit(s.type) ? p.siegeMul : 1) * (!s.moving && !isMeleeUnit(s.type) ? p.staticMul : 1);
         const cover = coverAgainst(this.map, world.posX[e], world.posZ[e], p.fromX, p.fromZ);
         if (p.indirect) {
           if (cover !== Cover.Yok) dmg *= INDIRECT_COVER;

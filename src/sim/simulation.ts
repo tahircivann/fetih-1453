@@ -472,7 +472,7 @@ export class Simulation {
       }
       // Eşik aralığı: yürürken %85'te durur, durunca ancak gerçekten menzil dışına (%98) çıkarsa yeniden ilerler.
       // Tek eşik olunca dizilişin küçük kayması takımı dur-kalk döngüsüne sokuyordu (titreme).
-      if (d <= s.type.range * 0.85) {
+      if (d <= s.type.range * holdFraction(s.type)) {
         if (s.moving) this.orderStop(s, target);
       } else if (s.moving ? (tick + s.id) % APPROACH_REPATH_TICKS === 0 : d > s.type.range * RESUME_FRACTION) {
         this.approach(s, target);
@@ -529,12 +529,12 @@ export class Simulation {
     const [cx, cz] = this.centroid(squad);
     const [tx, tz] = this.centroid(target);
     const d = Math.hypot(tx - cx, tz - cz);
-    if (d <= squad.type.range * 0.85) {
+    if (d <= squad.type.range * holdFraction(squad.type)) {
       this.orderStop(squad, target);
       return;
     }
-    // Hedefe doğru, menzilin biraz içinde bir noktaya yürü
-    const stopAt = squad.type.range * 0.75;
+    // Hedefe doğru, menzilin biraz içinde bir noktaya yürü (top ve mancınık menzil üstünlüğünü korumak için sınıra yakın durur)
+    const stopAt = squad.type.range * (isLongGun(squad.type) ? 0.88 : 0.75);
     const k = (d - stopAt) / d;
     const gx = cx + (tx - cx) * k;
     const gz = cz + (tz - cz) * k;
@@ -780,4 +780,17 @@ export class LocalCommandQueue implements CommandSource {
     this.queue = rest;
     return due.map((d) => d.command);
   }
+}
+
+/**
+ * Eğik atışlı mancınık menzil üstünlüğünü harcamasın diye menzil sınırına yakın durur (Şahi'yi uzaktan döver).
+ * Şahi ve Hafif Top için denendi: Osmanlı Şahi'si uzakta kalınca yapay zekâ maçlarında Osmanlı belirgin geriledi (20 maçta 4/16).
+ */
+function isLongGun(t: { siege?: { indirect: boolean } }): boolean {
+  return t.siege?.indirect === true;
+}
+
+/** Hedefe yürürken durulacak menzil oranı. */
+function holdFraction(t: { siege?: { indirect: boolean } }): number {
+  return isLongGun(t) ? 0.93 : 0.85;
 }

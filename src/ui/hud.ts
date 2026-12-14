@@ -7,6 +7,7 @@ import { VICTORY_START } from '../sim/systems/territory';
 import { HQ_MAX_HP } from '../sim/systems/headquarters';
 import { TECHS } from '../sim/systems/tech';
 import { EMBLEMS, ICONS, unitIcon } from './icons';
+import { mountDuelBoard } from './matchups';
 import { unitInfoHtml } from './unitInfo';
 
 const FACTION_NAMES = ['Osmanlı', 'Bizans'];
@@ -38,6 +39,7 @@ export class Hud {
   private techPanel: HTMLDivElement;
   private techBtn!: HTMLButtonElement;
   private help: HTMLDivElement;
+  private matchups: HTMLDivElement;
   private end: HTMLDivElement;
   private lines: LogLine[] = [];
   private lootAccum = { asker: 0, akce: 0, barut: 0 };
@@ -79,7 +81,7 @@ export class Hud {
       <div class="panel army"></div>
       <div class="panel sel"></div>
       <div class="panel prod${this.playerUnits.length > 5 ? ' wide' : ''}">
-        <h3>Üretim<button class="techbtn" title="Teknoloji (F2)">Teknoloji<span class="tstate"></span><kbd>F2</kbd></button><span class="helpkey" title="Kontroller"><kbd>F1</kbd></span></h3>
+        <h3>Üretim<button class="techbtn" title="Teknoloji (F2)">Teknoloji<span class="tstate"></span><kbd>F2</kbd></button><button class="techbtn mbtn" title="Düello tablosu (F4)">Anti<kbd>F4</kbd></button><span class="helpkey" title="Kontroller"><kbd>F1</kbd></span></h3>
         <div class="cards" style="grid-template-columns: repeat(${this.playerUnits.length}, 1fr)">${this.playerUnits
           .map((id, i) => {
             const u = UNIT_TYPES[id];
@@ -101,6 +103,10 @@ export class Hud {
       <div class="panel help hidden">
         <h3>Kontroller</h3>
         ${CONTROLS_HTML}
+      </div>
+      <div class="panel matchups hidden">
+        <h3>Düello tablosu<button class="mclose" title="Kapat (F4)">×</button></h3>
+        <div class="duelboard"></div>
       </div>
       <div class="panel tech hidden">
         <h3>Teknoloji<button class="tclose" title="Kapat (F2)">×</button></h3>
@@ -125,6 +131,8 @@ export class Hud {
     this.prod = root.querySelector('.prod')!;
     this.techPanel = root.querySelector('.tech')!;
     this.help = root.querySelector('.help')!;
+    this.matchups = root.querySelector('.matchups')!;
+    mountDuelBoard(this.matchups.querySelector('.duelboard')!, this.player);
     this.end = root.querySelector('.end')!;
     this.sel.addEventListener('pointerdown', (e) => {
       const t = e.target as HTMLElement;
@@ -165,6 +173,8 @@ export class Hud {
     root.querySelector('.tclose')!.addEventListener('click', () => this.techPanel.classList.add('hidden'));
     root.querySelector('.menubtn')!.addEventListener('click', () => this.onMenu());
     root.querySelector('.helpkey')!.addEventListener('click', () => this.help.classList.toggle('hidden'));
+    root.querySelector('.mbtn')!.addEventListener('click', () => this.matchups.classList.toggle('hidden'));
+    root.querySelector('.mclose')!.addEventListener('click', () => this.matchups.classList.add('hidden'));
     window.addEventListener('keydown', (e) => {
       const i = HOTKEYS.indexOf(e.key.toUpperCase());
       if (i >= 0 && i < this.playerUnits.length && !e.ctrlKey && !e.metaKey) this.onProduce(this.playerUnits[i]);
@@ -176,6 +186,10 @@ export class Hud {
       if (e.code === 'F2') {
         e.preventDefault();
         this.techPanel.classList.toggle('hidden');
+      }
+      if (e.code === 'F4') {
+        e.preventDefault();
+        this.matchups.classList.toggle('hidden');
       }
       if (e.code === 'F3') {
         e.preventDefault();

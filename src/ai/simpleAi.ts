@@ -473,8 +473,14 @@ export class SimpleAi {
    * sonra topçu desteği verir. Bizans mancınığı önce düşman toplarını, sonra en yakın düşmanı döver.
    */
   private commandSiege(s: Squad) {
-    if (s.siegeWall >= 0 || s.attackTarget >= 0) return;
     const [cx, cz] = this.centroid(s);
+    // Karşı batarya: menzildeki düşman topu (Hafif Top, Mancınık) suru dövmekten önce gelir
+    const battery = this.enemySiegeInRange(s, cx, cz);
+    if (battery && s.attackTarget !== battery.id) {
+      this.issue({ kind: 'attack', squadIds: [s.id], targetId: battery.id });
+      return;
+    }
+    if (s.siegeWall >= 0 || s.attackTarget >= 0) return;
     const siege = this.sim.siege;
     const breaches = siege.walls.filter((w) => w.feature.destroyed).length;
     if (this.faction === 0 && breaches < WANTED_BREACHES) {
@@ -585,6 +591,23 @@ export class SimpleAi {
       if (score > bestScore) {
         bestScore = score;
         best = p;
+      }
+    }
+    return best;
+  }
+
+  /** Kuşatma silahının menzilindeki (en az menzilin ötesinde) en yakın düşman kuşatma silahı. */
+  private enemySiegeInRange(s: Squad, cx: number, cz: number): Squad | null {
+    const min = s.type.siege?.minRange ?? 0;
+    let best: Squad | null = null;
+    let bestD = Infinity;
+    for (const o of this.sim.squads) {
+      if (o.faction === this.faction || o.destroyed || !isSiegeUnit(o.type)) continue;
+      const [ox, oz] = this.centroid(o);
+      const d = Math.hypot(ox - cx, oz - cz);
+      if (d <= s.type.range && d >= min && d < bestD) {
+        bestD = d;
+        best = o;
       }
     }
     return best;
