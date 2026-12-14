@@ -139,6 +139,8 @@ export class Hud {
     this.matchups = root.querySelector('.matchups')!;
     mountDuelBoard(this.matchups.querySelector('.duelboard')!, this.player);
     this.end = root.querySelector('.end')!;
+    // Dar ekranda seçim paneli üretim panelinin üstüne oturur: yüksekliği kapı satırıyla değişir
+    new ResizeObserver(() => root.style.setProperty('--prod-h', `${this.prod.offsetHeight}px`)).observe(this.prod);
     this.sel.addEventListener('pointerdown', (e) => {
       const t = e.target as HTMLElement;
       if (t.closest('.reinforce')) return this.onReinforce();

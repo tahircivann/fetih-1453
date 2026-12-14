@@ -210,7 +210,7 @@ kbd { display: inline-block; min-width: 16px; text-align: center; background: #3
 .prod .trade.pricey .get b { color: #e0a060; }
 .prod .gates { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
 .prod .gates .mlabel { font: 600 11px var(--serif); color: var(--gold); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 2px; }
-.prod .gbtn { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 2px 4px; background: linear-gradient(180deg, #3a2a22, #261a14); color: var(--text); border: 1px solid #6b4a33; border-radius: 3px; cursor: pointer; font: 11px inherit; line-height: 1.2; }
+.prod .gbtn { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 2px 3px; white-space: nowrap; font-size: 10.5px; background: linear-gradient(180deg, #3a2a22, #261a14); color: var(--text); border: 1px solid #6b4a33; border-radius: 3px; cursor: pointer; font: 11px inherit; line-height: 1.2; }
 .prod .gbtn:hover:not(:disabled) { border-color: var(--gold); }
 .prod .gbtn:disabled { opacity: 0.45; cursor: default; }
 .prod .gbtn .gst { font-size: 10px; color: #d08a6a; }
@@ -314,7 +314,7 @@ body.spectating #hud .sel { display: none; }
   #hud .toasts { top: 64px; }
   #hud .log { width: 230px; }
   #hud .log .lines div:nth-child(n + 6) { display: none; }
-  #hud .sel { bottom: calc(22px + 192px * var(--ui)); left: auto; right: 10px; transform: none; max-width: 312px; }
+  #hud .sel { bottom: calc(22px + var(--prod-h, 192px) * var(--ui)); left: auto; right: 10px; transform: none; max-width: 312px; }
   #hud .sel .scard { width: 143px; }
   #hud .sel .scard .ico.unit { width: 24px; height: 24px; }
   #hud .watch { top: auto; bottom: calc(78px + 192px * var(--ui)); }
