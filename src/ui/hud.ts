@@ -1,14 +1,22 @@
+import { veteranRank, VETERAN_XP, type Squad } from '../sim/squad';
 import { CONTROLS_HTML } from './controls';
 import { isSiegeUnit, popCost, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
 import type { DomainEvent } from '../sim/events';
 import type { Simulation } from '../sim/simulation';
 import { POP_CAP, RESOURCE_CAP, TRADE_LOT, type TradeGood } from '../sim/systems/economy';
-import { VICTORY_START } from '../sim/systems/territory';
+import { VICTORY_START, OPENING_SECONDS, DRAIN_PER_POINT } from '../sim/systems/territory';
 import { HQ_MAX_HP } from '../sim/systems/headquarters';
 import { TECHS } from '../sim/systems/tech';
 import { EMBLEMS, ICONS, unitIcon } from './icons';
 import { mountDuelBoard } from './matchups';
 import { unitInfoHtml } from './unitInfo';
+
+function rankTitle(s: Squad): string {
+  const rank = veteranRank(s);
+  const name = ['Acemi', 'Tecrübeli', 'Kıdemli', 'Seçkin'][rank];
+  const next = rank < 3 ? ` / ${VETERAN_XP[rank]}` : '';
+  return `${name} · ${s.experience}${next} TP`;
+}
 
 const FACTION_NAMES = ['Osmanlı', 'Bizans'];
 const FACTION_CLASS = ['osm', 'biz'];
@@ -613,9 +621,7 @@ export class Hud {
     this.top.innerHTML = `<div class="row">${res}
       <span class="res pop ${pop >= POP_CAP ? 'full' : pop >= POP_CAP - 6 ? 'near' : ''}" title="Nüfus: ${pop} / ${POP_CAP} (toplar daha çok yer tutar)">${ICONS.nufus}<b>${pop}</b><small>/${POP_CAP}</small></span>
       <span class="res time" title="Maç süresi">${ICONS.saat}<b>${clock(this.sim.tick / 20)}</b></span></div>${
-        f.mobilization > 0
-          ? `<div class="mobilize" title="Rakip ${f.mobilization} nokta önde: ek gelir ve hızlı üretim">⚑ Seferberlik · rakip ${f.mobilization} nokta önde · üretim +${Math.round(this.sim.economy.buildBonus(f) * 100)}%</div>`
-          : ''
+        this.supportNote()
       }${this.showDev ? `<div class="dev">${fps.toFixed(0)} FPS · sim ${simMs.toFixed(2)} ms</div>` : ''}`;
 
     this.renderVictory();
@@ -723,6 +729,18 @@ export class Hud {
     if (v.style.width !== w) v.style.width = w;
   }
 
+  private supportNote(): string {
+    const f = this.sim.economy.factions[this.player];
+    const bonus = Math.round(this.sim.economy.buildBonus(f) * 100);
+    if (!bonus) return '';
+    const reasons = [];
+    if (f.mobilization) reasons.push(`Rakip ${f.mobilization} nokta önde, ek gelir alıyorsun.`);
+    if (f.scoreSupport) reasons.push('Puan farkı üretimi hızlandırıyor.');
+    if (f.lastStand) reasons.push('Son Direniş maçta bir kez devreye girer.');
+    const label = f.lastStand ? `Son Direniş · ${f.lastStand} sn · gelir +%20` : 'Seferberlik';
+    return `<div class="mobilize" title="${reasons.join(' ')}">⚑ ${label} · üretim +%${bonus}</div>`;
+  }
+
   /** Zafer sayacı: iki taraf karşılıklı çubuklar, ortada zafer noktaları. */
   private renderVictory() {
     const terr = this.sim.territory;
@@ -736,7 +754,16 @@ export class Hud {
         return `<span class="pip ${own} ${st.contested === 2 ? 'contested' : ''}" title="${p.name}"></span>`;
       })
       .join('');
-    const draining = held[0] === held[1] ? 'Zafer noktaları eşit — sayaçlar duruyor' : `${FACTION_NAMES[held[0] > held[1] ? 1 : 0]} sayacı eriyor`;
+    const opening = OPENING_SECONDS - Math.floor(this.sim.tick / 20);
+    const difference = Math.abs(held[0] - held[1]);
+    let draining = 'Köprüler eşit · puan kaybı durdu';
+    if (opening > 0) {
+      draining = `Puanlama ${opening} sn sonra başlıyor`;
+    } else if (difference) {
+      const trailing = held[0] > held[1] ? 1 : 0;
+      const seconds = Math.ceil(v[trailing] / (difference * DRAIN_PER_POINT));
+      draining = `${FACTION_NAMES[trailing]} · bu hızla ${clock(seconds)} kaldı`;
+    }
     const side = (s: number) => `<div class="vside ${FACTION_CLASS[s]}">
         <span class="em">${EMBLEMS[s]}</span><b>${Math.ceil(v[s])}</b>
         <div class="vbar"><div style="width:${(v[s] / VICTORY_START) * 100}%"></div></div></div>`;
@@ -789,9 +816,9 @@ export class Hud {
         const morale = s.morale;
         const mcls = morale >= 40 ? 'ok' : morale >= 10 ? 'low' : 'broken';
         const state = s.moraleState === 'normal' ? '' : `<span class="tag ${s.moraleState}">${s.moraleState === 'sarsilmis' ? 'Sarsılmış' : 'Bozgun'}</span>`;
-        return `<div class="scard ${FACTION_CLASS[s.faction]}" data-id="${id}" title="${s.name} · moral ${morale.toFixed(0)}">
+        return `<div class="scard ${FACTION_CLASS[s.faction]}" data-id="${id}" title="${s.name} · ${rankTitle(s)} · moral ${morale.toFixed(0)} · takviye ${this.sim.reinforceCost(s)} asker/kişi">
           ${unitIcon(s.type.id as UnitTypeId)}
-          <div class="info"><div class="nm">${s.name}</div>
+          <div class="info"><div class="nm"><span class="rank">${'★'.repeat(veteranRank(s))}</span> ${s.name}</div>
           <div class="pips">${pipsHtml}</div>
           <div class="mbar ${mcls}"><div style="width:${morale.toFixed(0)}%"></div></div>
           <div class="act">${state}${this.squadAction(id)}</div></div></div>`;
@@ -865,7 +892,8 @@ export class Hud {
       const hpPct = (alive / s.type.size) * 100;
       const sel = selected.has(s.id) ? 'sel' : '';
       const mcls = s.moraleState !== 'normal' ? s.moraleState : '';
-      return `<div class="abtn ${sel} ${mcls}" data-id="${s.id}" title="${s.name} · ${alive}/${s.type.size}">
+      return `<div class="abtn ${sel} ${mcls}" data-id="${s.id}" title="${s.name} · ${alive}/${s.type.size} · ${rankTitle(s)}">
+        <span class="rank">${'★'.repeat(veteranRank(s))}</span>
         ${unitIcon(s.type.id as UnitTypeId)}<div class="ahp"><div style="width:${hpPct}%"></div></div></div>`;
     }).join('');
     if (this.armyHtml !== html) {

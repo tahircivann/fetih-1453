@@ -96,7 +96,7 @@ describe('kayıp tamamlama', () => {
     for (let i = 0; i < 20 * 12; i++) sim.step();
     expect(alive(sim, sq.id)).toBe(6);
     expect(events.filter((e) => e.kind === 'TakviyeGeldi').length).toBe(3);
-    const cost = Math.ceil((200 / 6) * 1.1) * 3;
+    const cost = Math.ceil((200 / 6) * 0.8) * 3;
     // Gelir de eklendiği için en az maliyet kadar düşmüş olmamalı; harcanan = maliyet
     expect(sim.economy.factions[0].resources.asker).toBeLessThan(before - cost + BASE_INCOME[0].asker * 12 + 1);
   });

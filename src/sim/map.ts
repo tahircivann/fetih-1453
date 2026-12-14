@@ -64,6 +64,8 @@ export interface StrategicPoint {
   links: number[];
   /** Üs noktaları için sahip taraf (0 = Osmanlı, 1 = Bizans). */
   baseOf?: number;
+  /** Güvenliyken yeni takımların kullanacağı ileri çıkış. */
+  forwardExit?: { x: number; z: number };
 }
 
 export enum Cover {
@@ -286,9 +288,9 @@ function createPoints(riverZ: (x: number) => number): StrategicPoint[] {
   const defs: [string, PointKind, number, number][] = [
     ['Osmanlı Ordugâhı', 'us', 64, 6], // 0
     ['Bizans Kapısı', 'us', 62, 116], // 1
-    ['Değirmen', 'asker', 104, 22], // 2
-    ['Çiftlik', 'asker', 24, 22], // 3
-    ['Harabe Pazarı', 'akce', 60, 36], // 4
+    ['Değirmen', 'asker', 88, 28], // 2
+    ['Çiftlik', 'asker', 30, 28], // 3
+    ['Harabe Pazarı', 'akce', 59, 17], // 4
     ['Batı Cephaneliği', 'barut', 100, 48], // 5
     ['Doğu Bağları', 'akce', 28, 48], // 6
     // Zafer noktaları köprülerin tam üstünde; dere surun önünden aktığı için üçü de sura yakın
@@ -313,6 +315,7 @@ function createPoints(riverZ: (x: number) => number): StrategicPoint[] {
     points[b].links.push(a);
   }
   points[0].baseOf = 0;
+  points[0].forwardExit = { x: 55, z: 25 };
   points[1].baseOf = 1;
   return points;
 }

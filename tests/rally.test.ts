@@ -23,7 +23,7 @@ function produceAndGoal(sim: Simulation, queue: LocalCommandQueue, faction: numb
 }
 
 describe('toplanma noktası', () => {
-  it('üretilen takım toplanma noktasına yürür; kaldırılınca üssün önüne döner', () => {
+  it('üretilen takım toplanma noktasına yürür; kaldırılınca çıkış alanına döner', () => {
     const { sim, queue } = newSim();
     const base = sim.base(0);
     const rx = base.x + 25;
@@ -38,7 +38,33 @@ describe('toplanma noktası', () => {
     sim.step();
     expect(sim.rally[0]).toBeNull();
     const g2 = produceAndGoal(sim, queue, 0);
-    expect(Math.hypot(g2.x - base.x, g2.z - (base.z + 12))).toBeLessThan(9);
+    const exit = base.forwardExit!;
+    expect(Math.hypot(g2.x - exit.x, g2.z - (exit.z + 2))).toBeLessThan(9);
+  });
+
+  it('ileri çıkış işgal edilince yeni takım merkezin yanında doğar', () => {
+    const { sim, queue } = newSim();
+    const base = sim.base(0);
+    const exit = base.forwardExit!;
+    sim.addSquad('milis', 'Rakip', exit.x, exit.z + 7);
+    produceAndGoal(sim, queue, 0);
+    const squad = sim.squads[1];
+    expect(Math.abs(sim.world.posZ[squad.members[0]] - base.z)).toBeLessThan(6);
+  });
+
+  it('üretimden sonra üç köprünün de alınma süresi en fazla bir saniye farklıdır', () => {
+    for (const p of map.points.filter((p) => p.kind === 'zafer')) {
+      const elapsed = [0, 1].map((side) => {
+        const { sim, queue } = newSim();
+        produceAndGoal(sim, queue, side);
+        const start = sim.tick;
+        queue.push({ kind: 'move', squadIds: [0], x: p.x, z: p.z, faceX: 0, faceZ: side ? -1 : 1 }, start + 1);
+        while (sim.tick < start + 800 && sim.territory.state[p.id].owner !== side) sim.step();
+        expect(sim.territory.state[p.id].owner).toBe(side);
+        return sim.tick - start;
+      });
+      expect(Math.abs(elapsed[0] - elapsed[1])).toBeLessThanOrEqual(20);
+    }
   });
 
   it('üssün dibine konan nokta kalkar; rakibin noktası etkilenmez', () => {

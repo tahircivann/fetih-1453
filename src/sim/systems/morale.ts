@@ -1,5 +1,5 @@
 import type { DomainEvent } from '../events';
-import { RETREAT_SPEED_MUL, type Squad } from '../squad';
+import { veteranRank, RETREAT_SPEED_MUL, type Squad } from '../squad';
 import type { World } from '../ecs/world';
 import type { GameMap } from '../map';
 
@@ -38,11 +38,12 @@ export class MoraleSystem {
     const routed: Squad[] = [];
     for (const s of squads) {
       if (s.destroyed) continue;
+      const recovery = veteranRank(s) >= 1 ? 1.2 : 1;
       const atHome = this.nearHome(world, s);
       const broken = !atHome && this.aliveCount(world, s) <= Math.ceil(s.type.size * BROKEN_FRACTION) && tick - s.lastSuppressedTick <= QUIET_TICKS;
-      if ((s.moraleState === 'bozgun' || s.retreating) && atHome) s.morale += HOME_RECOVERY_PER_TICK;
+      if ((s.moraleState === 'bozgun' || s.retreating) && atHome) s.morale += HOME_RECOVERY_PER_TICK * recovery;
       else if (broken) s.morale = Math.min(s.morale, BROKEN_MORALE_CAP);
-      else if (tick - s.lastSuppressedTick > QUIET_TICKS) s.morale += RECOVERY_PER_TICK;
+      else if (tick - s.lastSuppressedTick > QUIET_TICKS) s.morale += RECOVERY_PER_TICK * recovery;
       else if (s.moraleState !== 'bozgun' && this.defendingHome(world, s)) s.morale += HOME_DEFENSE_RECOVERY_PER_TICK;
       s.morale = Math.min(100, s.morale);
 

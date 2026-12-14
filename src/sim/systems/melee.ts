@@ -3,7 +3,7 @@ import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import type { Rng } from '../rng';
 import { SpatialGrid } from '../spatial';
-import { isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
+import { loseMorale, isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
 
 /** Darbe menzili (m). */
 export const MELEE_REACH = 1.6;
@@ -122,7 +122,7 @@ export class MeleeSystem {
         if (this.rng.next() < skill) {
           // Moral yalnızca isabette düşer
           if (target.type.salvo && s.type.armor === 'agir') morale *= VOLLEY_LINE_MORALE;
-          if (!target.retreating) target.morale = Math.max(0, target.morale - morale);
+          if (!target.retreating) loseMorale(target, morale);
           const dealt = damage * (target.retreating ? RETREAT_DAMAGE_MUL : 1);
           world.stats.damage(s.faction, s.type.id, target.faction, target.type.id, dealt, world.hp[v]);
           world.hp[v] -= dealt;

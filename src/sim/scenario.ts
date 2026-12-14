@@ -4,9 +4,9 @@ import type { Simulation } from './simulation';
 /** Standart maç başlangıcı: her taraf ordugâhının önünde üç takım. Oyun ve denge ölçümü aynı kurulumu kullanır. */
 export function setupStandardMatch(sim: Simulation) {
   const forces: [UnitTypeId, string, number, number, number][] = [
-    ['okcu', '1. Okçu Ortası', 76, 16, 1],
-    ['azap', '1. Azap Ortası', 64, 18, 1],
-    ['tufekci', '1. Tüfekçi Yeniçeri', 52, 16, 1],
+    ['okcu', '1. Okçu Ortası', 68, 30, 1],
+    ['azap', '1. Azap Ortası', 56, 32, 1],
+    ['tufekci', '1. Tüfekçi Yeniçeri', 41, 30, 1],
     ['toksotes', '1. Toksotes', 74, 108, -1],
     ['milis', '1. Şehir Milisi', 62, 107, -1],
     ['arbaletli', '1. Ceneviz Arbaletli', 50, 108, -1],

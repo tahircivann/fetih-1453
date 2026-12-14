@@ -1,7 +1,7 @@
 import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import type { GameMap, StrategicPoint } from '../map';
-import { isFleeing, type Squad } from '../squad';
+import { earnExperience, isFleeing, type Squad } from '../squad';
 
 export const CAPTURE_RADIUS = 6;
 /** Nötr noktayı almak 15 sn (300 tick). */
@@ -18,8 +18,9 @@ const CROWD_MAX = 4;
 export function crowdMul(soldiers: number): number {
   return Math.max(CROWD_MIN, Math.min(CROWD_MAX, soldiers / CROWD_SOLDIERS));
 }
-export const VICTORY_START = 250;
-export const DRAIN_PER_POINT = 0.3; // saniyede, fark başına (3 nokta farkı ≈ 5 dk, 2 nokta ≈ 7 dk)
+export const VICTORY_START = 300;
+export const OPENING_SECONDS = 60;
+export const DRAIN_PER_POINT = 0.3; // saniyede, fark başına (3 nokta farkı ≈ 5,6 dk, 2 nokta ≈ 8,3 dk)
 
 /**
  * Nokta durumu. progress: +100 = tamamen Osmanlı, −100 = tamamen Bizans.
@@ -88,11 +89,15 @@ export class TerritorySystem {
       }
       if (st.owner === -1 && Math.abs(st.progress) >= 100) {
         st.owner = side;
+        for (const s of squads) {
+          if (s.faction !== side || s.destroyed || isFleeing(s) || s.type.capture === 0) continue;
+          if (this.soldiersNear(world, s, p)) earnExperience(s, 8);
+        }
         events.push({ kind: 'NoktaElegecti', tick, pointId: p.id, faction: side });
       }
     }
     this.updateConnections();
-    if (tick % 20 === 0) this.drainVictory();
+    if (tick > OPENING_SECONDS * 20 && tick % 20 === 0) this.drainVictory();
   }
 
   /** Takımın çemberin içindeki (yerdeki, canlı) asker sayısı. */

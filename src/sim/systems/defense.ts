@@ -26,7 +26,7 @@ export interface Garrison {
 
 /** Ordugâh muhafızı yalnızca üssün dibini korur: okçular dışarıdan karşılık verebilsin, merkeze yürümek mümkün olsun. */
 export const BASE_GARRISON_RANGE = 20;
-const BASE_GARRISON = { range: BASE_GARRISON_RANGE, volley: 4, cooldown: 40, damage: 10, accuracy: 0.5, suppression: 1.5 };
+const BASE_GARRISON = { range: BASE_GARRISON_RANGE, volley: 8, cooldown: 40, damage: 10, accuracy: 0.5, suppression: 1.5 };
 const TOWER_GARRISON = { range: 22, volley: 2, cooldown: 60, damage: 8, accuracy: 0.4, suppression: 1 };
 const IDLE_RECHECK = 5;
 

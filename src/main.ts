@@ -1,6 +1,7 @@
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
 import * as THREE from 'three';
+import { supplyLinks } from './ui/supply';
 import { SimpleAi } from './ai/simpleAi';
 import { SelectionController } from './input/selection';
 import { RtsCamera } from './render/camera';
@@ -342,6 +343,12 @@ hud.updateSelection(selection.selected);
 const ranges = new RangeIndicator(sim, units);
 scene.add(ranges.group);
 const labels = new SquadLabels(document.getElementById('labels')!, sim, units, rts.camera);
+listeners.push((event) => {
+  if (event.kind !== 'NoktaElegecti' && event.kind !== 'NoktaNotrlesti') return;
+  const links = supplyLinks(sim.territory, PLAYER);
+  labels.showSupplyLinks(links);
+  minimap.supplyLinks = links;
+});
 
 // --- Ayarlar: değiştikçe anında uygulanır ---
 const labelsRoot = document.getElementById('labels')!;

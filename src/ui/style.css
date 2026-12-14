@@ -295,7 +295,18 @@ body.spectating #hud .prod .card { opacity: 0.45; pointer-events: none; }
 .point-label.zafer .pres small { color: #f5d76e; }
 .point-label .bar { width: 54px; height: 4px; }
 .point-label.contested .pname::after { content: ' ⚔'; color: var(--bad); }
-.point-label.cut .pname::after { content: ' (ikmal kesik)'; color: var(--warn); }
+.point-label.cut .pres { display: none; }
+.point-label.cut::after { content: 'İkmal kesik · gelir yok'; color: var(--warn); }
+.point-label[data-supply]::before {
+  content: attr(data-supply);
+  display: block;
+  padding: 2px 6px;
+  border: 1px solid #d5ab60;
+  border-radius: 3px;
+  background: rgba(32, 23, 12, 0.9);
+  color: #ffe091;
+  font-weight: 600;
+}
 
 /* İzleme modu */
 #hud .watch { top: calc(10px + 54px * var(--ui)); left: 10px; pointer-events: auto; white-space: nowrap; padding: 4px 8px; display: flex; align-items: center; gap: 6px; font-size: 12px; }
@@ -892,3 +903,8 @@ body.duelmode #hud .logbtn { display: none; }
 #hud .res.capfull b { color: #ff7a6a; }
 #hud .res.capfull small { display: inline !important; color: #ff7a6a; font-weight: 700; }
 @keyframes cap-pulse { 50% { opacity: 0.35; } }
+
+.rank { color: #ffda7c; font: bold 10px/1 sans-serif; text-shadow: 0 1px 2px #170f07; }
+.rank:empty { display: none; }
+.abtn { position: relative; }
+.abtn .rank { position: absolute; top: -4px; background: #281e10; padding: 1px 2px; border-radius: 3px; }

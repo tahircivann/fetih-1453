@@ -6,7 +6,7 @@ import { cloneMapState, Cover, coverAgainst, type GameMap } from './map';
 import { FlowFieldCache, nearestWalkable } from './nav/flowfield';
 import type { CommandSource, DomainEventSink } from './ports';
 import { Rng } from './rng';
-import { formationOffset, type Squad } from './squad';
+import { earnExperience, veteranRank, formationOffset, type Squad } from './squad';
 import { CombatSystem, squadDistance } from './systems/combat';
 import { DefenseSystem } from './systems/defense';
 import { EconomySystem, TRADE_LOT } from './systems/economy';
@@ -141,7 +141,14 @@ export class Simulation {
     const count = this.squads.filter((s) => s.faction === faction).length;
     const sameType = this.squads.filter((s) => s.faction === faction && s.type.id === typeId).length;
     const name = `${sameType + 1}. ${UNIT_TYPES[typeId].name}`;
-    const squad = this.addSquad(typeId, name, base.x, base.z + dirZ * 3, 0, dirZ);
+    // Vadide Osmanlı'nın çıkış alanı daha ileride. Alan işgal altındaysa takım üsse yakın çıkar.
+    const exit = base.forwardExit;
+    const forward = exit && !this.squads.some((s) =>
+      s.faction !== faction && !s.destroyed && s.members.some((e) => this.world.alive[e] &&
+        Math.hypot(this.world.posX[e] - exit.x, this.world.posZ[e] - exit.z) < 12));
+    const x = forward ? exit.x : base.x;
+    const z = forward ? exit.z : base.z + dirZ * 3;
+    const squad = this.addSquad(typeId, name, x, z, 0, dirZ);
     squad.homeX = base.x;
     squad.homeZ = base.z;
     const side = ((count % 3) - 1) * 7;
@@ -155,7 +162,7 @@ export class Simulation {
       fz /= len;
       this.orderMove(squad, rally.x - fz * side, rally.z + fx * side, fx, fz);
     } else {
-      this.orderMove(squad, base.x + side, base.z + dirZ * 12, 0, dirZ);
+      this.orderMove(squad, x + side, z + dirZ * (forward ? 2 : 9), 0, dirZ);
     }
     return squad;
   };
@@ -182,6 +189,8 @@ export class Simulation {
       homeX: x,
       homeZ: z,
       morale: 100,
+      experience: 0,
+      lastEngagedTick: -1000,
       moraleState: 'normal',
       lastSuppressedTick: -1000,
       attackTarget: -1,
@@ -232,7 +241,7 @@ export class Simulation {
       for (const s of this.morale.update(w, this.squads, t, this.pending)) this.retreat(s);
       this.checkArrivals(t);
       this.territory.update(w, this.squads, t, this.pending);
-      this.economy.update(w, this.squads, this.territory, t, this.pending, this.spawnProduced);
+      this.economy.update(w, this.squads, this.territory, this.hq, t, this.pending, this.spawnProduced);
       const wallMul = this.tech.wallHpMul();
       this.tech.update(t, this.pending);
       if (this.tech.wallHpMul() !== wallMul) {
@@ -252,7 +261,19 @@ export class Simulation {
     // Domain event'ler tick sonunda toplu yayınlanır
     const out = this.pending;
     this.pending = [];
-    for (const e of out) this.events.publish(e);
+    for (const e of out) {
+      if (e.kind === 'MenzilliAtes' || e.kind === 'TopAtesi' || e.kind === 'TakimHucumEtti') {
+        this.squads[e.squadId].lastEngagedTick = t;
+      }
+      this.events.publish(e);
+    }
+    if (t % TICK_RATE === 0 && this.winner < 0) {
+      for (const s of this.squads) {
+        if (this.canCommand(s) && t - Math.max(s.lastSuppressedTick, s.lastEngagedTick) < TICK_RATE) {
+          earnExperience(s, 1);
+        }
+      }
+    }
   }
 
   /** Oyuncu komut verebilir mi? (bozgundaki ve yok olmuş takımlar dinlemez) */
@@ -410,7 +431,8 @@ export class Simulation {
 
   /** Bir askerin tamamlama maliyeti (asker kaynağı). */
   reinforceCost(squad: Squad): number {
-    return Math.ceil((squad.type.cost.asker / squad.type.size) * 1.1);
+    const fraction = veteranRank(squad) >= 2 ? 0.68 : 0.8;
+    return Math.ceil((squad.type.cost.asker * fraction) / squad.type.size);
   }
 
   private updateReinforcements(tick: number) {
@@ -785,6 +807,10 @@ export class Simulation {
       h = Math.imul(h, 0x01000193) >>> 0;
       const r = this.rally[f];
       h ^= r ? Math.round(r.x * 16) * 4099 + Math.round(r.z * 16) : 0;
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    for (const s of this.squads) {
+      h ^= s.experience;
       h = Math.imul(h, 0x01000193) >>> 0;
     }
     for (let e = 0; e < w.count; e++) {

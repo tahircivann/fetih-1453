@@ -1,9 +1,11 @@
+import { supplyLinks } from '../src/ui/supply';
 import { BASE_INCOME, POINT_INCOME } from '../src/sim/systems/economy';
-import { crowdMul, DRAIN_PER_POINT, VICTORY_START } from '../src/sim/systems/territory';
+import { crowdMul, DRAIN_PER_POINT, OPENING_SECONDS, VICTORY_START } from '../src/sim/systems/territory';
 import { describe, expect, it } from 'vitest';
 import { SimpleAi } from '../src/ai/simpleAi';
 import type { DomainEvent } from '../src/sim/events';
 import { createLykosValley, isBlocked } from '../src/sim/map';
+import { setupStandardMatch } from '../src/sim/scenario';
 import { LocalCommandQueue, Simulation } from '../src/sim/simulation';
 
 const map = createLykosValley();
@@ -20,6 +22,31 @@ const run = (sim: Simulation, ticks: number) => {
 const point = (name: string) => map.points.find((p) => p.name === name)!;
 
 describe('sancak noktaları', () => {
+  it('başlangıçta askerler üst üste binmez ve köprülere erişim farkı bir saniyeyi aşmaz', () => {
+    const { sim } = newSim();
+    setupStandardMatch(sim);
+    const positions = new Set<string>();
+    for (const squad of sim.squads) {
+      for (const e of squad.members) {
+        const key = `${sim.world.posX[e]},${sim.world.posZ[e]}`;
+        expect(positions.has(key)).toBe(false);
+        positions.add(key);
+      }
+    }
+    for (const p of map.points.filter((p) => p.kind === 'zafer')) {
+      const captureTime = (faction: number) => {
+        const { sim, queue } = newSim();
+        setupStandardMatch(sim);
+        const squad = sim.squads.find((s) => s.type.id === (faction ? 'milis' : 'azap'))!;
+        queue.push({ kind: 'move', squadIds: [squad.id], x: p.x, z: p.z, faceX: 0, faceZ: faction ? -1 : 1 }, 1);
+        while (sim.tick < 800 && sim.territory.state[p.id].owner !== faction) sim.step();
+        expect(sim.territory.state[p.id].owner).toBe(faction);
+        return sim.tick;
+      };
+      expect(Math.abs(captureTime(0) - captureTime(1))).toBeLessThanOrEqual(20);
+    }
+  }, 30000);
+
   it('tüm noktalar geçilebilir hücrelerde ve ikmal ağı bağlı', () => {
     for (const p of map.points) expect(isBlocked(map, p.x, p.z)).toBe(false);
     const seen = new Set([0]);
@@ -67,6 +94,28 @@ describe('sancak noktaları', () => {
     expect(three).toBeLessThan(one * 0.7);
   });
 
+  it('tek hamlede ikmali açabilen alternatif sancakları ve bölge sayısını gösterir', () => {
+    const { sim } = newSim();
+    const territory = sim.territory;
+    const setOwner = (name: string, owner: number) => {
+      const st = territory.state[point(name).id];
+      st.owner = owner;
+      st.progress = owner === 0 ? 100 : -100;
+    };
+    setOwner('Doğu Bağları', 0);
+    setOwner('Doğu Köprüsü', 0);
+    setOwner('Harabe Pazarı', 1);
+    sim.step();
+    const links = supplyLinks(territory, 0);
+    expect(links.get(point('Çiftlik').id)).toBe(2);
+    expect(links.get(point('Harabe Pazarı').id)).toBe(2);
+    expect(links.has(point('Orta Köprü').id)).toBe(false);
+    expect(supplyLinks(territory, 1).has(point('Çiftlik').id)).toBe(false);
+    setOwner('Çiftlik', 0);
+    sim.step();
+    expect(supplyLinks(territory, 0).size).toBe(0);
+  });
+
   it('yalnızca üsse bağlı noktalar gelir üretir', () => {
     const { sim } = newSim();
     const far = point('Kuzey Bağları');
@@ -92,6 +141,8 @@ describe('sancak noktaları', () => {
     }
     sim.addSquad('okcu', 'O', 64, 10);
     sim.addSquad('toksotes', 'B', 62, 112, 0, -1);
+    run(sim, 20 * OPENING_SECONDS);
+    expect(sim.territory.victory).toEqual([VICTORY_START, VICTORY_START]);
     run(sim, 20 * 10);
     expect(sim.territory.victory[1]).toBeCloseTo(VICTORY_START - 10 * 3 * DRAIN_PER_POINT, 5);
     run(sim, 20 * 930);

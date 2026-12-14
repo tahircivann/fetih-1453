@@ -3,7 +3,7 @@ import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import { Cover, coverAgainst, hasLineOfSight, type GameMap } from '../map';
 import type { Rng } from '../rng';
-import { isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
+import { loseMorale, isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
 import { isEngaged } from './melee';
 
 /** Saf yakın dövüş takımlarının kendiliğinden hedef aldığı mesafe. */
@@ -302,7 +302,7 @@ export class CombatSystem {
       const target = squads[p.targetSquad];
       if (!target.destroyed) {
         // Geri çekilen takımın morali ateşle düşmez (bozguna uğrayıp emirden çıkmasın)
-        if (!target.retreating) target.morale = Math.max(0, target.morale - p.suppression);
+        if (!target.retreating) loseMorale(target, p.suppression);
         target.lastSuppressedTick = tick;
       }
       if (p.hit && world.alive[p.target]) {
@@ -323,7 +323,7 @@ export class CombatSystem {
     world.diedAt[e] = tick;
     world.velX[e] = world.velZ[e] = 0;
     world.meleeTarget[e] = -1;
-    squad.morale = Math.max(0, squad.morale - SQUAD_DEATH_MORALE / squad.type.size);
+    loseMorale(squad, SQUAD_DEATH_MORALE / squad.type.size);
     events.push({ kind: 'AskerOldu', tick, squadId: squad.id, entity: e });
     world.stats.loss(squad.faction, squad.type.id);
     this.onKill(squad.faction, tick, events);

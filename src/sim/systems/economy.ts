@@ -3,6 +3,7 @@ import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import type { GameMap, PointKind } from '../map';
 import type { Squad } from '../squad';
+import type { HeadquartersSystem } from './headquarters';
 import type { TerritorySystem } from './territory';
 
 export const POP_CAP = 60;
@@ -18,8 +19,8 @@ const MAX_QUEUE = 5;
  * Birimler aynalı olduğundan Osmanlı, Bizans surlarını dengelemek için daha çok asker (kalabalık ordu) ve barut alır.
  */
 export const BASE_INCOME: Cost[] = [
-  { asker: 5.5, akce: 1.3, barut: 0.5 },
-  { asker: 3.5, akce: 1.2, barut: 0.2 },
+  { asker: 5.5, akce: 1.3, barut: 0.4 },
+  { asker: 3.5, akce: 1.2, barut: 0.1 },
 ];
 /**
  * Seferberlik: rakipten az nokta tutan taraf, eksik nokta başına ek gelir alır (tavanlı).
@@ -30,12 +31,16 @@ export const MOBILIZE_CAP: Cost = { asker: 2.5, akce: 1, barut: 0.5 };
 /** Seferberlikte üretim hızı: eksik nokta başına +%5, en çok +%40. */
 export const MOBILIZE_BUILD_PER_POINT = 0.05;
 export const MOBILIZE_BUILD_CAP = 0.4;
+export const LAST_STAND_SECONDS = 45;
+export const LAST_STAND_THRESHOLD = 60;
+export const LAST_STAND_GAP = 100;
+export const SCORE_STEP = 50;
 export const POINT_INCOME: Record<PointKind, Cost> = {
   us: { asker: 0, akce: 0, barut: 0 },
   asker: { asker: 2, akce: 0, barut: 0 },
   akce: { asker: 0, akce: 2, barut: 0 },
-  barut: { asker: 0, akce: 0, barut: 1 },
-  zafer: { asker: 0.5, akce: 0.5, barut: 0.1 },
+  barut: { asker: 0, akce: 0, barut: 0.4 },
+  zafer: { asker: 0.5, akce: 0.5, barut: 0 },
 };
 
 /**
@@ -60,6 +65,9 @@ export interface FactionState {
   income: Cost;
   /** Seferberlik: rakibe göre eksik nokta sayısı (0 = yok). */
   mobilization: number;
+  scoreSupport: number;
+  /** null = henüz kullanılmadı, 0 = süresi doldu. */
+  lastStand: number | null;
   queue: QueueItem[];
   /** Zorluk ayarı: gelir çarpanı (1 = normal; maç kurulurken yapay zekâ tarafına verilir). */
   incomeMul: number;
@@ -78,6 +86,8 @@ export class EconomySystem {
     resources: { asker: 200, akce: 60, barut: 20 },
     income: { asker: 0, akce: 0, barut: 0 },
     mobilization: 0,
+    scoreSupport: 0,
+    lastStand: null,
     queue: [],
     incomeMul: 1,
     tradePrice: { asker: 1, barut: 1 },
@@ -158,11 +168,12 @@ export class EconomySystem {
     world: World,
     squads: Squad[],
     territory: TerritorySystem,
+    hq: HeadquartersSystem,
     tick: number,
     events: DomainEvent[],
     spawn: (faction: number, unitType: UnitTypeId) => Squad,
   ) {
-    if (tick % 20 === 0) this.collectIncome(world, squads, territory);
+    if (tick % 20 === 0) this.collectIncome(world, squads, territory, hq);
     for (let faction = 0; faction < 2; faction++) {
       const f = this.factions[faction];
       const q = f.queue;
@@ -178,11 +189,12 @@ export class EconomySystem {
 
   /** Seferberlik üretim hızı bonusu (0 = yok). */
   buildBonus(f: FactionState): number {
-    return Math.min(MOBILIZE_BUILD_CAP, f.mobilization * MOBILIZE_BUILD_PER_POINT);
+    const support = (f.mobilization + f.scoreSupport) * MOBILIZE_BUILD_PER_POINT;
+    return Math.min(MOBILIZE_BUILD_CAP, support + (f.lastStand ? 0.15 : 0));
   }
 
-  private collectIncome(world: World, squads: Squad[], territory: TerritorySystem) {
-    const held = [0, 1].map((f) => this.map.points.filter((p) => p.baseOf === undefined && territory.state[p.id].owner === f).length);
+  private collectIncome(world: World, squads: Squad[], territory: TerritorySystem, hq: HeadquartersSystem) {
+    const held = [0, 1].map((f) => this.map.points.filter((p) => p.baseOf === undefined && territory.state[p.id].owner === f && territory.state[p.id].connected).length);
     for (let faction = 0; faction < 2; faction++) {
       const inc: Cost = { ...BASE_INCOME[faction] };
       for (const p of this.map.points) {
@@ -202,11 +214,22 @@ export class EconomySystem {
       inc.asker += Math.min(MOBILIZE_CAP.asker, deficit * MOBILIZE_PER_POINT.asker);
       inc.akce += Math.min(MOBILIZE_CAP.akce, deficit * MOBILIZE_PER_POINT.akce);
       inc.barut += Math.min(MOBILIZE_CAP.barut, deficit * MOBILIZE_PER_POINT.barut);
-      const mul = this.factions[faction].incomeMul;
+      const f = this.factions[faction];
+      const score = territory.victory[faction];
+      const gap = Math.max(0, territory.victory[1 - faction] - score);
+      // Puan açığı üretimi en fazla iki kademe hızlandırır.
+      f.scoreSupport = Math.min(2, Math.floor(gap / SCORE_STEP));
+      const lowScore = score <= LAST_STAND_THRESHOLD && gap >= LAST_STAND_GAP;
+      const baseInDanger = hq.hp[faction] <= hq.maxHp / 2 && hq.hp[1 - faction] - hq.hp[faction] >= hq.maxHp * 0.3;
+      if (f.lastStand === null && score > 0 && hq.hp[faction] > 0 && (lowScore || baseInDanger)) {
+        f.lastStand = LAST_STAND_SECONDS;
+      } else if (f.lastStand) {
+        f.lastStand--;
+      }
+      const mul = f.incomeMul * (f.lastStand ? 1.2 : 1);
       inc.asker = Math.round(inc.asker * mul * 10) / 10;
       inc.akce = Math.round(inc.akce * mul * 10) / 10;
       inc.barut = Math.round(inc.barut * mul * 10) / 10;
-      const f = this.factions[faction];
       for (const g of ['asker', 'barut'] as const) f.tradePrice[g] = Math.max(1, Math.round((f.tradePrice[g] - TRADE_PRICE_DECAY) * 1000) / 1000);
       f.mobilization = deficit;
       f.income = inc;

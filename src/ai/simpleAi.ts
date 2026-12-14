@@ -21,8 +21,6 @@ const MIN_INFANTRY_FOR_SIEGE = 5;
 const MAX_SQUADS = 12;
 /** Kaynak bolken takviye eşiği: takım bu oranın altına düşünce takviye iste (normalde 0.6). */
 const RICH_REINFORCE_AT = 0.85;
-/** Barut bu kadar Şahi'ye yetecek kadar birikmişse sıradan bağımsız Şahi dök. */
-const SAHI_SURPLUS = 2;
 /** Sur savunması: kapı bu yakınlıktaki düşmana karşı kapanır, bu uzaklıkta kimse kalmayınca açılır. */
 const GATE_CLOSE_RANGE = 30;
 const GATE_OPEN_RANGE = 42;
@@ -71,6 +69,7 @@ export class SimpleAi {
   /** Toplanmadan birlikte çıkan takımlar → çıkış tick'i. */
   private wave = new Map<number, number>();
   private buildOrder: UnitTypeId[];
+  private prioritizeSiege: boolean | undefined;
 
   constructor(
     private sim: Simulation,
@@ -84,6 +83,11 @@ export class SimpleAi {
   update() {
     const tick = this.sim.tick;
     if (tick % THINK_INTERVAL !== 0 || this.sim.winner >= 0) return;
+    // Açılışı geride tamamlayan Osmanlı, alternatif zafer yoluna öncelik verir.
+    if (this.faction === 0 && tick >= 3 * 60 * 20 && this.prioritizeSiege === undefined) {
+      const scores = this.sim.territory.victory;
+      this.prioritizeSiege = scores[0] < scores[1];
+    }
     this.produce();
     this.research();
     this.reinforce();
@@ -210,8 +214,7 @@ export class SimpleAi {
     // Hafif top piyadeye eşlik eder: daha az koruyucuyla da çıkar
     const minInfantry = next === 'hafifTop' || next === 'sakaloz' ? 3 : MIN_INFANTRY_FOR_SIEGE;
     const r = f.resources;
-    // Barut birikmişse (Osmanlı) sırayı beklemeden Şahi: barutun asıl harcandığı yer kuşatma topu
-    if (this.faction === 0 && r.barut >= UNIT_TYPES.sahi.cost.barut * SAHI_SURPLUS) next = 'sahi';
+    if (this.prioritizeSiege && r.barut >= UNIT_TYPES.sahi.cost.barut * 2) next = 'sahi';
     if (isSiegeUnit(UNIT_TYPES[next]) && (siege >= MAX_SIEGE || infantry < minInfantry)) {
       const foot = this.buildOrder.filter((id) => !isSiegeUnit(UNIT_TYPES[id]));
       next = foot[built % foot.length];

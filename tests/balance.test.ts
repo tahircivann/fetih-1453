@@ -1,4 +1,5 @@
 import { describe, it } from 'vitest';
+import { VICTORY_START } from '../src/sim/systems/territory';
 import { SimpleAi } from '../src/ai/simpleAi';
 import type { DomainEvent } from '../src/sim/events';
 import { createLykosValley } from '../src/sim/map';
@@ -21,6 +22,7 @@ export function runMatch(seed: number) {
   const held = [[0, 0, 0, 0], [0, 0, 0, 0]];
   let firstDeath = -1;
   // Kartopu ölçümü: zafer noktası öndeliğinin el değiştirmesi (30 sn'de bir örnek)
+  const maxDeficit = [0, 0];
   let leader = 0;
   let leadChanges = 0;
   let lastLeadChange = 0;
@@ -28,7 +30,13 @@ export function runMatch(seed: number) {
   while (sim.winner < 0 && sim.tick < maxTicks) {
     for (const ai of ais) ai.update();
     sim.step();
-    if (sim.tick % 20 === 0) for (const f of [0, 1]) held[f][sim.territory.victoryPointsHeld(f)]++;
+    if (sim.tick % 20 === 0) {
+      const v = sim.territory.victory;
+      for (const f of [0, 1]) {
+        held[f][sim.territory.victoryPointsHeld(f)]++;
+        maxDeficit[f] = Math.max(maxDeficit[f], v[1 - f] - v[f]);
+      }
+    }
     if (sim.tick % 600 === 0) {
       const d = sim.territory.victoryPointsHeld(0) - sim.territory.victoryPointsHeld(1);
       const now = Math.sign(d);
@@ -70,6 +78,8 @@ export function runMatch(seed: number) {
     ladders: events.filter((e) => e.kind === 'MerdivenDayandi').length,
     mounts: [0, 1].map((f) => events.filter((e) => e.kind === 'SuraCikti' && faction(e.squadId) === f).length),
     gateBroken: sim.rampart.gate()?.feature.destroyed ? 1 : 0,
+    comeback: sim.winner >= 0 && maxDeficit[sim.winner] >= VICTORY_START * 0.2,
+    lastStandWin: sim.winner >= 0 && sim.economy.factions[sim.winner].lastStand !== null,
     leadChanges,
     lastLeadChange,
     // Zamanın yüzdesi: 0/1/2/3 zafer noktası tutma (Osmanlı | Bizans)
@@ -88,7 +98,7 @@ describe.skipIf(!env.BALANCE)('denge ölçümü', () => {
     }
     const mins = rows.map((r) => r.min).sort((a, b) => a - b);
     const wins = [0, 1].map((f) => rows.filter((r) => r.winner === f).length);
-    console.log(`ÖZET · süre ort ${(mins.reduce((a, b) => a + b, 0) / mins.length).toFixed(1)} · medyan ${mins[Math.floor(mins.length / 2)].toFixed(1)} · aralık ${mins[0].toFixed(1)}–${mins[mins.length - 1].toFixed(1)} · Osmanlı ${wins[0]} · Bizans ${wins[1]} · berabere ${rows.length - wins[0] - wins[1]} · öndelik değişimi ort ${(rows.reduce((a, r) => a + r.leadChanges, 0) / rows.length).toFixed(1)} · geri dönüşlü maç ${rows.filter((r) => r.leadChanges > 0).length}`);
+    console.log(`ÖZET · süre ort ${(mins.reduce((a, b) => a + b, 0) / mins.length).toFixed(1)} · medyan ${mins[Math.floor(mins.length / 2)].toFixed(1)} · aralık ${mins[0].toFixed(1)}–${mins[mins.length - 1].toFixed(1)} · Osmanlı ${wins[0]} · Bizans ${wins[1]} · berabere ${rows.length - wins[0] - wins[1]} · öndelik değişimi ort ${(rows.reduce((a, r) => a + r.leadChanges, 0) / rows.length).toFixed(1)} · köprü lideri değişen maç ${rows.filter((r) => r.leadChanges > 0).length} · %20 geriden galibiyet ${rows.filter((r) => r.comeback).length} · Son Direniş sonrası galibiyet ${rows.filter((r) => r.lastStandWin).length}`);
   }, 600000);
 });
 

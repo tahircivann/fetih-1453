@@ -3,7 +3,7 @@ import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import { Cover, coverAgainst, firstObstruction, hasLineOfSight, recomputeCover, type GameMap, type WallObstacle } from '../map';
 import type { Rng } from '../rng';
-import { isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
+import { loseMorale, isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
 
 /** Yıkılabilir sur parçası: harita özelliğine (WallObstacle) bağlı can durumu. */
 export interface WallSegment {
@@ -276,7 +276,7 @@ export class SiegeSystem {
         }
       }
       if (near) {
-        if (!s.retreating) s.morale = Math.max(0, s.morale - p.suppression);
+        if (!s.retreating) loseMorale(s, p.suppression);
         s.lastSuppressedTick = tick;
       }
     }

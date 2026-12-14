@@ -1,3 +1,4 @@
+import { veteranRank } from '../sim/squad';
 import * as THREE from 'three';
 import { Faction } from '../sim/ecs/world';
 import type { Simulation } from '../sim/simulation';
@@ -43,13 +44,21 @@ export class SquadLabels {
     }
   }
 
+  showSupplyLinks(links: ReadonlyMap<number, number>) {
+    for (const [id, el] of this.pointEls.entries()) {
+      const count = links.get(id);
+      if (count) el.dataset.supply = `İkmali bağla · ${count} bölge`;
+      else delete el.dataset.supply;
+    }
+  }
+
   private ensure() {
     // Üretilen yeni takımlar için etiket
     while (this.els.length < this.sim.squads.length) {
       const s = this.sim.squads[this.els.length];
       const el = document.createElement('div');
       el.className = `squad-label ${s.faction === Faction.Osmanli ? 'osm' : 'biz'}`;
-      el.innerHTML = `<div class="name">${unitIcon(s.type.id as UnitTypeId)}<span class="nm">${s.name} ·</span><span class="n"></span></div><div class="bar"><div class="fill"></div></div><div class="state"></div>`;
+      el.innerHTML = `<div class="name">${unitIcon(s.type.id as UnitTypeId)}<span class="nm">${s.name} ·</span><span class="n"></span><span class="rank"></span></div><div class="bar"><div class="fill"></div></div><div class="state"></div>`;
       this.root.appendChild(el);
       this.els.push(el);
     }
@@ -106,6 +115,9 @@ export class SquadLabels {
       }
       if (!this.place(el, x / n, y + 2.6, z / n)) continue;
       el.classList.toggle('selected', selected.has(s.id));
+      const rank = el.querySelector('.rank') as HTMLSpanElement;
+      const stars = '★'.repeat(veteranRank(s));
+      if (rank.textContent !== stars) rank.textContent = stars;
       const count = el.querySelector('.n') as HTMLSpanElement;
       if (count.textContent !== String(n)) count.textContent = String(n);
       const fill = el.querySelector('.fill') as HTMLDivElement;

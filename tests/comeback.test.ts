@@ -18,10 +18,18 @@ function newSim(seed = 3) {
   return { sim, queue, events };
 }
 const alive = (sim: Simulation, s: Squad) => s.members.filter((e) => sim.world.alive[e]).length;
-/** Üs dışı noktaların ilk n tanesini bir tarafa ver. */
+/** Üsten başlayarak bağlantılı n sancağı ver. */
 function give(sim: Simulation, faction: number, n: number) {
-  const pts = sim.map.points.filter((p) => p.baseOf === undefined).slice(0, n);
-  for (const p of pts) {
+  const base = sim.base(faction);
+  const seen = new Set([base.id]);
+  const queue = [...base.links];
+  for (const id of queue) {
+    if (seen.has(id)) continue;
+    if (seen.size > n) break;
+    seen.add(id);
+    const p = sim.map.points[id];
+    if (p.baseOf !== undefined) continue;
+    queue.push(...p.links);
     const st = sim.territory.state[p.id];
     st.owner = faction;
     st.progress = faction === 0 ? 100 : -100;
@@ -29,6 +37,57 @@ function give(sim: Simulation, faction: number, n: number) {
 }
 
 describe('seferberlik', () => {
+  it.each([0, 1])('taraf %i için puan desteği azalır ve Son Direniş yalnızca bir kez çalışır', (side) => {
+    const { sim } = newSim();
+    sim.addSquad('okcu', 'O', 64, 10);
+    sim.addSquad('toksotes', 'B', 62, 112, 0, -1);
+    const f = sim.economy.factions[side];
+    const victory = sim.territory.victory;
+    const advance = (seconds: number) => {
+      for (let i = 0; i < seconds * 20; i++) sim.step();
+    };
+    victory[side] = 60;
+    victory[1 - side] = 159;
+    advance(1);
+    expect(f.lastStand).toBeNull();
+    expect(sim.economy.buildBonus(f)).toBeCloseTo(0.05);
+    const income = f.income.asker;
+    victory[1 - side] = 160;
+    advance(1);
+    expect(f.lastStand).toBe(45);
+    expect(f.income.asker).toBeGreaterThan(income);
+    expect(sim.economy.buildBonus(f)).toBeCloseTo(0.25);
+    give(sim, 1 - side, 8);
+    advance(44);
+    expect(f.lastStand).toBe(1);
+    expect(sim.economy.buildBonus(f)).toBeCloseTo(0.4);
+    advance(2);
+    expect(f.lastStand).toBe(0);
+    victory[1 - side] = 70;
+    advance(1);
+    expect(f.scoreSupport).toBe(0);
+    victory[1 - side] = 180;
+    advance(1);
+    expect(f.lastStand).toBe(0);
+  });
+
+  it('merkez tehlikedeyken kullanılan Son Direniş, puan düşünce tekrarlanmaz', () => {
+    const { sim } = newSim();
+    const f = sim.economy.factions[0];
+    sim.hq.hp[0] = sim.hq.maxHp * 0.5;
+    sim.hq.hp[1] = sim.hq.maxHp * 0.79;
+    for (let i = 0; i < 20; i++) sim.step();
+    expect(f.lastStand).toBeNull();
+    sim.hq.hp[1] = sim.hq.maxHp * 0.8;
+    for (let i = 0; i < 20; i++) sim.step();
+    expect(f.lastStand).toBe(45);
+    expect(sim.economy.buildBonus(f)).toBeCloseTo(0.15);
+    for (let i = 0; i < 45 * 20; i++) sim.step();
+    sim.territory.victory[0] = 50;
+    for (let i = 0; i < 20; i++) sim.step();
+    expect(f.lastStand).toBe(0);
+  });
+
   it('nokta açığı olan taraf ek gelir alır, öndeki almaz', () => {
     const { sim } = newSim();
     give(sim, 1, 3);

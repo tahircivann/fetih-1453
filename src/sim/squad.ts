@@ -26,6 +26,8 @@ export interface Squad {
   homeZ: number;
   /** 0–100. */
   morale: number;
+  experience: number;
+  lastEngagedTick: number;
   moraleState: MoraleState;
   /** Son ateş altında kalınan tick. */
   lastSuppressedTick: number;
@@ -87,4 +89,20 @@ export function formationOffset(slot: number, size: number): [number, number] {
   const right = (col - (inRow - 1) / 2) * FORMATION_SPACING;
   const back = row * FORMATION_SPACING;
   return [right, back];
+}
+
+export const VETERAN_XP = [20, 50, 90] as const;
+
+export function veteranRank(s: Squad): number {
+  if (s.experience >= VETERAN_XP[2]) return 3;
+  if (s.experience >= VETERAN_XP[1]) return 2;
+  return s.experience >= VETERAN_XP[0] ? 1 : 0;
+}
+
+export function earnExperience(s: Squad, amount: number) {
+  s.experience = Math.min(VETERAN_XP[2], s.experience + amount);
+}
+
+export function loseMorale(s: Squad, amount: number) {
+  s.morale = Math.max(0, s.morale - amount * (veteranRank(s) === 3 ? 0.85 : 1));
 }
