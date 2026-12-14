@@ -184,7 +184,7 @@ export const UNIT_TYPES = {
     projectile: 'gulle', projectileSpeed: 70, fireOnMove: false, salvo: false,
     cost: { asker: 300, akce: 150, barut: 60 }, buildTicks: 20 * 35,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.5,
-    siege: { wallDamage: 420, splashRadius: 3, splashDamage: 35, minRange: 20, indirect: false, scatter: 0.04, crew: 2, setupTicks: 20 * 5, siegeMul: 5, firstShotTicks: 100 },
+    siege: { wallDamage: 500, splashRadius: 3, splashDamage: 35, minRange: 20, indirect: false, scatter: 0.04, crew: 2, setupTicks: 20 * 5, siegeMul: 5, firstShotTicks: 100 },
   },
   manganon: {
     id: 'manganon', name: 'Mancınık', faction: Faction.Bizans, size: 4, hp: 80, armor: 'hafif',
