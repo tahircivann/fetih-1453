@@ -216,9 +216,9 @@ kbd { display: inline-block; min-width: 16px; text-align: center; background: #3
 .prod .gbtn.open .gst { color: #9cc98a; }
 .prod .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .prod .card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 4px; background: linear-gradient(180deg, #4a2c1d, #321e14); color: var(--text); border: 1px solid #8a5a33; border-radius: 3px; cursor: pointer; font: inherit; }
-.prod .card:hover:not(:disabled) { background: linear-gradient(180deg, #6b3d25, #45291a); border-color: var(--gold); }
-.prod .card:active:not(:disabled) { transform: translateY(1px); }
-.prod .card:disabled { cursor: not-allowed; filter: saturate(0.4) brightness(0.8); }
+.prod .card:hover:not(.off) { background: linear-gradient(180deg, #6b3d25, #45291a); border-color: var(--gold); }
+.prod .card:active:not(.off) { transform: translateY(1px); }
+.prod .card.off { cursor: not-allowed; filter: saturate(0.4) brightness(0.8); }
 .prod .card kbd { position: absolute; top: 2px; left: 2px; font-size: 9px; line-height: 12px; padding: 0 3px; }
 .prod .card .ico.unit { width: 28px; height: 28px; color: var(--gold); }
 .prod .card .nm { font: 600 9.5px/1.15 var(--serif); text-align: center; min-height: 22px; }
@@ -623,7 +623,7 @@ body.duelmode #hud .prod, body.duelmode #hud .victory, body.duelmode #hud .match
 #hud .prod, #hud .prod.wide { width: var(--prod-w); padding: 8px 10px 8px; }
 .prod .cards { gap: 5px; }
 .prod .card { padding: 15px 3px 5px; gap: 3px; min-height: 96px; justify-content: flex-start; background: linear-gradient(180deg, #3d261a, #24160e); border: 1px solid #7a5530; border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.08), 0 2px 4px rgba(0, 0, 0, 0.4); }
-.prod .card:hover:not(:disabled) { background: linear-gradient(180deg, #5a3520, #321e12); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--acc), 0 0 10px rgba(210, 171, 92, 0.35); }
+.prod .card:hover:not(.off) { background: linear-gradient(180deg, #5a3520, #321e12); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--acc), 0 0 10px rgba(210, 171, 92, 0.35); }
 .prod .card .ico.unit { width: 30px; height: 30px; filter: drop-shadow(0 1px 2px #000); }
 .prod .card .nm { font: 600 10.5px/1.15 var(--serif); min-height: 24px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .prod .costs { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 5px; margin-top: auto; font-size: 10.5px; }
@@ -803,3 +803,35 @@ body.duelmode #hud .logbtn { display: none; }
       linear-gradient(180deg, rgba(12, 9, 6, 0.3), rgba(12, 9, 6, 0.16));
   }
 }
+
+/*
+ * Kuyruk rozeti = iptal düğmesi: parlak kırmızı, sayı ve ✕ birlikte, hafif nabız.
+ * Tıklayınca son sıradaki birim iptal olur, bedeli geri gelir. Soluk (kaynak yetmeyen) kartta da parlak kalır.
+ */
+.prod .card .qn {
+  cursor: pointer; display: inline-flex; align-items: center; gap: 3px;
+  top: 1px; right: 2px; padding: 0 3px 0 6px; height: 16px; border-radius: 8px;
+  font: 700 10.5px/16px var(--serif); color: #fff;
+  background: linear-gradient(180deg, #ff6a4d, #d62f22);
+  box-shadow: 0 0 0 1px #ffd9a0, 0 0 8px rgba(255, 90, 60, 0.75);
+  animation: qn-pulse 1.6s ease-in-out infinite;
+  z-index: 2;
+}
+.prod .card .qn::after {
+  content: '✕'; display: grid; place-items: center; width: 12px; height: 12px; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.28); font-size: 8px; line-height: 1;
+}
+.prod .card .qn:hover { background: linear-gradient(180deg, #ff8566, #e8392b); transform: scale(1.15); animation: none; box-shadow: 0 0 0 1px #fff, 0 0 12px rgba(255, 110, 80, 0.95); }
+.prod .card.off .qn { filter: saturate(2.5) brightness(1.25); }
+@keyframes qn-pulse { 50% { box-shadow: 0 0 0 1px #ffd9a0, 0 0 13px rgba(255, 90, 60, 1); } }
+@media (prefers-reduced-motion: reduce) { .prod .card .qn { animation: none; } }
+
+/* Merkez kartı: amblem, dayanıklılık çubuğu, toplanma noktası ipucu */
+#hud > .sel .scard.hqcard { width: 250px; cursor: default; }
+.scard.hqcard .hqem { width: 34px; height: 34px; flex: none; color: var(--acc); filter: drop-shadow(0 1px 2px #000); }
+.scard.hqcard .hqem .emblem { width: 100%; height: 100%; display: block; }
+.scard.hqcard .mbar { height: 5px; }
+.sel .hqhint { margin-top: 6px; text-align: center; font: italic 12px var(--serif); color: #e6d3a6; text-shadow: 0 1px 2px #000; }
+.sel .hqhint b { color: #f2c867; font-style: normal; }
+.sel .rallyclear { padding: 4px 14px; background: #4a3b22; color: var(--text); border: 1px solid var(--gold-dim); border-radius: 3px; cursor: pointer; font: 600 12px var(--serif); letter-spacing: 0.04em; }
+.sel .rallyclear:hover { background: #5e4a2a; border-color: var(--gold); }

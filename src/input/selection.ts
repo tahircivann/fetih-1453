@@ -11,6 +11,8 @@ export interface InputCallbacks {
   onOrder(x: number, z: number, faceX: number, faceZ: number): void;
   onAttack(targetSquad: number): void;
   onAttackWall?(wallId: number): void;
+  /** Toplanma noktası kondu (işaretçi için). */
+  onRally?(x: number, z: number): void;
   onSelectionChanged(): void;
 }
 
@@ -34,6 +36,8 @@ export class SelectionController {
   private dragging = false;
   /** Son tekli tıkla seçilen takım ve zamanı (çift tık: ekrandaki aynı türün hepsi). */
   private lastClick: { id: number; t: number } | null = null;
+  /** Ana bina (merkez) seçili mi: seçiliyken sağ tık toplanma noktası koyar. */
+  hqSelected = false;
 
   constructor(
     private dom: HTMLCanvasElement,
@@ -45,6 +49,8 @@ export class SelectionController {
     private cb: InputCallbacks,
     private playerFaction: Faction = Faction.Osmanli,
     private wallMeshes: THREE.Object3D[] = [],
+    /** Oyuncunun ana binası (tıklayınca seçilir). */
+    private hqMesh: THREE.Object3D | null = null,
   ) {
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     dom.addEventListener('pointerdown', (e) => this.onDown(e));
@@ -107,6 +113,15 @@ export class SelectionController {
     return -1;
   }
 
+  /** İmleç oyuncunun ayakta ana binasının üstünde mi? */
+  hqAt(clientX: number, clientY: number): boolean {
+    if (!this.hqMesh || !this.hqMesh.visible || this.sim.hq.hp[this.playerFaction] <= 0) return false;
+    const r = this.dom.getBoundingClientRect();
+    this.ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    return this.raycaster.intersectObject(this.hqMesh, true).length > 0;
+  }
+
   private onDown(e: PointerEvent) {
     if (e.button === 0) {
       this.leftStart = { x: e.clientX, y: e.clientY };
@@ -119,7 +134,10 @@ export class SelectionController {
 
   private onMove(e: PointerEvent) {
     let cursor = 'default';
-    if (this.selected.size) {
+    if (!this.selected.size) {
+      if (this.hqSelected) cursor = 'cell'; // sağ tık: toplanma noktası
+      else if (this.hqAt(e.clientX, e.clientY)) cursor = 'pointer';
+    } else {
       if (this.enemyAt(e.clientX, e.clientY) >= 0) cursor = 'crosshair';
       else {
         const wall = this.wallAt(e.clientX, e.clientY);
@@ -150,8 +168,11 @@ export class SelectionController {
       if (this.dragging) {
         this.selectInBox(this.leftStart.x, this.leftStart.y, e.clientX, e.clientY);
         this.lastClick = null;
+        this.hqSelected = false;
       } else {
         const hit = this.selectAtPoint(e.clientX, e.clientY);
+        // Takım yoksa ana binaya tık: merkezi seç
+        this.hqSelected = hit < 0 && this.selected.size === 0 && this.hqAt(e.clientX, e.clientY);
         const now = performance.now();
         const prev = this.lastClick;
         if (hit >= 0 && prev && now - prev.t < DOUBLE_CLICK_MS && this.sim.squads[prev.id].type.id === this.sim.squads[hit].type.id) {
@@ -168,7 +189,14 @@ export class SelectionController {
     } else if (e.button === 2 && this.rightStart) {
       const start = this.rightStart;
       this.rightStart = null;
-      if (this.selected.size === 0) return;
+      if (this.selected.size === 0) {
+        if (this.hqSelected) {
+          const p = this.pickGround(e.clientX, e.clientY) ?? { x: start.x, z: start.z };
+          this.cb.issue({ kind: 'rally', faction: this.playerFaction, x: p.x, z: p.z });
+          this.cb.onRally?.(p.x, p.z);
+        }
+        return;
+      }
       const end = this.pickGround(e.clientX, e.clientY);
       let faceX = 0;
       let faceZ = 0;
@@ -328,6 +356,7 @@ export class SelectionController {
       } else if (this.groups.has(n)) {
         this.selected.clear();
         for (const id of this.groups.get(n)!) this.selected.add(id);
+        this.hqSelected = false;
       }
       this.cb.onSelectionChanged();
     } else if (e.code === 'KeyK') {
@@ -340,6 +369,7 @@ export class SelectionController {
       this.cb.issue({ kind: 'stop', squadIds: [...this.selected] });
     } else if (e.code === 'Escape') {
       this.selected.clear();
+      this.hqSelected = false;
       this.cb.onSelectionChanged();
     }
   }

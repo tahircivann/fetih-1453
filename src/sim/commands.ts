@@ -28,6 +28,25 @@ export interface ProduceCommand {
   unitType: string;
 }
 
+/** Üretim iptali: kuyruktaki o türden en son birim çıkar, bedeli tam olarak geri verilir. */
+export interface CancelProduceCommand {
+  kind: 'cancelProduce';
+  faction: number;
+  unitType: string;
+}
+
+/**
+ * Toplanma noktası: tarafın üssünde üretilen takımlar doğunca buraya yürür.
+ * clear verilirse (ya da nokta üssün dibindeyse) toplanma noktası kalkar.
+ */
+export interface RallyCommand {
+  kind: 'rally';
+  faction: number;
+  x: number;
+  z: number;
+  clear?: boolean;
+}
+
 /** Kayıp tamamlama: dost bölgede takım tam kadroya ulaşana kadar asker eklenir. */
 export interface ReinforceCommand {
   kind: 'reinforce';
@@ -84,6 +103,8 @@ export type Command =
   | StopCommand
   | AttackCommand
   | ProduceCommand
+  | CancelProduceCommand
+  | RallyCommand
   | ReinforceCommand
   | AttackWallCommand
   | MountWallCommand

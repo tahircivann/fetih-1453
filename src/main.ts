@@ -202,6 +202,7 @@ const hud = new Hud(
     if (selection.selected.size) playerIssue({ kind: 'retreat', squadIds: [...selection.selected] });
   },
   (good) => playerIssue({ kind: 'trade', faction: PLAYER, good }),
+  (unitType) => playerIssue({ kind: 'cancelProduce', faction: PLAYER, unitType }),
 );
 // İzleme paneli: kumandayı yapay zekâya bırak / geri al, hız
 const watch = document.createElement('div');
@@ -313,12 +314,16 @@ const selection: SelectionController = new SelectionController(
       const f = sim.siege.walls[wallId].feature;
       markers.spawn((f.minX + f.maxX) / 2, f.minZ - 0.5, 0, 0, '#e2463a');
     },
-    onSelectionChanged: (): void => hud.updateSelection(selection.selected),
+    onRally: (x, z) => markers.spawn(x, z, 0, 0, '#f2c867'),
+    onSelectionChanged: (): void => hud.updateSelection(selection.selected, selection.hqSelected),
   },
   PLAYER,
   walls.pickables,
+  hqRenderer.building(PLAYER),
 );
+hud.onRallyClear = () => playerIssue({ kind: 'rally', faction: PLAYER, x: 0, z: 0, clear: true });
 hud.onSelect = (id, remove) => {
+  selection.hqSelected = false;
   if (remove) selection.selected.delete(id);
   else {
     selection.selected.clear();
@@ -489,6 +494,7 @@ function frame(now: number) {
   points.update(dt);
   territoryOverlay.update(dt);
   hqRenderer.update(dt);
+  hqRenderer.updateRally(map, PLAYER, selection.hqSelected && selection.selected.size === 0, envTime);
   markers.update(dt);
   ranges.update(selection.selected);
   labels.update(selection.selected);
@@ -504,7 +510,7 @@ function frame(now: number) {
   if (hudTimer > 0.25) {
     hudTimer = 0;
     hud.update(fps, simMs);
-    hud.updateSelection(selection.selected);
+    hud.updateSelection(selection.selected, selection.hqSelected);
     hud.updateArmy(selection.selected);
     minimap.update(rts.target.x, rts.target.z);
     duelPanel?.update();

@@ -29,6 +29,7 @@ export type DomainEvent =
   | { kind: 'NoktaNotrlesti'; tick: number; pointId: number; previous: number }
   | { kind: 'UretimBasladi'; tick: number; faction: number; unitType: string }
   | { kind: 'UretimTamamlandi'; tick: number; faction: number; squadId: number }
+  | { kind: 'UretimIptalEdildi'; tick: number; faction: number; unitType: string }
   | { kind: 'UretimReddedildi'; tick: number; faction: number; unitType: string; reason: string }
   | { kind: 'TeknolojBasladi'; tick: number; faction: number; techId: string }
   | { kind: 'TeknolojiTamamlandi'; tick: number; faction: number; techId: string }

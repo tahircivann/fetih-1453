@@ -126,6 +126,25 @@ export class EconomySystem {
     return null;
   }
 
+  /**
+   * Üretim iptali: kuyrukta o türden en son eklenen birimi çıkarır (başlamışsa üretilen de olabilir)
+   * ve bedelini tam olarak geri verir. Kuyrukta o türden birim yoksa false.
+   */
+  cancel(faction: number, unitType: string): boolean {
+    const f = this.factions[faction];
+    if (!f) return false;
+    for (let i = f.queue.length - 1; i >= 0; i--) {
+      if (f.queue[i].unitType !== unitType) continue;
+      const cost = UNIT_TYPES[f.queue[i].unitType].cost;
+      f.queue.splice(i, 1);
+      f.resources.asker += cost.asker;
+      f.resources.akce += cost.akce;
+      f.resources.barut += cost.barut;
+      return true;
+    }
+    return false;
+  }
+
   update(
     world: World,
     squads: Squad[],

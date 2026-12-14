@@ -43,6 +43,9 @@ export const HEAL_RADIUS = 16;
 /** Yerine bu kadar yaklaşıp durmuş asker yerleşmiş sayılır (m); hareket sistemiyle aynı. */
 import { SETTLE_RADIUS, STUCK_RADIUS } from './systems/movement';
 
+/** Toplanma noktası üssün bu kadar yakınına konursa kalkar (m). */
+export const RALLY_CLEAR_RADIUS = 6;
+
 export class Simulation {
   tick = 0;
   readonly world: World;
@@ -56,6 +59,8 @@ export class Simulation {
   readonly defense: DefenseSystem;
   readonly rampart: RampartSystem;
   readonly hq: HeadquartersSystem;
+  /** Taraf başına toplanma noktası (yoksa null): yeni üretilen takımlar buraya yürür. */
+  readonly rally: ({ x: number; z: number } | null)[] = [null, null];
   readonly tech: TechSystem;
   /** Simülasyonun kendi harita kopyası (sur yıkılınca değişir). */
   readonly map: GameMap;
@@ -140,7 +145,18 @@ export class Simulation {
     squad.homeX = base.x;
     squad.homeZ = base.z;
     const side = ((count % 3) - 1) * 7;
-    this.orderMove(squad, base.x + side, base.z + dirZ * 12, 0, dirZ);
+    const rally = this.rally[faction];
+    if (rally) {
+      // Toplanma noktasına yürü; ardışık takımlar yan yana dizilir, yüz üsten uzağa
+      let fx = rally.x - base.x;
+      let fz = rally.z - base.z;
+      const len = Math.hypot(fx, fz) || 1;
+      fx /= len;
+      fz /= len;
+      this.orderMove(squad, rally.x - fz * side, rally.z + fx * side, fx, fz);
+    } else {
+      this.orderMove(squad, base.x + side, base.z + dirZ * 12, 0, dirZ);
+    }
     return squad;
   };
 
@@ -249,6 +265,24 @@ export class Simulation {
       const reason = this.economy.produce(this.world, this.squads, cmd.faction, cmd.unitType);
       if (reason) this.pending.push({ kind: 'UretimReddedildi', tick, faction: cmd.faction, unitType: cmd.unitType, reason });
       else this.pending.push({ kind: 'UretimBasladi', tick, faction: cmd.faction, unitType: cmd.unitType });
+      return;
+    }
+    if (cmd.kind === 'rally') {
+      if (cmd.faction !== 0 && cmd.faction !== 1) return;
+      const base = this.base(cmd.faction);
+      if (cmd.clear || !Number.isFinite(cmd.x) || !Number.isFinite(cmd.z) || Math.hypot(cmd.x - base.x, cmd.z - base.z) < RALLY_CLEAR_RADIUS) {
+        this.rally[cmd.faction] = null;
+        return;
+      }
+      const x = Math.min(this.map.width - 1, Math.max(1, cmd.x));
+      const z = Math.min(this.map.depth - 1, Math.max(1, cmd.z));
+      this.rally[cmd.faction] = { x, z };
+      return;
+    }
+    if (cmd.kind === 'cancelProduce') {
+      if (this.economy.cancel(cmd.faction, cmd.unitType)) {
+        this.pending.push({ kind: 'UretimIptalEdildi', tick, faction: cmd.faction, unitType: cmd.unitType });
+      }
       return;
     }
     if (cmd.kind === 'research') {
@@ -748,6 +782,9 @@ export class Simulation {
     }
     for (let f = 0; f < 2; f++) {
       h ^= Math.round(this.hq.hp[f]);
+      h = Math.imul(h, 0x01000193) >>> 0;
+      const r = this.rally[f];
+      h ^= r ? Math.round(r.x * 16) * 4099 + Math.round(r.z * 16) : 0;
       h = Math.imul(h, 0x01000193) >>> 0;
     }
     for (let e = 0; e < w.count; e++) {

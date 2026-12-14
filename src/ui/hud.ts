@@ -75,6 +75,8 @@ export class Hud {
   private gateBtns: { id: number; el: HTMLButtonElement }[] = [];
   /** Seçim kartına tıklama: yalnız o takımı seç (shift: seçimden çıkar). */
   onSelect: (squadId: number, remove: boolean) => void = () => {};
+  /** Merkez kartındaki "Noktayı kaldır". */
+  onRallyClear: () => void = () => {};
   /** Seçim kartına çift tıklama: kamerayı takıma götür. */
   onFocus: (squadId: number) => void = () => {};
   private readonly playerUnits: UnitTypeId[];
@@ -88,6 +90,7 @@ export class Hud {
     private onResearch: (techId: string) => void = () => {},
     private onRetreat: () => void = () => {},
     private onTrade: (good: TradeGood) => void = () => {},
+    private onCancel: (unitType: UnitTypeId) => void = () => {},
   ) {
     this.playerUnits = (Object.keys(UNIT_TYPES) as UnitTypeId[]).filter((k) => UNIT_TYPES[k].faction === player);
     // Tarafın rengi bütün arayüze işler (çerçeve vurgusu, amblem)
@@ -111,7 +114,7 @@ export class Hud {
               .map((k) => `<span class="c" data-res="${k}" title="${RES_NAMES[k]}">${ICONS[k]}${u.cost[k]}</span>`)
               .join('');
             return `<button class="card" data-unit="${id}">
-              <kbd>${HOTKEYS[i]}</kbd><span class="qn"></span><span class="qbar"><i></i></span>${unitIcon(id)}<span class="nm">${u.name}</span><span class="costs">${costs}</span></button>`;
+              <kbd>${HOTKEYS[i]}</kbd><span class="qn" title="İptal et, kaynaklar geri gelir (ya da kartta sağ tık)"></span><span class="qbar"><i></i></span>${unitIcon(id)}<span class="nm">${u.name}</span><span class="costs">${costs}</span></button>`;
           })
           .join('')}</div>
         ${this.playerUnits.map((id) => `<div class="utip" data-unit="${id}">${unitInfoHtml(id)}</div>`).join('')}
@@ -164,6 +167,7 @@ export class Hud {
       const t = e.target as HTMLElement;
       if (t.closest('.reinforce')) return this.onReinforce();
       if (t.closest('.retreat')) return this.onRetreat();
+      if (t.closest('.rallyclear')) return this.onRallyClear();
       const card = t.closest('.scard') as HTMLElement | null;
       if (card) this.onSelect(Number(card.dataset.id), e.shiftKey);
     });
@@ -179,9 +183,19 @@ export class Hud {
       const btn = (e.target as HTMLElement).closest('.abtn') as HTMLElement | null;
       if (btn) this.onFocus(Number(btn.dataset.id));
     });
-    this.prod.querySelectorAll('.card').forEach((b) =>
-      b.addEventListener('click', () => this.onProduce((b as HTMLButtonElement).dataset.unit as UnitTypeId)),
-    );
+    this.prod.querySelectorAll<HTMLButtonElement>('.card').forEach((b) => {
+      const id = b.dataset.unit as UnitTypeId;
+      b.addEventListener('click', (e) => {
+        // Sayı rozetine tıklamak üretim değil iptal: kuyruktaki son birim çıkar
+        if ((e.target as HTMLElement).closest('.qn')) this.onCancel(id);
+        else if (!b.classList.contains('off')) this.onProduce(id);
+      });
+      // Sağ tık: o türden son sıradaki birimi iptal et
+      b.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (b.classList.contains('queued')) this.onCancel(id);
+      });
+    });
     this.prod.querySelectorAll('.trade').forEach((b) =>
       b.addEventListener('click', () => this.onTrade((b as HTMLButtonElement).dataset.good as TradeGood)),
     );
@@ -336,6 +350,10 @@ export class Hud {
       case 'UretimTamamlandi':
         if (e.faction !== this.player) return;
         text = `<span class="good">${this.squadName(e.squadId)} hazır</span>`;
+        break;
+      case 'UretimIptalEdildi':
+        if (e.faction !== this.player) return;
+        text = `${UNIT_TYPES[e.unitType as UnitTypeId].name} üretimi iptal edildi, kaynaklar geri verildi`;
         break;
       case 'UretimReddedildi':
         if (e.faction !== this.player) return;
@@ -538,7 +556,7 @@ export class Hud {
       const id = b.dataset.unit as UnitTypeId;
       const n = f.queue.filter((q) => q.unitType === id).length;
       const qn = b.querySelector('.qn')!;
-      const nTxt = n > 0 ? `×${n}` : '';
+      const nTxt = n > 0 ? String(n) : '';
       if (qn.textContent !== nTxt) qn.textContent = nTxt;
       const building = head?.unitType === id;
       const pct = building ? (1 - head.remaining / UNIT_TYPES[id].buildTicks) * 100 : 0;
@@ -555,7 +573,9 @@ export class Hud {
         c.classList.toggle('lack', lack);
         if (lack) ok = false;
       });
-      (b as HTMLButtonElement).disabled = !ok;
+      // disabled değil: devre dışı düğme hiç tıklama almaz, kuyruk rozetiyle iptal de çalışmazdı
+      b.classList.toggle('off', !ok);
+      b.setAttribute('aria-disabled', String(!ok));
     });
     this.prod.querySelectorAll('.trade').forEach((b) => {
       const good = (b as HTMLButtonElement).dataset.good as TradeGood;
@@ -673,7 +693,11 @@ export class Hud {
     return 'bekliyor';
   }
 
-  updateSelection(selected: ReadonlySet<number>) {
+  updateSelection(selected: ReadonlySet<number>, hq = false) {
+    if (selected.size === 0 && hq && this.sim.hq.hp[this.player] > 0) {
+      this.showHqCard();
+      return;
+    }
     if (selected.size === 0) {
       // Alan boş kalır: son kartlar yerinde durur, panel yumuşakça kaybolur (içerik silinirse solma görünmez)
       this.sel.classList.add('none');
@@ -716,6 +740,38 @@ export class Hud {
     const key = ids.join(',');
     if (key !== this.selKey) {
       this.selKey = key;
+      this.sel.classList.remove('fresh');
+      void this.sel.offsetWidth;
+      this.sel.classList.add('fresh');
+      clearTimeout(this.freshTimer);
+      this.freshTimer = window.setTimeout(() => this.sel.classList.remove('fresh'), 500);
+    }
+  }
+
+  /** Merkez seçiliyken orta bölmede ana bina kartı: dayanıklılık ve toplanma noktası. */
+  private showHqCard() {
+    if (this.sel.classList.contains('none')) this.sel.classList.remove('none');
+    if (this.root.classList.contains('nosel')) this.root.classList.remove('nosel');
+    const base = this.sim.base(this.player);
+    const hp = this.sim.hq.hp[this.player];
+    const pct = Math.max(0, (hp / HQ_MAX_HP) * 100);
+    const rally = this.sim.rally[this.player];
+    const act = rally
+      ? 'Yeni birlikler sancağa yürür'
+      : 'Toplanma noktası yok';
+    const html = `<div class="scards"><div class="scard hqcard ${FACTION_CLASS[this.player]}">
+        <span class="hqem">${EMBLEMS[this.player]}</span>
+        <div class="info"><div class="nm">${base.name}</div>
+        <div class="mbar ok"><div style="width:${pct.toFixed(0)}%"></div></div>
+        <div class="act">${Math.ceil(hp)} / ${HQ_MAX_HP} · ${act}</div></div></div></div>
+      <div class="hqhint">Haritada <b>sağ tıkla</b>: üretilen birlikler oraya gitsin</div>
+      ${rally ? '<div class="sbtns"><button class="rallyclear">Noktayı kaldır</button></div>' : ''}`;
+    if (this.selHtml !== html) {
+      this.selHtml = html;
+      this.sel.innerHTML = html;
+    }
+    if (this.selKey !== 'hq') {
+      this.selKey = 'hq';
       this.sel.classList.remove('fresh');
       void this.sel.offsetWidth;
       this.sel.classList.add('fresh');
