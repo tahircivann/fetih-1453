@@ -26,11 +26,11 @@ describe('anti döngüsü', () => {
     expect(osmanliWins('okcu', 'arbaletli')).toBeLessThanOrEqual(0.25);
   });
 
-  it('Şahi topçunun, Hafif Top Azap hücumunun antisi; Yeniçeri ile Hafif Top denk', () => {
+  it('Şahi topçunun, Hafif Top Azap hücumunun antisi; Yeniçeri ile Hafif Top çekişmeli', () => {
     expect(osmanliWins('sahi', 'hafifTop')).toBeGreaterThanOrEqual(0.75);
     expect(osmanliWins('sahi', 'manganon')).toBeGreaterThanOrEqual(0.75);
     expect(osmanliWins('azap', 'hafifTop')).toBeLessThanOrEqual(0.5);
-    // Saçma zırhlıyı da biçer: iki taraf da kazanabilir, hiçbiri ezmez
+    // İlk bozgun düelloyu bitirir: saçma Yeniçeri'yi yolda kırabilir, ama top hücumu her zaman durduramaz
     expect(osmanliWins('yeniceri', 'hafifTop', 16)).toBeGreaterThan(0);
     expect(osmanliWins('yeniceri', 'hafifTop', 16)).toBeLessThan(1);
   });

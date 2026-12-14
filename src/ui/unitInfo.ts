@@ -28,7 +28,7 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   yeniceri: {
     role: 'Ağır zırhlı seçkin piyade. Skutatoi ile denk; ağır zırh oka da kılıca da dayanır.',
-    good: 'Hafif piyade (Milis), okçular, Skutatoi (kılıçta daha usta, kalkanlı hattı yarar; çekişmeli), hücum bonusuyla hattı yarmak; Hafif Top ile denk (saçmayı yiyip mürettebata ulaşabilirse kazanır)',
+    good: 'Hafif piyade (Milis), okçular, Skutatoi (kılıçta daha usta, kalkanlı hattı yarar; çekişmeli), hücum bonusuyla hattı yarmak; Hafif Top (saçmayı yiyip mürettebata ulaşır, ama ağır kayıpla)',
     bad: 'Pahalı; kalkansız olduğu için kurşun ve civata ağır zırhını deler (Arbaletli); bayrağı normal hızda alır',
   },
   sahi: {
@@ -58,8 +58,8 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   hafifTop: {
     role: 'Hafif top. 34 m içinde saçma atar: geniş alana misket yayar, üstüne yürüyen her piyadeyi biçer. Ötesine (50 m) gülle atar: dar ama yerinde duran atıcı hattını yarar.',
-    good: 'Azap hücumunu ezer; okçu ve tüfekçiyi menzil dışından gülleyle döver; Yeniçeri ile denk (saçmayı yiyip mürettebata ulaşabilirse kazanır)',
-    bad: 'Şahi uzaktan (karşı batarya; saçma menziline girerse Hafif Top hafif üstün), Yeniçeri ve Skutatoi hücumu yakına girerse; sura az işler, bayrak alamaz',
+    good: 'Azap hücumunu biçer; okçuyu ve uzaktaki tüfekçiyi gülleyle döver; hücumu durduramasa da Yeniçeri’yi ağır kayba uğratır',
+    bad: 'Yeniçeri hücumu (tek top durduramaz), Şahi uzaktan (karşı batarya; saçma menziline girerse Hafif Top hafif üstün), Tüfekçi ile denk; sura az işler, bayrak alamaz',
   },
   manganon: {
     role: 'Eğik atışlı mancınık. Görüş hattı gerekmez; sur arkasından, sur önünde toplanan düşmanı döver. Açık arazi düellosu için değil.',

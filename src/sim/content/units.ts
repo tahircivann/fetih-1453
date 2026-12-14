@@ -203,8 +203,8 @@ export const UNIT_TYPES = {
     cost: { asker: 220, akce: 100, barut: 25 }, buildTicks: 20 * 28,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.8,
     // Saçma: kısa menzilde geniş alana yayılan misket; üstüne yürüyen her piyadeyi biçer (zırh misketi pek durdurmaz;
-    // Yeniçeri'nin canı yüksek ve kolay kırılmadığı için çarpanı biraz büyük), sura az işler. Antisi uzaktan vuran okçu ve Şahi.
-    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 32, minRange: 5, indirect: false, scatter: 0.05, crew: 2, lightMul: 2.0, heavyMul: 2.32, canisterRange: 34, roundShotRadius: 2.5, roundShotStaticMul: 1.7, staticMul: 1.25, firstShotTicks: 10 },
+    // Yeniçeri'nin canı yüksek ve kolay kırılmadığı için çarpanı biraz büyük), sura az işler. Tek top hücumu durduramaz: Yeniçeri ağır kayıpla ele geçirir.
+    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 32, minRange: 5, indirect: false, scatter: 0.05, crew: 2, lightMul: 1.9, heavyMul: 2.18, canisterRange: 34, roundShotRadius: 2.5, roundShotStaticMul: 1.7, staticMul: 1.25, firstShotTicks: 10 },
   },
 } satisfies Record<string, UnitType>;
 
