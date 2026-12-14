@@ -881,3 +881,14 @@ body.duelmode #hud .logbtn { display: none; }
 .res.pop b { min-width: 0; }
 .res.pop.near b { color: #f0c060; }
 .res.pop.full b, .res.pop.full small { color: var(--warn); }
+/* Depo doluluğu: çipin altında ince çubuk; %85'te sarı, dolunca kırmızı yanıp söner */
+#hud .res.asker, #hud .res.akce, #hud .res.barut { position: relative; overflow: hidden; }
+#hud .res.asker::after, #hud .res.akce::after, #hud .res.barut::after {
+  content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: var(--fill, 0%);
+  background: linear-gradient(90deg, #8a6a2e, #e0b04a); opacity: 0.75; transition: width 0.4s;
+}
+#hud .res.capnear::after { background: #f0c060; opacity: 1; }
+#hud .res.capfull::after { background: #ff5a4a; opacity: 1; animation: cap-pulse 1.2s ease-in-out infinite; }
+#hud .res.capfull b { color: #ff7a6a; }
+#hud .res.capfull small { display: inline !important; color: #ff7a6a; font-weight: 700; }
+@keyframes cap-pulse { 50% { opacity: 0.35; } }

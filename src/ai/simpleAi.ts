@@ -483,7 +483,8 @@ export class SimpleAi {
     if (s.siegeWall >= 0 || s.attackTarget >= 0) return;
     const siege = this.sim.siege;
     const breaches = siege.walls.filter((w) => w.feature.destroyed).length;
-    if (this.faction === 0 && breaches < WANTED_BREACHES) {
+    // Suru yalnız Şahi döver: Şakaloz'un sura etkisi az, sur dibinde Bizans topçusuna yem olur; o sahada piyadeye eşlik eder
+    if (this.faction === 0 && s.type.id === 'sahi' && breaches < WANTED_BREACHES) {
       // Hedef: sur arkasındaki, bizim olmayan noktaların önündeki parça
       const terr = this.sim.territory;
       const targets = terr.points.filter((p) => p.z > 100 && terr.state[p.id].owner !== this.faction);

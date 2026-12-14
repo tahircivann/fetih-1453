@@ -6,6 +6,12 @@ import type { Squad } from '../squad';
 import type { TerritorySystem } from './territory';
 
 export const POP_CAP = 60;
+/**
+ * Depo sınırı: kaynak bu miktarın üstünde birikmez (gelir boşa akar). Harcamayı teşvik eder, sonsuz yığılmayı önler.
+ * Asker ~4 Yeniçeri, akçe ~3 Şahi ya da bir teknoloji + birkaç birim, barut ~2,5 Şahi kadar; tipik gelirle 2–4 dakikada dolar.
+ * İptal iadesi sınırı aşabilir (oyuncu iptal ederek kaynak kaybetmesin); gelir ve pazar sınırda durur.
+ */
+export const RESOURCE_CAP: Cost = { asker: 1200, akce: 600, barut: 200 };
 const MAX_QUEUE = 5;
 /**
  * Taban gelir: Osmanlı kalabalık + barut bağımlı; Bizans kaliteli + akçe bağımlı.
@@ -103,7 +109,8 @@ export class EconomySystem {
     const f = this.factions[faction];
     if (!f) return { reason: 'geçersiz taraf' };
     if (f.resources.akce < TRADE_LOT) return { reason: 'akçe yetersiz' };
-    const got = this.tradeYield(faction, good);
+    if (f.resources[good] >= RESOURCE_CAP[good]) return { reason: 'depo dolu' };
+    const got = Math.min(this.tradeYield(faction, good), RESOURCE_CAP[good] - f.resources[good]);
     f.resources.akce -= TRADE_LOT;
     f.resources[good] += got;
     f.tradePrice[good] = Math.round(f.tradePrice[good] * TRADE_PRICE_STEP * 1000) / 1000;
@@ -203,13 +210,13 @@ export class EconomySystem {
       for (const g of ['asker', 'barut'] as const) f.tradePrice[g] = Math.max(1, Math.round((f.tradePrice[g] - TRADE_PRICE_DECAY) * 1000) / 1000);
       f.mobilization = deficit;
       f.income = inc;
-      f.resources.asker += inc.asker;
-      f.resources.akce += inc.akce;
-      f.resources.barut += inc.barut;
+      // Depo sınırı: sınırı aşan gelir boşa gider (sınırın üstündeki iade edilmiş kaynak silinmez)
       const got = world.stats.gathered[faction];
-      got.asker += inc.asker;
-      got.akce += inc.akce;
-      got.barut += inc.barut;
+      for (const g of ['asker', 'akce', 'barut'] as const) {
+        const before = f.resources[g];
+        f.resources[g] = Math.max(before, Math.min(RESOURCE_CAP[g], before + inc[g]));
+        got[g] += f.resources[g] - before;
+      }
     }
   }
 }

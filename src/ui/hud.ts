@@ -2,7 +2,7 @@ import { CONTROLS_HTML } from './controls';
 import { isSiegeUnit, popCost, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
 import type { DomainEvent } from '../sim/events';
 import type { Simulation } from '../sim/simulation';
-import { POP_CAP, TRADE_LOT, type TradeGood } from '../sim/systems/economy';
+import { POP_CAP, RESOURCE_CAP, TRADE_LOT, type TradeGood } from '../sim/systems/economy';
 import { VICTORY_START } from '../sim/systems/territory';
 import { HQ_MAX_HP } from '../sim/systems/headquarters';
 import { TECHS } from '../sim/systems/tech';
@@ -601,7 +601,14 @@ export class Hud {
     const inc = f.income;
     const pop = this.sim.economy.population(this.sim.world, this.sim.squads, this.player);
     const res = RES.map(
-      (k) => `<span class="res ${k}" title="${RES_NAMES[k]}">${ICONS[k]}<span class="rlabel">${RES_SHORT[k]}</span><b>${Math.floor(r[k])}</b><small>+${+(inc[k]).toFixed(1)}</small></span>`,
+      (k) => {
+        // Depo: doluluk çubuğu; dolunca gelir boşa akar
+        const cap = RESOURCE_CAP[k];
+        const fill = Math.min(1, r[k] / cap);
+        const st = r[k] >= cap ? 'capfull' : fill >= 0.85 ? 'capnear' : '';
+        const tip = `${RES_NAMES[k]}: ${Math.floor(r[k])} / ${cap} depo${st === 'capfull' ? ' (dolu: gelir boşa gidiyor, harca!)' : ''}`;
+        return `<span class="res ${k} ${st}" title="${tip}" style="--fill:${(fill * 100).toFixed(0)}%">${ICONS[k]}<span class="rlabel">${RES_SHORT[k]}</span><b>${Math.floor(r[k])}</b><small>${st === 'capfull' ? 'dolu' : `+${+inc[k].toFixed(1)}`}</small></span>`;
+      },
     ).join('');
     this.top.innerHTML = `<div class="row">${res}
       <span class="res pop ${pop >= POP_CAP ? 'full' : pop >= POP_CAP - 6 ? 'near' : ''}" title="Nüfus: ${pop} / ${POP_CAP} (toplar daha çok yer tutar)">${ICONS.nufus}<b>${pop}</b><small>/${POP_CAP}</small></span>
