@@ -1,7 +1,7 @@
 import { ARMOR_TABLE, isMeleeUnit, isSiegeUnit, type ProjectileKind } from '../content/units';
 import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
-import { Cover, coverAgainst, hasLineOfSight, recomputeCover, type GameMap, type WallObstacle } from '../map';
+import { Cover, coverAgainst, firstObstruction, hasLineOfSight, recomputeCover, type GameMap, type WallObstacle } from '../map';
 import type { Rng } from '../rng';
 import { isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
 
@@ -191,12 +191,17 @@ export class SiegeSystem {
       const spread = dist * t.siege.scatter * (s.moraleState === 'sarsilmis' ? 1.6 : 1) * (crew < t.size ? 1.25 : 1);
       const a = this.rng.range(0, Math.PI * 2);
       const r = spread * Math.sqrt(this.rng.next());
-      const toX = aimX + Math.cos(a) * r;
-      const toZ = aimZ + Math.sin(a) * r;
+      let toX = aimX + Math.cos(a) * r;
+      let toZ = aimZ + Math.sin(a) * r;
       let wallHit = false;
       if (wallId >= 0) {
         const f = this.walls[wallId].feature;
         wallHit = toX >= f.minX - WALL_HIT_MARGIN && toX <= f.maxX + WALL_HIT_MARGIN && toZ >= f.minZ - WALL_HIT_MARGIN && toZ <= f.maxZ + WALL_HIT_MARGIN;
+      }
+      // Düz atış surun arkasına düşmez: gülle yolundaki ayakta sura çarpıp orada patlar (gedik ve açık kapıdan geçer)
+      if (!t.siege.indirect) {
+        const stop = firstObstruction(this.map, cx, cz, toX, toZ);
+        if (stop) [toX, toZ] = stop;
       }
       this.shots.push({
         id: this.nextId++,
@@ -252,6 +257,8 @@ export class SiegeSystem {
         if (!world.alive[e]) continue;
         const d = Math.hypot(world.posX[e] - p.toX, world.posZ[e] - p.toZ);
         if (d > r * SUPPRESSION_REACH) continue;
+        // Düz atışın saçması ve parçaları sur arkasına geçmez: yalnız topun gördüğü (sur önü, sur üstü, gedik, açık kapı) askere işler
+        if (!p.indirect && world.onWall[e] < 0 && !hasLineOfSight(this.map, p.fromX, p.fromZ, world.posX[e], world.posZ[e])) continue;
         near = true;
         if (d > r) continue;
         let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor] * (isMeleeUnit(s.type) ? (s.type.armor === 'hafif' ? p.lightMul : p.heavyMul) : isSiegeUnit(s.type) ? 1 + (p.lightMul - 1) * CANISTER_CREW : 1) * (isSiegeUnit(s.type) ? p.siegeMul : 1) * (!s.moving && !isMeleeUnit(s.type) ? p.staticMul : 1);

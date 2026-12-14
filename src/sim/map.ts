@@ -439,6 +439,27 @@ export function hasLineOfSight(map: GameMap, ax: number, az: number, bx: number,
   return true;
 }
 
+/**
+ * Düz atış yolu: a'dan b'ye giden çizgideki ilk görüş engeli (ayakta sur, kapalı kapı).
+ * Engelden hemen önceki açık noktayı döner; yol açıksa (gedik, açık kapı) null.
+ */
+export function firstObstruction(map: GameMap, ax: number, az: number, bx: number, bz: number): [number, number] | null {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const steps = Math.ceil(Math.hypot(dx, dz) / 0.5);
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const gx = Math.floor(ax + dx * t);
+    const gz = Math.floor(az + dz * t);
+    if (gx < 0 || gz < 0 || gx >= map.width || gz >= map.depth) return null;
+    if (map.losBlocked[gz * map.width + gx]) {
+      const back = (i - 1) / steps;
+      return [ax + dx * back, az + dz * back];
+    }
+  }
+  return null;
+}
+
 /** Bilinear yükseklik örnekleme (render ve sim ortak kullanır). */
 export function sampleHeight(map: GameMap, x: number, z: number): number {
   const fx = Math.max(0, Math.min(map.width - 1e-6, x));

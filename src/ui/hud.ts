@@ -56,6 +56,10 @@ export class Hud {
   onNewMatch: () => void = () => location.reload();
   /** İzleme modunda bitiş ekranı taraf tutmaz. */
   spectating = false;
+  /** Kapı düğmesi: tek kapıyı aç / kapat (yalnızca kapının sahibi). */
+  onGate: (wallId: number, open: boolean) => void = () => {};
+  /** Kapı düğmeleri (batıdan doğuya). */
+  private gateBtns: { id: number; el: HTMLButtonElement }[] = [];
   /** Seçim kartına tıklama: yalnız o takımı seç (shift: seçimden çıkar). */
   onSelect: (squadId: number, remove: boolean) => void = () => {};
   /** Seçim kartına çift tıklama: kamerayı takıma götür. */
@@ -98,6 +102,7 @@ export class Hud {
           <span class="mlabel">Pazar</span>
           ${(['asker', 'barut'] as const).map((g) => `<button class="trade" data-good="${g}"><span class="give">${ICONS.akce}${TRADE_LOT}</span><span class="arrow">→</span><span class="get">${ICONS[g]}<b></b></span></button>`).join('')}
         </div>
+        ${this.gateRowHtml()}
         <div class="queue"></div>
       </div>
       <div class="panel help hidden">
@@ -159,6 +164,10 @@ export class Hud {
     this.prod.querySelectorAll('.trade').forEach((b) =>
       b.addEventListener('click', () => this.onTrade((b as HTMLButtonElement).dataset.good as TradeGood)),
     );
+    this.gateBtns = [...this.prod.querySelectorAll<HTMLButtonElement>('.gbtn')].map((el) => ({ id: Number(el.dataset.wall), el }));
+    for (const g of this.gateBtns) {
+      g.el.addEventListener('click', () => this.onGate(g.id, !this.sim.siege.walls[g.id].feature.open));
+    }
     this.techPanel.querySelectorAll('.tcard').forEach((b) =>
       b.addEventListener('click', () => {
         this.onResearch((b as HTMLButtonElement).dataset.tech!);
@@ -197,6 +206,24 @@ export class Hud {
         this.onDevToggle(this.showDev);
       }
     });
+  }
+
+  /** Kapının sahibi için kapı satırı: her kapı ayrı düğme (batıdan doğuya). */
+  private gateRowHtml(): string {
+    const walls = this.sim.siege.walls;
+    const ids = this.sim.rampart.gateIds.filter((id) => walls[id].feature.owner === this.player);
+    if (!ids.length) return '';
+    const main = walls[this.sim.rampart.gateId]?.feature;
+    const name = (id: number) => {
+      const f = walls[id].feature;
+      if (!f.postern) return 'Ana kapı';
+      return main && f.maxX <= main.minX ? 'Batı poterne' : 'Doğu poterne';
+    };
+    const sorted = [...ids].sort((a, b) => walls[a].feature.minX - walls[b].feature.minX);
+    return `<div class="gates" title="Kapıyı aç / kapat (K: hepsi birlikte). Ağzında asker varken kapanmaz.">
+      <span class="mlabel">Kapılar</span>
+      ${sorted.map((id) => `<button class="gbtn" data-wall="${id}"><span class="gnm">${name(id)}</span><span class="gst"></span></button>`).join('')}
+    </div>`;
   }
 
   private playerTechs(): string[] {
@@ -490,6 +517,16 @@ export class Hud {
       (b as HTMLButtonElement).disabled = r.akce < TRADE_LOT;
       b.classList.toggle('pricey', f.tradePrice[good] > 1.3);
     });
+
+    for (const g of this.gateBtns) {
+      const f = this.sim.siege.walls[g.id].feature;
+      const st = f.destroyed ? 'kırık' : f.open ? 'açık' : 'kapalı';
+      const el = g.el.querySelector('.gst')!;
+      if (el.textContent !== st) el.textContent = st;
+      g.el.disabled = !!f.destroyed;
+      g.el.classList.toggle('open', !f.destroyed && !!f.open);
+      g.el.title = f.destroyed ? 'Kapı kırık' : f.open ? 'Kapat' : 'Aç';
+    }
 
     const tech = this.sim.tech.factions[this.player];
     this.techPanel.querySelectorAll('.tcard').forEach((b) => {

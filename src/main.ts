@@ -370,6 +370,7 @@ function setPaused(p: boolean) {
   else menu.hide();
 }
 hud.onMenu = () => setPaused(true);
+hud.onGate = (wallId, open) => playerIssue({ kind: 'gate', faction: PLAYER, open, wallId });
 hud.onMainMenu = goMainMenu;
 if (onlineCfg) hud.onNewMatch = goMainMenu;
 if (titleMode) {

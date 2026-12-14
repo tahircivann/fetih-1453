@@ -331,7 +331,6 @@ export class SelectionController {
       }
       this.cb.onSelectionChanged();
     } else if (e.code === 'KeyK') {
-      // Kapıyı aç / kapat (yalnızca kapının sahibi)
       // Kapıyı aç / kapat (ana kapı ve poterneler birlikte; yalnızca sahibi)
       const gate = this.sim.rampart.standingGates(this.playerFaction)[0];
       if (gate) this.cb.issue({ kind: 'gate', faction: this.playerFaction, open: !gate.feature.open });
