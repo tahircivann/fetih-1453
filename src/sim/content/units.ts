@@ -200,11 +200,11 @@ export const UNIT_TYPES = {
     id: 'hafifTop', name: 'Hafif Top', faction: Faction.Bizans, size: 3, hp: 80, armor: 'hafif',
     range: 50, cooldown: 20 * 4.5, accuracy: 0.8, damage: 0, damageType: 'mermi', suppression: 8,
     projectile: 'gulle', projectileSpeed: 90, fireOnMove: false, salvo: false,
-    cost: { asker: 220, akce: 100, barut: 25 }, buildTicks: 20 * 28,
+    cost: { asker: 220, akce: 100, barut: 25 }, buildTicks: 20 * 31,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.8,
     // Saçma: kısa menzilde geniş alana yayılan misket; üstüne yürüyen her piyadeyi biçer (zırh misketi pek durdurmaz;
     // Yeniçeri'nin canı yüksek ve kolay kırılmadığı için çarpanı biraz büyük), sura az işler. Tek top hücumu durduramaz: Yeniçeri ağır kayıpla ele geçirir.
-    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 32, minRange: 5, indirect: false, scatter: 0.05, crew: 2, lightMul: 1.9, heavyMul: 2.18, canisterRange: 34, roundShotRadius: 2.5, roundShotStaticMul: 1.7, staticMul: 1.25, firstShotTicks: 10 },
+    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 32, minRange: 5, indirect: false, scatter: 0.05, crew: 2, setupTicks: 20 * 2, lightMul: 1.9, heavyMul: 2.18, canisterRange: 34, roundShotRadius: 2.5, roundShotStaticMul: 1.7, staticMul: 1.25, firstShotTicks: 10 },
   },
 } satisfies Record<string, UnitType>;
 

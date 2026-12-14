@@ -57,7 +57,7 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
     bad: 'Pahalı ve yavaş; Yeniçeri (kılıçta daha usta, kalkan duvarını yarar); bayrağı normal hızda alır',
   },
   hafifTop: {
-    role: 'Hafif top. 34 m içinde saçma atar: geniş alana misket yayar, üstüne yürüyen her piyadeyi biçer. Ötesine (50 m) gülle atar: dar ama yerinde duran atıcı hattını yarar.',
+    role: 'Hareket ettikten sonra 2 saniyede kurulur. 34 m içinde geniş bir alanı, 50 m’ye kadar daha dar bir alanı etkiler.',
     good: 'Azap hücumunu biçer; okçuyu ve uzaktaki tüfekçiyi gülleyle döver; hücumu durduramasa da Yeniçeri’yi ağır kayba uğratır',
     bad: 'Yeniçeri hücumu (tek top durduramaz), Şahi uzaktan (karşı batarya; saçma menziline girerse Hafif Top hafif üstün), Tüfekçi ile denk; sura az işler, bayrak alamaz',
   },

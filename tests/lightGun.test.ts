@@ -8,6 +8,22 @@ const map = createLykosValley();
 const hpSum = (sim: Simulation, s: Squad) => s.members.reduce((a, e) => a + (sim.world.alive[e] ? sim.world.hp[e] : 0), 0);
 
 describe('Bizans hafif topu', () => {
+  it('hareket bitince iki saniyede kurulur', () => {
+    const queue = new LocalCommandQueue();
+    const sim = new Simulation(map, queue, { publish: () => {} }, 512, 3);
+    const gun = sim.addSquad('hafifTop', 'Top', 64, 75, 0, -1);
+    expect(sim.siege.isSettingUp(gun.id)).toBe(false);
+    queue.push({ kind: 'move', squadIds: [gun.id], x: 64, z: 70, faceX: 0, faceZ: -1 }, 1);
+    for (let i = 0; i < 200 && !gun.moving; i++) sim.step();
+    expect(gun.moving).toBe(true);
+    for (let i = 0; i < 400 && gun.moving; i++) sim.step();
+    expect(gun.moving).toBe(false);
+    for (let i = 0; i < 39; i++) sim.step();
+    expect(sim.siege.isSettingUp(gun.id)).toBe(true);
+    sim.step();
+    expect(sim.siege.isSettingUp(gun.id)).toBe(false);
+  });
+
   it('yaklaşan piyadeye saçma atar: birden çok askere alan hasarı ve moral baskısı', () => {
     const queue = new LocalCommandQueue();
     const events: DomainEvent[] = [];
