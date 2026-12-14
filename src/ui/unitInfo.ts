@@ -14,11 +14,11 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   okcu: {
     role: 'Ucuz, hareketli menzilli destek. Toksotes ile denk.',
     good: 'Zırhsız hafif piyade (Milis: ok tam işler, morali çabuk bozulur), kuşatma mürettebatı; yürürken de atar',
-    bad: 'Skutatoi (ağır zırh oka dayanır), Arbaletli (pavez okun çoğunu tutar, civata kalkansız okçuyu deler), Hafif Top (yakında saçma, uzakta gülle yerinde duran hattı yarar); bayrağı yavaş alır',
+    bad: 'Skutatoi (ağır zırh oka dayanır), Arbaletli yakında (pavez okun yarısını tutar; uzakta menzil sınırında durursan denk), Hafif Top (yakında saçma, uzakta gülle yerinde duran hattı yarar); bayrağı yavaş alır',
   },
   tufekci: {
     role: 'Yaylım ateşli ağır piyade avcısı, siperli. Ceneviz Arbaletli ile denk; dururken siperinin arkasında oktan az etkilenir.',
-    good: 'Kalkansız zırhlı hedefler (kurşun Yeniçeri zırhını deler), okçular (siper oku tutar, kurşun kalkansız okçuyu deler); göğüs göğüse de namlu dayayıp ateş eder',
+    good: 'Kalkansız zırhlı hedefler (kurşun Yeniçeri zırhını deler), okçular yakında (siper okun yarısını tutar; uzaktan okçu menzil üstünlüğüyle denkleşir); göğüs göğüse de namlu dayayıp ateş eder',
     bad: 'Skutatoi (büyük kalkan kurşunu tutar), Milis hücumu (küçük kalkan ve dağınık koşu kurşunu azaltır; yakına gelirse namlu dayayarak durdurabilir), Mancınık (eğik atış siperi aşar); yürürken siper korumaz ve ateş edemez; bayrağı yavaş alır',
   },
   azap: {
@@ -33,8 +33,8 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   sahi: {
     role: 'Ağır kuşatma topu. Sura büyük hasar, düşman topçusuna ağır gülle (Hafif Top ve Mancınık mürettebatına 5 kat). Piyadeyi az sindirir.',
-    good: 'Surlar ve kapı, Hafif Top ve Mancınık (karşı batarya: menzili daha uzun, güllesi mürettebatı ezer)',
-    bad: 'Çok yavaş, 20 sn’de bir atar, yürüdükten sonra 5 sn kurulur, yakına atamaz; yaklaşan piyadeye karşı çaresiz, bayrak alamaz',
+    good: 'Surlar ve kapı, Mancınık ve uzaktaki Hafif Top (karşı batarya: menzili daha uzun, güllesi mürettebatı ezer); hedefe nişan alması 5 sn sürer',
+    bad: 'Çok yavaş, 20 sn’de bir atar, yürüdükten sonra 5 sn kurulur, yakına atamaz; yaklaşan piyadeye karşı çaresiz, saçma menzilindeki Hafif Top mürettebatını biçer; bayrak alamaz',
   },
   toksotes: {
     role: 'Ucuz menzilli destek. Okçu ile denk; sur üstünde ve mevzide en iyisidir.',
@@ -43,7 +43,7 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   arbaletli: {
     role: 'Yaylım ateşli ağır piyade avcısı, pavezli. Tüfekçi ile denk; dururken pavezinin arkasında oktan az etkilenir. Barut istemez.',
-    good: 'Zırhlı hedefler (civata ağır zırhı deler), okçular (pavez oku tutar, civata kalkansız okçuyu deler)',
+    good: 'Zırhlı hedefler (civata ağır zırhı deler), okçular yakında (pavez okun yarısını tutar; uzaktan okçu menzil üstünlüğüyle denkleşir)',
     bad: 'Azap hücumu (civata zırhsız piyadeyi delip geçer), Şahi ateşi; yürürken pavez korumaz ve ateş edemez; bayrağı yavaş alır',
   },
   milis: {
@@ -59,7 +59,7 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   hafifTop: {
     role: 'Hafif top. 34 m içinde saçma atar: geniş alana misket yayar, üstüne yürüyen her piyadeyi biçer. Ötesine (50 m) gülle atar: dar ama yerinde duran atıcı hattını yarar.',
     good: 'Azap hücumunu ezer; okçu ve tüfekçiyi menzil dışından gülleyle döver; Yeniçeri ile denk (saçmayı yiyip mürettebata ulaşabilirse kazanır)',
-    bad: 'Şahi (karşı batarya), Yeniçeri ve Skutatoi hücumu yakına girerse; sura az işler, bayrak alamaz',
+    bad: 'Şahi uzaktan (karşı batarya; saçma menziline girerse Hafif Top hafif üstün), Yeniçeri ve Skutatoi hücumu yakına girerse; sura az işler, bayrak alamaz',
   },
   manganon: {
     role: 'Eğik atışlı mancınık. Görüş hattı gerekmez; sur arkasından, sur önünde toplanan düşmanı döver. Açık arazi düellosu için değil.',

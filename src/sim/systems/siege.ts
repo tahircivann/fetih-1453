@@ -58,6 +58,8 @@ const GATE_HP = 2400;
 /** Poterne: küçük yan kapı, ana kapıdan zayıf. */
 const POSTERN_HP = 1400;
 const FIRST_SHOT_DELAY = 60;
+/** Saçmanın açıkta duran top mürettebatına etkisi (piyadeye ek çarpanın bu kadarı): topun arkasında kısmen korunur. */
+const CANISTER_CREW = 0.5;
 const WALL_HIT_MARGIN = 0.9;
 const INDIRECT_COVER = 0.75;
 const HEAVY_COVER_SPLASH = 0.5;
@@ -140,7 +142,12 @@ export class SiegeSystem {
         if (left > 0 && !s.moving) this.setup.set(s.id, left - 1);
         settling = left > 0;
       }
-      const cd = this.cooldown.get(s.id) ?? t.siege.firstShotTicks ?? FIRST_SHOT_DELAY;
+      let cd = this.cooldown.get(s.id);
+      if (cd === undefined) {
+        // İlk nişan: süre her seferinde biraz değişir (±%25), top düellosu tek bir saniyeye bağlı kalmasın
+        const first = t.siege.firstShotTicks ?? FIRST_SHOT_DELAY;
+        cd = Math.round(first * this.rng.range(0.75, 1.25));
+      }
       if (cd > 0) {
         this.cooldown.set(s.id, cd - 1);
         continue;
@@ -247,7 +254,7 @@ export class SiegeSystem {
         if (d > r * SUPPRESSION_REACH) continue;
         near = true;
         if (d > r) continue;
-        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor] * (isMeleeUnit(s.type) ? (s.type.armor === 'hafif' ? p.lightMul : p.heavyMul) : 1) * (isSiegeUnit(s.type) ? p.siegeMul : 1) * (!s.moving && !isMeleeUnit(s.type) ? p.staticMul : 1);
+        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor] * (isMeleeUnit(s.type) ? (s.type.armor === 'hafif' ? p.lightMul : p.heavyMul) : isSiegeUnit(s.type) ? 1 + (p.lightMul - 1) * CANISTER_CREW : 1) * (isSiegeUnit(s.type) ? p.siegeMul : 1) * (!s.moving && !isMeleeUnit(s.type) ? p.staticMul : 1);
         const cover = coverAgainst(this.map, world.posX[e], world.posZ[e], p.fromX, p.fromZ);
         if (p.indirect) {
           if (cover !== Cover.Yok) dmg *= INDIRECT_COVER;

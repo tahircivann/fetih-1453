@@ -786,12 +786,13 @@ export class LocalCommandQueue implements CommandSource {
  * Eğik atışlı mancınık menzil üstünlüğünü harcamasın diye menzil sınırına yakın durur (Şahi'yi uzaktan döver).
  * Şahi ve Hafif Top için denendi: Osmanlı Şahi'si uzakta kalınca yapay zekâ maçlarında Osmanlı belirgin geriledi (20 maçta 4/16).
  */
-/** Menzil üstünlüğünü korumak için sınıra yakın duran toplar: Mancınık (eğik atış) ve gülle atabilen Hafif Top. */
-function isLongGun(t: { siege?: { indirect: boolean; canisterRange?: number } }): boolean {
-  return t.siege?.indirect === true || t.siege?.canisterRange !== undefined;
+/** Menzil üstünlüğünü korumak için sınıra yakın duranlar: Mancınık (eğik atış), gülle atabilen Hafif Top ve okçu. */
+function isLongGun(t: { siege?: { indirect: boolean; canisterRange?: number }; projectile?: string; range?: number }): boolean {
+  // Okçu da menzil üstünlüğünü korur: yaylımcının menziline kendisi girmez, sınırda durup atar
+  return t.siege?.indirect === true || t.siege?.canisterRange !== undefined || (t.projectile === 'ok' && (t.range ?? 0) > 0);
 }
 
 /** Hedefe yürürken durulacak menzil oranı. */
-function holdFraction(t: { siege?: { indirect: boolean; canisterRange?: number } }): number {
+function holdFraction(t: { siege?: { indirect: boolean; canisterRange?: number }; projectile?: string; range?: number }): number {
   return isLongGun(t) ? 0.93 : 0.85;
 }

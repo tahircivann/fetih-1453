@@ -130,8 +130,8 @@ export const UNIT_TYPES = {
     projectile: 'kursun', projectileSpeed: 180, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 80, barut: 10 }, buildTicks: 20 * 25,
     melee: { damage: 8, cooldown: 28, skill: 0.5 }, shield: false, falloff: 0.4, capture: RANGED_CAPTURE,
-    // Tahta siper: dururken oktan %68 az hasar ve baskı (arbaletlinin pavezi gibi): okçunun antisi
-    pavise: 0.32,
+    // Tahta siper: dururken oktan yarı yarıya az hasar ve baskı (arbaletlinin pavezi gibi): okçunun antisi
+    pavise: 0.5,
   },
   toksotes: {
     id: 'toksotes', name: 'Toksotes', faction: Faction.Bizans, size: 6, hp: 80, armor: 'hafif',
@@ -146,8 +146,8 @@ export const UNIT_TYPES = {
     projectile: 'civata', projectileSpeed: 60, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 90, barut: 0 }, buildTicks: 20 * 25,
     melee: { damage: 8, cooldown: 28, skill: 0.5 }, shield: true, falloff: 0.4, capture: RANGED_CAPTURE,
-    // Pavez: dururken oktan %68 az hasar ve baskı: okçunun antisi
-    pavise: 0.32,
+    // Pavez: dururken oktan yarı yarıya az hasar ve baskı: okçunun antisi
+    pavise: 0.5,
   },
   azap: {
     id: 'azap', name: 'Azap Ortası', faction: Faction.Osmanli, size: 7, hp: 100, armor: 'hafif',
@@ -184,7 +184,7 @@ export const UNIT_TYPES = {
     projectile: 'gulle', projectileSpeed: 70, fireOnMove: false, salvo: false,
     cost: { asker: 300, akce: 150, barut: 60 }, buildTicks: 20 * 35,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.5,
-    siege: { wallDamage: 420, splashRadius: 3, splashDamage: 35, minRange: 20, indirect: false, scatter: 0.04, crew: 2, setupTicks: 20 * 5, siegeMul: 5 },
+    siege: { wallDamage: 420, splashRadius: 3, splashDamage: 35, minRange: 20, indirect: false, scatter: 0.04, crew: 2, setupTicks: 20 * 5, siegeMul: 5, firstShotTicks: 100 },
   },
   manganon: {
     id: 'manganon', name: 'Mancınık', faction: Faction.Bizans, size: 4, hp: 80, armor: 'hafif',

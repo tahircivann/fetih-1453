@@ -31,7 +31,7 @@ describe('anti döngüsü', () => {
     expect(osmanliWins('sahi', 'manganon')).toBeGreaterThanOrEqual(0.75);
     expect(osmanliWins('azap', 'hafifTop')).toBeLessThanOrEqual(0.5);
     // Saçma zırhlıyı da biçer: iki taraf da kazanabilir, hiçbiri ezmez
-    expect(osmanliWins('yeniceri', 'hafifTop')).toBeGreaterThan(0);
-    expect(osmanliWins('yeniceri', 'hafifTop')).toBeLessThan(1);
+    expect(osmanliWins('yeniceri', 'hafifTop', 16)).toBeGreaterThan(0);
+    expect(osmanliWins('yeniceri', 'hafifTop', 16)).toBeLessThan(1);
   });
 });
