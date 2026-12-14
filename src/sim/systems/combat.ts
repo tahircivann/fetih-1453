@@ -42,6 +42,8 @@ const ELEVATION_BONUS = 0.15;
 /** Göğüs göğüse yaylım (namlu dayayarak): kurşun ve civata dipten iki kat işler, ıskalamak zordur. */
 const POINT_BLANK_DAMAGE = 2;
 const POINT_BLANK_ACCURACY = 1;
+/** Hücum coşkusu: hedefine yürüyen yakın dövüş takımı ok yağmuruyla kolay sinmez (kayıp yine işler). Kurşun yaylımı hücumu kırabilir. */
+export const CHARGE_ARROW_SUPPRESSION = 0.75;
 /** Kurşun ve civata ağır zırhlıyı sarsar: zırhını delen yaylım moralini daha çok kırar. */
 export const ARMOR_PIERCE_SUPPRESSION = 1.55;
 /**
@@ -209,6 +211,7 @@ export class CombatSystem {
     const pavise = t.damageType === 'delici' ? paviseMul(target) : 1;
     const shielded = t.damageType === 'mermi' && target.type.shield && isMeleeUnit(target.type);
     const shield = shielded ? SHIELD_VS_BULLET[target.type.armor === 'agir' ? 'agir' : 'hafif'] : { damage: 1, suppression: 1 };
+    const charging = t.damageType === 'delici' && isMeleeUnit(target.type) && target.moving && target.currentTarget >= 0 && !isFleeing(target);
     let damage = t.damage * shotArmorMul(t.damageType, target.type.armor, isMeleeUnit(target.type)) * resist.damage * pavise * shield.damage * this.damageMul(s.faction, s.type.id);
     if (cover === Cover.Agir) damage *= HEAVY_COVER_DAMAGE;
     else if (cover === Cover.Hafif) damage *= LIGHT_COVER_DAMAGE;
@@ -240,7 +243,7 @@ export class CombatSystem {
       arriveTick: tick + flight,
       hit,
       damage,
-      suppression: t.suppression * resist.suppression * pavise * shield.suppression * (t.damageType === 'mermi' && target.type.armor === 'agir' && !shielded ? ARMOR_PIERCE_SUPPRESSION : 1) * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
+      suppression: t.suppression * resist.suppression * pavise * shield.suppression * (charging ? CHARGE_ARROW_SUPPRESSION : 1) * (t.damageType === 'mermi' && target.type.armor === 'agir' && !shielded ? ARMOR_PIERCE_SUPPRESSION : 1) * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
     });
   }
 

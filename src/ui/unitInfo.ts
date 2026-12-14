@@ -13,8 +13,8 @@ interface UnitInfo {
 const INFO: Record<UnitTypeId, UnitInfo> = {
   okcu: {
     role: 'Ucuz, hareketli menzilli destek. Toksotes ile denk.',
-    good: 'Zırhsız hafif piyade (Milis: ok tam işler, morali çabuk bozulur), kuşatma mürettebatı; yürürken de atar',
-    bad: 'Skutatoi (ağır zırh oka dayanır), Arbaletli yakında (pavez okun yarısını tutar; uzakta menzil sınırında durursan denk), Hafif Top (yakında saçma, uzakta gülle yerinde duran hattı yarar); bayrağı yavaş alır',
+    good: 'Kuşatma mürettebatı, sur ve mevziden atış; yürürken de atar',
+    bad: 'Milis hücumu (hücuma kalkan piyade oktan kolay sinmez; uzaktan atmaya başlarsan bazen kırarsın), Skutatoi (ağır zırh oka dayanır), Arbaletli yakında (pavez okun yarısını tutar; uzakta menzil sınırında durursan denk), Hafif Top (yakında saçma, uzakta gülle yerinde duran hattı yarar); bayrağı yavaş alır',
   },
   tufekci: {
     role: 'Yaylım ateşli ağır piyade avcısı, siperli. Ceneviz Arbaletli ile denk; dururken siperinin arkasında oktan az etkilenir.',
@@ -23,8 +23,8 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   azap: {
     role: 'Ucuz, zırhsız hat piyadesi. Milis ile denk; sancak noktalarını hızlı alır.',
-    good: 'Arbaletli ve topçunun üstüne yürümek (civata zırhsıza az işler), bayrak almak ve tutmak',
-    bad: 'Skutatoi (seçkin ağır piyade), Toksotes (ok zırhsıza tam işler, moral bozar), Hafif Top saçması',
+    good: 'Okçular (hücumdaki piyade oktan kolay sinmez; yakından ezer, uzaktan kayıpla yener), Arbaletli ve topçunun üstüne yürümek (civata zırhsıza az işler), bayrak almak ve tutmak',
+    bad: 'Skutatoi (seçkin ağır piyade), Hafif Top saçması; durup ok altında beklerse morali çabuk bozulur',
   },
   yeniceri: {
     role: 'Ağır zırhlı seçkin piyade. Skutatoi ile denk; ağır zırh oka da kılıca da dayanır.',
@@ -38,8 +38,8 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   toksotes: {
     role: 'Ucuz menzilli destek. Okçu ile denk; sur üstünde ve mevzide en iyisidir.',
-    good: 'Zırhsız hafif piyade (Azap), kuşatma mürettebatı, surdan savunma',
-    bad: 'Yeniçeri (ağır zırh oka dayanır), Tüfekçi (siper okun çoğunu tutar, kurşun kalkansız okçuyu deler); bayrağı yavaş alır',
+    good: 'Kuşatma mürettebatı, surdan savunma',
+    bad: 'Azap hücumu (hücuma kalkan piyade oktan kolay sinmez; uzaktan atmaya başlarsan bazen kırarsın), Yeniçeri (ağır zırh oka dayanır), Tüfekçi (siper okun çoğunu tutar, kurşun kalkansız okçuyu deler); bayrağı yavaş alır',
   },
   arbaletli: {
     role: 'Yaylım ateşli ağır piyade avcısı, pavezli. Tüfekçi ile denk; dururken pavezinin arkasında oktan az etkilenir. Barut istemez.',
@@ -48,8 +48,8 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   milis: {
     role: 'Şehrin yerlisi, ucuz ve zırhsız hat piyadesi. Azap ile denk; sancak noktalarını hızlı alır.',
-    good: 'Tüfekçi ve topçunun üstüne yürümek (kurşun zırhsıza az işler), köprülere ilk varmak, bayrak almak',
-    bad: 'Yeniçeri (seçkin ağır piyade), Okçu (ok zırhsıza tam işler, moral bozar)',
+    good: 'Okçular (hücumdaki piyade oktan kolay sinmez; yakından ezer, uzaktan kayıpla yener), Tüfekçi ve topçunun üstüne yürümek (kurşun zırhsıza az işler), köprülere ilk varmak, bayrak almak',
+    bad: 'Yeniçeri (seçkin ağır piyade); durup ok altında beklerse morali çabuk bozulur',
   },
   skutatos: {
     role: 'Ağır zırhlı seçkin piyade. Yeniçeri ile denk; ağır zırh oka da kılıca da dayanır.',
