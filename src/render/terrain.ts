@@ -43,7 +43,12 @@ function groundMaterial(): THREE.MeshStandardMaterial {
           float grass = (1.0 - vMask.x) * (1.0 - vMask.y) * (1.0 - vMask.z);
           col *= 0.88 + 0.16 * n2 + 0.10 * n3 - 0.07 * n4;
           col = mix(col, col * vec3(1.13, 1.06, 0.78), grass * smoothstep(0.55, 0.8, n1) * 0.7);
-          col *= 1.0 - grass * 0.07 * smoothstep(0.5, 0.9, n3);
+          // Çayırda kuru yamalar ve yol kenarındaki düzensiz toprak geçişi.
+          float patchMix = n1 * 0.48 + n2 * 0.34 + n3 * 0.18;
+          col *= mix(vec3(1.0), mix(vec3(0.62,0.82,0.72),vec3(1.29,1.08,0.91),
+            smoothstep(0.32,0.69,patchMix)),grass);
+          float shoulder = 4.0 * vMask.x * (1.0 - vMask.x);
+          col *= 1.0 + shoulder * (n3 * 0.38 + n4 * 0.2 - 0.34);
           col *= 0.96 + 0.08 * gvn(p * 23.0);
           col = mix(col, col * vec3(1.06, 1.08, 0.86), grass * smoothstep(0.7, 0.9, n4) * 0.5);
           // Yol: çakıl ve tekerlek izleri
@@ -58,7 +63,7 @@ function groundMaterial(): THREE.MeshStandardMaterial {
             float m = min(min(f.x, 1.0 - f.x) * 1.3, min(f.y, 1.0 - f.y) * 0.85);
             float line = smoothstep(0.025, 0.07, m);
             vec3 paved = col * (0.82 + 0.3 * gh21(cell)) * mix(0.62, 1.0, line);
-            col = mix(col, paved, vMask.y * (0.3 + 0.7 * vMask.x));
+            col = mix(col, paved, vMask.y * (0.49 + 0.51 * vMask.x));
           }
           col *= 1.0 - vMask.z * 0.28;
           // Bulut gölgeleri

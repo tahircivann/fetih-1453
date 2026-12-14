@@ -105,14 +105,22 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const HAZE = new THREE.Color('#d3dbd8');
+const HAZE = new THREE.Color('#dfdfd5');
 scene.background = HAZE;
-scene.fog = new THREE.Fog(HAZE, 150, 380);
-scene.add(new THREE.HemisphereLight('#e6eef7', '#6e5f42', 0.95));
-const sun = new THREE.DirectionalLight('#ffe9c9', 2.35);
-sun.position.set(map.width / 2 - 75, 85, map.depth / 2 - 35);
+const haze = new THREE.Fog(HAZE, 40, 200);
+scene.fog = haze;
+// Yakın planı net tut, kamera uzaklaşınca pus da vadiden çekilsin.
+function updateHaze(height: number) {
+  haze.near = 6 + height * 1.08;
+  haze.far = haze.near + 117 + height * .78;
+}
+scene.add(new THREE.HemisphereLight('#cbe0ff', '#978270', 1.32));
+const sun = new THREE.DirectionalLight('#ffdfaf', 3.32);
+sun.position.set(map.width / 2 - 81, 66, map.depth / 2 - 26);
 sun.target.position.set(map.width / 2, 0, map.depth / 2);
 sun.castShadow = true;
+sun.shadow.normalBias = 0.045;
+sun.shadow.bias = -0.00008;
 sun.shadow.mapSize.set(2048, 2048);
 const sc = sun.shadow.camera;
 sc.left = sc.bottom = -90;
@@ -463,8 +471,10 @@ function frame(now: number) {
   // Açılış ekranı: kamera vadinin üstünde ağır ağır döner
   if (titleMode) rts.yaw += dt * 0.035;
   rts.update(dt);
+  updateHaze(rts.height);
   selection.prune();
-  units.update(alpha, selection.selected, dt);
+  effects.setBudget(settings.get().quality, fps);
+  units.update(alpha, selection.selected, dt, rts);
   projectiles.update(alpha, dt);
   walls.update();
   siegeFx.update(alpha, dt);

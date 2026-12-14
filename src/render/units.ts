@@ -1,3 +1,4 @@
+import { DETAIL_LIMIT, SoldierLod, type ViewFocus } from './soldierLod';
 import * as THREE from 'three';
 import { UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
 import type { GameMap } from '../sim/map';
@@ -20,6 +21,8 @@ const SINK_TICKS = 20 * 10;
  */
 export class UnitRenderer {
   readonly group = new THREE.Group();
+  private lod: SoldierLod;
+  private detailed = new Map<SoldierModel, SoldierModel>();
   private models = new Map<UnitTypeId, SoldierModel>();
   /** Zırh / kalkan teknolojisinden sonra doğan askerlerin modeli. */
   private upgradedModels = new Map<UnitTypeId, SoldierModel>();
@@ -52,6 +55,7 @@ export class UnitRenderer {
     private fx?: Effects,
   ) {
     const cap = sim.world.capacity;
+    this.lod = new SoldierLod(cap);
     this.heading = new Float32Array(cap);
     this.phase = new Float32Array(cap);
     this.moveSpeed = new Float32Array(cap);
@@ -103,12 +107,14 @@ export class UnitRenderer {
     return surfaceY(this.sim, this.map, x, z);
   }
 
-  update(alpha: number, selected: ReadonlySet<number>, dt: number) {
+  update(alpha: number, selected: ReadonlySet<number>, dt: number, view?: ViewFocus) {
     this.initNew();
     const w = this.sim.world;
     const now = this.sim.tick + alpha;
     for (const model of this.models.values()) model.mesh.count = 0;
     for (const model of this.upgradedModels.values()) model.mesh.count = 0;
+    this.lod.update(view, w);
+    for (const model of this.detailed.values()) model.mesh.count = 0;
     let rings = 0;
     for (let e = 0; e < w.count; e++) {
       const x = w.prevX[e] + (w.posX[e] - w.prevX[e]) * alpha;
@@ -118,7 +124,19 @@ export class UnitRenderer {
       this.drawY[e] = y;
       this.drawZ[e] = z;
       const sq = this.sim.squads[w.squad[e]];
-      const model = (this.upgraded[e] && this.upgradedModels.get(sq.type.id as UnitTypeId)) || this.models.get(sq.type.id as UnitTypeId)!;
+      const id = sq.type.id as UnitTypeId;
+      const upgrade = this.upgraded[e] ? this.upgradedModels.get(id) : undefined;
+      let model = upgrade ?? this.models.get(id)!;
+      if (this.lod.active.has(e)) {
+        let near = this.detailed.get(model);
+        if (!near) {
+          near = createSoldierModel(id, DETAIL_LIMIT, !!upgrade, true);
+          near.mesh.count = 0;
+          this.detailed.set(model, near);
+          this.group.add(near.mesh);
+        }
+        model = near;
+      }
 
       // Yön: hareket ediyorsa hız yönü, duruyorsa takımın bakış yönü (yakın dövüşte rakibe)
       // Yön ve adım: son tikte gerçekten alınan yol (hız vektörü değil), yumuşatılmış
@@ -146,6 +164,7 @@ export class UnitRenderer {
 
         // Adım: hızla orantılı faz, kollar ve bacaklar sallanır
         walk = Math.min(1, speed / 2.4);
+        const previous = this.phase[e];
         this.phase[e] += speed * dt * 3.4;
         // Nişan: menzilli birim hedefe ateş ederken durur ve silahını kaldırır
         const aiming = model.aims && sq.currentTarget >= 0 && speed < 0.6 && !(mt >= 0 && w.alive[mt]) && sq.moraleState !== 'bozgun';
@@ -162,7 +181,15 @@ export class UnitRenderer {
           }
           this.lastStrikeSeen[e] = w.lastStrike[e];
         }
-        if (this.fx && speed > RUN_DUST_SPEED && Math.random() < dt * 2.5) this.fx.footDust(x, y, z, vx, vz);
+        if (this.fx && speed > RUN_DUST_SPEED && w.onWall[e] < 0 && (!view || view.height < 72)) {
+          // Fazın iki uç noktasında ayak yere basar.
+          const step = Math.floor(this.phase[e] / Math.PI + .5);
+          if (step !== Math.floor(previous / Math.PI + .5)) {
+            const side = step % 2 ? .11 : -.11;
+            const angle = this.heading[e];
+            this.fx.footDust(x + side * Math.cos(angle), y, z - side * Math.sin(angle), vx, vz);
+          }
+        }
       } else {
         this.aim[e] = 0;
       }
@@ -197,8 +224,15 @@ export class UnitRenderer {
         this.ring.setMatrixAt(rings++, this.local);
       }
     }
-    for (const model of [...this.models.values(), ...this.upgradedModels.values()]) {
-      model.mesh.instanceMatrix.needsUpdate = true;
+    for (const model of [...this.models.values(), ...this.upgradedModels.values(), ...this.detailed.values()]) {
+      model.mesh.visible = model.mesh.count > 0;
+      if (!model.mesh.visible) continue;
+      const matrices = model.mesh.instanceMatrix;
+      matrices.clearUpdateRanges();
+      matrices.addUpdateRange(0, model.mesh.count * 16);
+      model.anim.clearUpdateRanges();
+      model.anim.addUpdateRange(0, model.mesh.count * 4);
+      matrices.needsUpdate = true;
       model.anim.needsUpdate = true;
     }
     this.ring.count = rings;

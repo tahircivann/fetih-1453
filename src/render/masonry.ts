@@ -56,7 +56,9 @@ vec2 courses(vec2 uv, vec2 size, float joint) {
           }
           // Yıpranma: lekeler ve dipte koyulaşma
           float w = mvn(uv * 1.7) * 0.6 + mvn(uv * 6.0) * 0.4;
-          col *= 0.9 + 0.16 * w;
+          col *= 0.82 + 0.28 * w;
+          float damp = (1.0 - smoothstep(0.1, 2.8, vMPos.y)) * (1.0 - w);
+          col *= mix(vec3(1.0), vec3(0.54, 0.68, 0.39), damp);
           col *= mix(0.78, 1.0, smoothstep(-0.5, 2.0, vMPos.y));
           diffuseColor.rgb = col;
         }`,

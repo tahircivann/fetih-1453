@@ -1,4 +1,27 @@
 import * as THREE from 'three';
+import { vnoise } from './ground';
+
+// Dumanın kırık kenarlarını bir kez üret. Uzakta mip seviyeleri titreşimi azaltır.
+function cloudMask() {
+  const size = 64;
+  const data = new Uint8Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x + .5) / size, v = (y + .5) / size;
+      const r = Math.hypot(u - .5, v - .5) * 2;
+      const noise = .65 * vnoise(u * 6, v * 6) + .35 * vnoise(u * 16, v * 16);
+      const envelope = 1 - THREE.MathUtils.smoothstep(r, .04, .94 + .24 * (noise - .75));
+      data[y * size + x] = Math.round(255 * envelope * (.32 + .68 * noise));
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RedFormat);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+const cloud = cloudMask();
 
 /** Tek parçacığın doğuş parametreleri. */
 export interface ParticleSpec {
@@ -44,17 +67,24 @@ void main() {
 
 const FRAG = /* glsl */ `
 uniform float uSoft;
+uniform sampler2D uCloud;
 varying vec2 vUv;
 varying vec4 vColor;
 #include <fog_pars_fragment>
 void main() {
+  #ifdef CLOUD
+  float a = texture2D(uCloud, vUv).r * vColor.a;
+  vec3 col = vColor.rgb * (.62 + .64 * vUv.y);
+  #else
   vec2 c = vUv * 2.0 - 1.0;
   float r = length(c);
   if (r > 1.0) discard;
   // Yumuşak kenar + üstten ışık: pamuk gibi bulut, alt tarafı biraz koyu
   float a = pow(1.0 - r, uSoft) * vColor.a;
   vec3 col = vColor.rgb * (0.82 + 0.3 * vUv.y);
+  #endif
   gl_FragColor = vec4(col, a);
+  #include <colorspace_fragment>
   #include <fog_fragment>
 }
 `;
@@ -91,7 +121,7 @@ export class ParticleSystem {
   private tmp = new THREE.Color();
   private all: Float32Array[];
 
-  constructor(cap: number, opts: { additive?: boolean; soft?: number } = {}) {
+  constructor(cap: number, opts: { cloud?: boolean; additive?: boolean; soft?: number } = {}) {
     this.cap = cap;
     const f = () => new Float32Array(cap);
     this.x = f();
@@ -126,6 +156,7 @@ export class ParticleSystem {
     this.geo.instanceCount = 0;
 
     const mat = new THREE.ShaderMaterial({
+      defines: opts.cloud ? { CLOUD: 1 } : {},
       vertexShader: VERT,
       fragmentShader: FRAG,
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uSoft: { value: opts.soft ?? 1.4 } }]),
@@ -134,6 +165,7 @@ export class ParticleSystem {
       fog: true,
       blending: opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
+    if (opts.cloud) mat.uniforms.uCloud = { value: cloud };
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = opts.additive ? 4 : 3;
@@ -191,9 +223,11 @@ export class ParticleSystem {
     for (let j = 0; j < this.n; j++) {
       if (this.age[j] < 0) continue;
       const t = this.age[j] / this.life[j];
-      pos[out * 3] = this.x[j];
+      // Uzun ömürlü bulutlar yükselirken hafifçe sürüklenir.
+      const drift = this.grav[j] <= 0 ? this.age[j] * t : 0;
+      pos[out * 3] = this.x[j] + drift * .52;
       pos[out * 3 + 1] = this.y[j];
-      pos[out * 3 + 2] = this.z[j];
+      pos[out * 3 + 2] = this.z[j] + drift * .13;
       // Büyüme hızlı başlar, yavaşlar (duman açılır)
       size[out] = this.s0[j] + (this.s1[j] - this.s0[j]) * Math.sqrt(t);
       col[out * 4] = this.r[j];
@@ -204,6 +238,11 @@ export class ParticleSystem {
       out++;
     }
     this.geo.instanceCount = out;
+    this.mesh.visible = out > 0;
+    if (!out) return;
+    this.iPos.clearUpdateRanges();
+    this.iSize.clearUpdateRanges();
+    this.iColor.clearUpdateRanges();
     this.iPos.needsUpdate = true;
     this.iSize.needsUpdate = true;
     this.iColor.needsUpdate = true;
@@ -225,9 +264,24 @@ const SMOKE = ['#ece8de', '#d8d3c7', '#c4beb1', '#b2ab9e'];
 
 /** Oyunun ortak efektleri: tek yerden doğar, render katmanları paylaşır. */
 export class Effects {
+  private density = 1;
+  private reduced = false;
+
+  // Önce ayak tozunu seyrekleştir. Kare hızı toparlanmadan yoğunluğu artırma.
+  setBudget(quality: 'dusuk' | 'orta' | 'yuksek', fps: number) {
+    if (fps < 32) this.reduced = true;
+    if (fps > 45) this.reduced = false;
+    const base = quality === 'dusuk' ? .48 : quality === 'orta' ? .75 : 1;
+    this.density = this.reduced ? base * .55 : base;
+  }
+
+  private burst(n: number) {
+    return Math.max(1, Math.round(n * this.density));
+  }
+
   readonly group = new THREE.Group();
   /** Duman, toz (normal karışım). */
-  readonly smoke = new ParticleSystem(4000, { soft: 0.9 });
+  readonly smoke = new ParticleSystem(4000, { cloud: true });
   /** Namlu alevi, kıvılcım (toplamalı karışım: parlar). */
   readonly glow = new ParticleSystem(600, { additive: true, soft: 2 });
 
@@ -243,7 +297,7 @@ export class Effects {
   /** Tüfek atışı: kısa alev + yoğun, yavaş dağılan beyaz duman. */
   musket(x: number, y: number, z: number, dx: number, dz: number) {
     this.glow.emit({ x: x + dx * 0.3, y, z: z + dz * 0.3, life: 0.08, size: 0.9, endSize: 0.5, color: '#ffd27a', alpha: 1 });
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0, count = this.burst(9); i < count; i++) {
       const sp = 1.5 + Math.random() * 4;
       this.smoke.emit({
         x: x + dx * 0.4,
@@ -269,7 +323,7 @@ export class Effects {
     for (let i = 0; i < 3; i++) {
       this.glow.emit({ x: x + dx * (0.5 + i * 0.6), y, z: z + dz * (0.5 + i * 0.6), life: 0.12, size: 2.2 - i * 0.4, endSize: 1, color: '#ffbf5a', alpha: 1 });
     }
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0, count = this.burst(22); i < count; i++) {
       const sp = 3 + Math.random() * 7;
       const side = (Math.random() - 0.5) * 2.5;
       this.smoke.emit({
@@ -293,7 +347,7 @@ export class Effects {
 
   /** Gülle / taş düşüşü: toprak sıçraması ve toz. Sura isabet daha büyük ve taş rengi. */
   impact(x: number, y: number, z: number, wall: boolean) {
-    const n = wall ? 18 : 12;
+    const n = this.burst(wall ? 18 : 12);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 1.5 + Math.random() * (wall ? 4 : 3);
@@ -314,7 +368,7 @@ export class Effects {
       });
     }
     // Havaya fırlayan toprak / taş parçaları
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0, count = this.burst(10); i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 3 + Math.random() * 4;
       this.smoke.emit({
@@ -335,6 +389,7 @@ export class Effects {
 
   /** Koşan askerin ayağından kalkan toz. */
   footDust(x: number, y: number, z: number, vx: number, vz: number) {
+    if (this.smoke.count >= 420 * this.density) return;
     this.smoke.emit({
       x: x + (Math.random() - 0.5) * 0.3,
       y: y + 0.1,
@@ -343,17 +398,17 @@ export class Effects {
       vy: 0.3,
       vz: -vz * 0.15,
       drag: 2,
-      life: 1.2 + Math.random() * 0.6,
+      life: .68 + Math.random() * .42,
       size: 0.35,
-      endSize: 1.2,
-      color: '#bca983',
-      alpha: 0.35,
+      endSize: .87 + Math.random() * .22,
+      color: '#c4aa7f',
+      alpha: .39,
     });
   }
 
   /** Yakın dövüş darbesi: kılıç / kalkan çarpışmasının kıvılcımları. */
   clash(x: number, y: number, z: number) {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0, count = this.burst(5); i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 2 + Math.random() * 3;
       this.glow.emit({ x, y, z, vx: Math.cos(a) * sp, vy: 1 + Math.random() * 2.5, vz: Math.sin(a) * sp, gravity: 9, life: 0.25 + Math.random() * 0.15, size: 0.12, color: '#ffe2a0' });

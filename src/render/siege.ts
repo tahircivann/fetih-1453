@@ -1,3 +1,4 @@
+import { oakLeaf, parapet } from './architecture';
 import * as THREE from 'three';
 import { isSiegeUnit } from '../sim/content/units';
 import { sampleHeight, type GameMap } from '../sim/map';
@@ -19,7 +20,7 @@ const STONE_DAMAGED = new THREE.Color('#6f675b');
 export class WallRenderer {
   readonly group = new THREE.Group();
   readonly pickables: THREE.Object3D[] = [];
-  private parts: { wall: WallSegment; body: THREE.Group; rubble: THREE.Group; mat: THREE.MeshStandardMaterial; hp: number; height: number }[] = [];
+  private parts: { wall: WallSegment; body: THREE.Group; rubble: THREE.Group; mat: THREE.MeshStandardMaterial; trim: THREE.MeshStandardMaterial; hp: number; height: number }[] = [];
   /** Kapı kanatları (menteşe grupları) ve hedef açı. */
   private leaves: THREE.Group[] = [];
   private ladderMeshes = new Map<number, THREE.Group>();
@@ -52,26 +53,8 @@ export class WallRenderer {
         body.add(main);
         this.pickables.push(main);
       }
-      // Mazgallar yalnız dış kenarda (kulede dört yanda): yürüyüş yolu boş kalır, askerler dişlerin arkasında durur
-      const merlon = (x: number, z: number, sx: number, sz: number) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.9, sz), mat);
-        m.position.set(x, f.height + 0.45, z);
-        m.castShadow = true;
-        body.add(m);
-      };
-      const outZ = (f.insideDir ?? 1) > 0 ? -d / 2 + 0.2 : d / 2 - 0.2;
-      const count = Math.floor(w / 1.6);
-      for (let i = 0; i < count; i++) {
-        const x = -w / 2 + 0.8 + i * 1.6;
-        merlon(x, outZ, 0.8, 0.4);
-        if (f.tower) merlon(x, -outZ, 0.8, 0.4);
-      }
-      if (f.tower) {
-        for (let z = -d / 2 + 1.2; z < d / 2 - 0.8; z += 1.6) {
-          merlon(-w / 2 + 0.2, z, 0.4, 0.8);
-          merlon(w / 2 - 0.2, z, 0.4, 0.8);
-        }
-      }
+      const trim = parapet(f);
+      body.add(trim);
       this.group.add(body);
 
       // Moloz: tohumlu rastgele taş blokları (her makinede aynı görünür)
@@ -89,7 +72,7 @@ export class WallRenderer {
       }
       rubble.visible = false;
       this.group.add(rubble);
-      this.parts.push({ wall, body, rubble, mat, hp: -1, height: f.height });
+      this.parts.push({ wall, body, rubble, mat, trim: trim.material, hp: -1, height: f.height });
     }
   }
 
@@ -137,6 +120,7 @@ export class WallRenderer {
         continue;
       }
       const dmg = 1 - p.wall.hp / p.wall.maxHp;
+      p.trim.color.setScalar(1 - dmg * .68);
       p.mat.color.copy(STONE).lerp(STONE_DAMAGED, dmg);
       // Hasarlı sur hafifçe çöker
       p.body.scale.y = 1 - dmg * 0.3;
@@ -156,23 +140,16 @@ export class WallRenderer {
     lintel.userData.wallId = wall.id;
     body.add(lintel);
     this.pickables.push(lintel);
-    const wood = new THREE.MeshStandardMaterial({ color: '#5b3a1f', roughness: 0.85 });
-    const iron = new THREE.MeshStandardMaterial({ color: '#3a3936', metalness: 0.6, roughness: 0.5 });
     const dir = f.insideDir ?? 1;
     for (const side of [-1, 1]) {
       // Menteşe kapının dış kenarında, dış yüzde
       const hinge = new THREE.Group();
       hinge.position.set((side * w) / 2, 0, (-dir * d) / 2 + dir * 0.3);
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(w / 2, archH, 0.35), wood);
+      const leaf = oakLeaf(w / 2, archH);
       leaf.position.set((-side * w) / 4, archH / 2, 0);
       leaf.castShadow = true;
       leaf.userData.wallId = wall.id;
       hinge.add(leaf);
-      for (const y of [0.8, 2.6]) {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(w / 2, 0.18, 0.4), iron);
-        band.position.set((-side * w) / 4, y, 0);
-        hinge.add(band);
-      }
       hinge.userData.side = side;
       hinge.userData.wall = wall;
       body.add(hinge);

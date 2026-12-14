@@ -30,32 +30,42 @@ float wvn(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(wh21(i), wh21(i + vec2(1.0, 0.0)), u.x), mix(wh21(i + vec2(0.0, 1.0)), wh21(i + vec2(1.0, 1.0)), u.x), u.y);
 }
-float waves(vec2 q) {
-  float t = uTime;
-  return wvn(q * 0.6 - vec2(t * 0.45, 0.0)) * 0.5
-       + wvn(q * 1.7 + vec2(-t * 0.8, t * 0.22)) * 0.3
-       + wvn(q * 4.1 - vec2(t * 1.6, -t * 0.3)) * 0.2;
-}
 void main() {
-  float depth = texture2D(uDepth, (vW.xz - uOrigin) / uSize).r;
+  vec2 bed = texture2D(uDepth, (vW.xz - uOrigin) / uSize).rg;
+  float depth = (bed.r * 255.0 - 128.0) / 63.0;
   if (depth <= 0.0) discard;
+
+  // Akıntı yönünde uzun dalgalar ve çapraz ince kırışıklıklar.
   vec2 p = vW.xz;
-  float e = 0.12;
-  float dx = (waves(p + vec2(e, 0.0)) - waves(p - vec2(e, 0.0))) / (2.0 * e);
-  float dz = (waves(p + vec2(0.0, e)) - waves(p - vec2(0.0, e))) / (2.0 * e);
-  vec3 N = normalize(vec3(-dx * 0.14, 1.0, -dz * 0.14));
+  float t = uTime;
+  float swell = wvn(p * vec2(0.58, 1.34) - vec2(t * 0.65, 0.0));
+  float riffle = wvn(p * vec2(1.7, 4.2) + vec2(-t * 1.52, swell * 1.6));
+  vec3 phase = vec3(dot(p, vec2(2.4, 5.2)), dot(p, vec2(4.3, -8.7)),
+                    dot(p, vec2(8.9, 15.4))) - t * vec3(2.1, 3.7, 7.3);
+  // Uzakta ince dalgaları sönümle, pırıltıların titreşmesini önle.
+  float footprint = max(fwidth(p.x), fwidth(p.y));
+  vec3 slope = cos(phase + 4.0 * swell + 1.7 * riffle)
+             * (1.0 - smoothstep(vec3(.6), vec3(2.8), footprint * vec3(6., 10., 18.)));
+  vec3 N = normalize(vec3(dot(slope, vec3(.047, .073, .058)), 1.0,
+                          dot(slope, vec3(.094, -.113, .089))));
   vec3 V = normalize(cameraPosition - vW);
-  float fres = 0.04 + 0.7 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
-  vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 0.9, depth));
+  float grazing = 1.0 - clamp(dot(N, V), 0.0, 1.0);
+  float fres = .055 + .82 * grazing * grazing * grazing;
+  float channel = smoothstep(0.02, .86, depth) * (.36 + .64 * bed.g);
+  vec3 col = mix(uShallow, uDeep, channel);
+  col *= .79 + .38 * swell + .22 * riffle;
   col = mix(col, uSky, fres);
-  float spec = pow(max(dot(reflect(-uSun, N), V), 0.0), 140.0);
-  col += spec * vec3(1.0, 0.94, 0.82) * 0.45;
-  // Kıyı köpüğü ve akıntı çizgileri
-  float edge = 1.0 - smoothstep(0.02, 0.28, depth);
-  float fn = wvn(p * 2.6 - vec2(uTime * 1.2, 0.0));
-  float streak = smoothstep(0.78, 0.92, wvn(vec2(p.x * 0.35 - uTime * 0.9, p.y * 2.2)));
-  col = mix(col, uFoam, clamp(edge * smoothstep(0.45, 0.8, fn + edge * 0.25) * 0.6 + streak * 0.08, 0.0, 1.0));
-  float alpha = mix(0.35, 0.92, smoothstep(0.0, 0.5, depth));
+  float alignment = max(dot(reflect(-uSun, N), V), 0.0);
+  float flash = pow(alignment, 96.0) + .13 * pow(alignment, 12.0);
+  col += vec3(1., .81, .49) * flash;
+
+  float edge = 1.0 - smoothstep(.015, .38, depth);
+  // Suyun altındaki kıyı ve köprü ayaklarında ortam ışığı azalır.
+  col *= 1.0 - (1.0 - smoothstep(.0, .66, depth)) * (.24 + .32 * bed.g);
+  float lace = smoothstep(.49, .85, riffle + edge * .26);
+  float current = smoothstep(.72, .92, riffle) * smoothstep(.38, .77, swell);
+  col = mix(col, uFoam, .28 * edge * lace + .12 * current);
+  float alpha = mix(.13, .94, smoothstep(0., .46, depth));
   gl_FragColor = vec4(col, alpha);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -69,15 +79,20 @@ export class Water {
   constructor(map: GameMap, sunDir: THREE.Vector3) {
     const size = map.width + SKIRT * 2;
     const res = size; // 1 m
-    const data = new Float32Array(res * res);
+    // RG8: işaretli derinlik ve nehir merkezine yakınlık. Float filtreleme gerektirmez.
+    const data = new Uint8Array(res * res * 2);
     for (let j = 0; j < res; j++) {
       for (let i = 0; i < res; i++) {
         const x = -SKIRT + i + 0.5;
         const z = -SKIRT + j + 0.5;
-        data[j * res + i] = map.waterLevel - groundHeight(map, x, z);
+        const offset = (j * res + i) * 2;
+        const depth = map.waterLevel - groundHeight(map, x, z);
+        data[offset] = Math.round(128 + 63 * THREE.MathUtils.clamp(depth, -2, 2));
+        data[offset + 1] = Math.round(255 * (1 - THREE.MathUtils.smoothstep(
+          Math.abs(z - map.riverZ(x)), .1, map.riverHalfWidth + .45)));
       }
     }
-    const tex = new THREE.DataTexture(data, res, res, THREE.RedFormat, THREE.FloatType);
+    const tex = new THREE.DataTexture(data, res, res, THREE.RGFormat, THREE.UnsignedByteType);
     tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
@@ -95,9 +110,9 @@ export class Water {
           uOrigin: { value: new THREE.Vector2(-SKIRT, -SKIRT) },
           uSize: { value: new THREE.Vector2(size, size) },
           uSun: { value: sunDir.clone().normalize() },
-          uShallow: { value: new THREE.Color('#6b7f62') },
-          uDeep: { value: new THREE.Color('#2c5868') },
-          uSky: { value: new THREE.Color('#c4d3d8') },
+          uShallow: { value: new THREE.Color('#648a73') },
+          uDeep: { value: new THREE.Color('#1f5964') },
+          uSky: { value: new THREE.Color('#b9d6e5') },
           uFoam: { value: new THREE.Color('#eef0ea') },
         },
       ]),

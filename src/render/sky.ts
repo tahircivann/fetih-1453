@@ -8,8 +8,8 @@ export function createSky(horizon: THREE.Color, sunDir: THREE.Vector3): THREE.Me
     fog: false,
     uniforms: {
       uHorizon: { value: horizon },
-      uZenith: { value: new THREE.Color('#7fa6c6') },
-      uGlow: { value: new THREE.Color('#fbe3bb') },
+      uZenith: { value: new THREE.Color('#6596bf') },
+      uGlow: { value: new THREE.Color('#ffce87') },
       uSun: { value: sunDir.clone().normalize() },
     },
     vertexShader: /* glsl */ `
@@ -27,7 +27,7 @@ export function createSky(horizon: THREE.Color, sunDir: THREE.Vector3): THREE.Me
         float up = clamp(d.y, 0.0, 1.0);
         vec3 col = mix(uHorizon, uZenith, pow(up, 0.55));
         float s = max(dot(d, uSun), 0.0);
-        col = mix(col, uGlow, pow(s, 6.0) * 0.45 * (1.0 - up * 0.6));
+        col = mix(col, uGlow, pow(s, 7.0) * 0.65 * (1.0 - up * 0.6));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,

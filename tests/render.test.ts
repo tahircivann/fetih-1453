@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { UNIT_TYPES, type UnitTypeId, isSiegeUnit } from '../src/sim/content/units';
-import { ParticleSystem } from '../src/render/particles';
+import { Effects, ParticleSystem } from '../src/render/particles';
 import { createSoldierModel, soldierTriangles } from '../src/render/soldiers';
 
 const ids = Object.keys(UNIT_TYPES) as UnitTypeId[];
 
 describe('asker modelleri', () => {
+  it('yakın plan Yeniçeri 5.000 üçgen bütçesinde kalır', () => {
+    const { mesh } = createSoldierModel('yeniceri', 1, false, true);
+    const triangles = mesh.geometry.index!.count / 3;
+    expect(triangles).toBeGreaterThan(soldierTriangles('yeniceri'));
+    expect(triangles).toBeLessThanOrEqual(5000);
+  });
+
   it('her birim türünün modeli var ve üçgen bütçesinde (en çok 1.500)', () => {
     for (const id of ids) {
       const n = soldierTriangles(id);
@@ -58,4 +65,37 @@ describe('parçacıklar', () => {
     expect(pos[0]).toBeLessThan(4);
     expect(pos[1]).toBeLessThan(10);
   });
+});
+
+it('yoğunluk sınırı ayak tozunu azaltır ve kare hızı toparlanınca geri açılır', () => {
+  const fx = new Effects();
+  const dust = () => {
+    for (let i=0; i<600; i++) fx.footDust(0,0,0,2,1);
+    const count = fx.smoke.count;
+    fx.update(3);
+    return count;
+  };
+  fx.setBudget('yuksek', 60);
+  const normal = dust();
+  fx.setBudget('yuksek', 25);
+  const reduced = dust();
+  expect(reduced).toBeLessThan(normal);
+  fx.setBudget('yuksek', 38);
+  expect(dust()).toBe(reduced);
+  fx.setBudget('yuksek', 55);
+  expect(dust()).toBe(normal);
+  expect(fx.smoke.mesh.visible).toBe(false);
+  fx.hitDust(0,0,0);
+  fx.update(.1);
+  expect(fx.smoke.mesh.visible).toBe(true);
+});
+
+it('indeksli asker geometrisinde üçgenler ve uzuv verileri korunur', () => {
+  for (const id of ids) {
+    const { mesh } = createSoldierModel(id, 1);
+    const geo = mesh.geometry;
+    expect(geo.index!.count).toBe(soldierTriangles(id) * 3);
+    expect(geo.attributes.position.count).toBeLessThan(geo.index!.count);
+    expect(geo.attributes.aPart.count).toBe(geo.attributes.position.count);
+  }
 });

@@ -84,12 +84,12 @@ function tuftGeometry(): THREE.BufferGeometry {
     const r = 0.08 + (i % 3) * 0.05;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
-    const h = 0.32 + (i % 4) * 0.08;
-    const lean = 0.12;
+    const h = 0.23 + (i % 4) * 0.07;
+    const lean = 0.32;
     const px = -Math.sin(a) * 0.035;
     const pz = Math.cos(a) * 0.035;
     pos.push(x - px, 0, z - pz, x + px, 0, z + pz, x * (1 + lean * 4), h, z * (1 + lean * 4));
-    col.push(0.3, 0.37, 0.16, 0.3, 0.37, 0.16, 0.5, 0.55, 0.27);
+    col.push(0.1, 0.14, 0.04, 0.1, 0.14, 0.04, 0.57, 0.53, 0.2);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
