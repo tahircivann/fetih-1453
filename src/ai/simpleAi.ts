@@ -68,6 +68,7 @@ export class SimpleAi {
   private assigned = new Map<number, number>();
   /** Toplanmadan birlikte çıkan takımlar → çıkış tick'i. */
   private wave = new Map<number, number>();
+  private readonly initialSquads: number;
   private buildOrder: UnitTypeId[];
   private prioritizeSiege: boolean | undefined;
 
@@ -76,8 +77,11 @@ export class SimpleAi {
     readonly faction: number,
     private issue: (command: Command) => void,
   ) {
-    this.buildOrder =
-      faction === 1 ? ['milis', 'toksotes', 'skutatos', 'arbaletli', 'hafifTop', 'milis', 'toksotes', 'skutatos', 'arbaletli', 'manganon'] : ['azap', 'okcu', 'yeniceri', 'sakaloz', 'tufekci', 'sahi'];
+    // Ücretsiz başlangıç takımları üretim sırasını ilerletmez.
+    this.initialSquads = sim.squads.filter((s) => s.faction === faction).length;
+    this.buildOrder = faction === 1
+      ? ['milis', 'toksotes', 'skutatos', 'arbaletli', 'hafifTop', 'milis', 'toksotes', 'skutatos', 'arbaletli', 'manganon']
+      : ['azap', 'okcu', 'azap', 'tufekci', 'sakaloz', 'yeniceri', 'okcu', 'sahi'];
   }
 
   update() {
@@ -204,7 +208,7 @@ export class SimpleAi {
     if (f.queue.length >= 2 || this.ownSquads().length >= MAX_SQUADS) return;
     // Nüfus: sahadaki asker + kuyruktakiler
     const pop = this.sim.economy.population(this.sim.world, this.sim.squads, this.faction);
-    const built = this.sim.squads.filter((s) => s.faction === this.faction).length;
+    const built = this.sim.squads.filter((s) => s.faction === this.faction).length - this.initialSquads + f.queue.length;
     let next = this.buildOrder[built % this.buildOrder.length];
     const siege =
       this.sim.squads.filter((s) => s.faction === this.faction && !s.destroyed && isSiegeUnit(s.type)).length +
@@ -214,7 +218,7 @@ export class SimpleAi {
     // Hafif top piyadeye eşlik eder: daha az koruyucuyla da çıkar
     const minInfantry = next === 'hafifTop' || next === 'sakaloz' ? 3 : MIN_INFANTRY_FOR_SIEGE;
     const r = f.resources;
-    if (this.prioritizeSiege && r.barut >= UNIT_TYPES.sahi.cost.barut * 2) next = 'sahi';
+    if (this.prioritizeSiege && siege === 0 && infantry >= MIN_INFANTRY_FOR_SIEGE && r.barut >= UNIT_TYPES.sahi.cost.barut * 2) next = 'sahi';
     if (isSiegeUnit(UNIT_TYPES[next]) && (siege >= MAX_SIEGE || infantry < minInfantry)) {
       const foot = this.buildOrder.filter((id) => !isSiegeUnit(UNIT_TYPES[id]));
       next = foot[built % foot.length];
@@ -293,8 +297,15 @@ export class SimpleAi {
         continue;
       }
       if (s.siegeWall >= 0) continue; // kapıyı zorluyor
-      if (s.currentTarget >= 0 || s.attackTarget >= 0) continue; // çatışmada
       const [cx, cz] = this.centroid(s);
+      // Tehdit anında uzaktaki takımların ilk hedefi merkeze dönmek.
+      if (homeThreat && Math.hypot(cx - homeBase.x, cz - homeBase.z) > 12) {
+        this.assigned.delete(s.id);
+        if (!s.moving || Math.hypot(s.goalX - homeBase.x, s.goalZ - homeBase.z) > 12) this.moveTo(s, homeBase);
+        continue;
+      }
+
+      if (s.currentTarget >= 0 || s.attackTarget >= 0) continue; // çatışmada
 
       // Yakındaki düşmana saldır — ama bölgede düşman açıkça güçlüyse tek başına dalma, toplan
       const enemy = this.nearestEnemy(cx, cz);
@@ -305,13 +316,6 @@ export class SimpleAi {
           continue;
         }
         if (this.fallBack(s, cx, cz)) continue;
-      }
-
-      // Merkezimiz tehdit altında: boştaki takımlar savunmaya döner
-      if (homeThreat && !isSiegeUnit(s.type) && Math.hypot(cx - homeBase.x, cz - homeBase.z) > 12) {
-        this.assigned.delete(s.id);
-        if (!s.moving || Math.hypot(s.goalX - homeBase.x, s.goalZ - homeBase.z) > 12) this.moveTo(s, homeBase);
-        continue;
       }
 
       // Açık üstünlük: savunulması gerekmeyen takımlar düşman merkezine yürür
@@ -430,7 +434,7 @@ export class SimpleAi {
     if (busy >= MAX_CLIMBERS) return false;
     const r = this.sim.rampart;
     const siege = this.sim.siege;
-    const towers = siege.walls.filter((w) => w.feature.tower);
+    const towers = siege.walls.filter((w) => w.feature.tower && w.feature.owner !== this.faction);
     const gate = r.gate();
     if (gate && !gate.feature.destroyed && towers.every((t) => t.feature.destroyed)) {
       this.issue({ kind: 'attackWall', squadIds: [s.id], wallId: gate.id });
@@ -485,7 +489,7 @@ export class SimpleAi {
     }
     if (s.siegeWall >= 0 || s.attackTarget >= 0) return;
     const siege = this.sim.siege;
-    const breaches = siege.walls.filter((w) => w.feature.destroyed).length;
+    const breaches = siege.walls.filter((w) => !w.feature.timber && w.feature.destroyed).length;
     // Suru yalnız Şahi döver: Şakaloz'un sura etkisi az, sur dibinde Bizans topçusuna yem olur; o sahada piyadeye eşlik eder
     if (this.faction === 0 && s.type.id === 'sahi' && breaches < WANTED_BREACHES) {
       // Hedef: sur arkasındaki, bizim olmayan noktaların önündeki parça
@@ -617,10 +621,14 @@ export class SimpleAi {
     return best;
   }
 
-  /** Bölgedeki düşman gücü: askerler + ordugâh muhafızı (menzilindeyse). */
+  /** Bölgedeki düşman gücü: askerler, merkez ve ayakta kalan kuleler. */
   private enemyPower(x: number, z: number): number {
     const b = this.sim.base(1 - this.faction);
-    const guard = Math.hypot(b.x - x, b.z - z) < BASE_GARRISON_RANGE ? GARRISON_POWER : 0;
+    let guard = Math.hypot(b.x - x, b.z - z) < BASE_GARRISON_RANGE ? GARRISON_POWER : 0;
+    for (const g of this.sim.defense.garrisons) {
+      if (g.wallId < 0 || g.faction === this.faction || !this.sim.defense.isActive(g)) continue;
+      if (Math.hypot(g.x - x, g.z - z) <= g.range) guard += GARRISON_POWER / 4;
+    }
     return this.power(x, z, 1 - this.faction) + guard;
   }
 

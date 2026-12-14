@@ -4,7 +4,7 @@ import type { GameMap } from '../map';
 import type { Squad } from '../squad';
 import { isMeleeUnit, isSiegeUnit } from '../content/units';
 
-export const HQ_MAX_HP = 5000;
+export const HQ_MAX_HP = 7500;
 const HQ_RADIUS = 5;
 /** Dibindeki yakın dövüş askeri başına saniyede hasar. */
 const MELEE_DPS = 7;

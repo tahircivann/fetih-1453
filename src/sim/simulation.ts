@@ -141,11 +141,12 @@ export class Simulation {
     const count = this.squads.filter((s) => s.faction === faction).length;
     const sameType = this.squads.filter((s) => s.faction === faction && s.type.id === typeId).length;
     const name = `${sameType + 1}. ${UNIT_TYPES[typeId].name}`;
-    // Vadide Osmanlı'nın çıkış alanı daha ileride. Alan işgal altındaysa takım üsse yakın çıkar.
+    // Vadide Osmanlı'nın çıkış alanı daha ileride. Alan ya da merkez tehdit altındaysa takım üsse yakın çıkar.
     const exit = base.forwardExit;
     const forward = exit && !this.squads.some((s) =>
       s.faction !== faction && !s.destroyed && s.members.some((e) => this.world.alive[e] &&
-        Math.hypot(this.world.posX[e] - exit.x, this.world.posZ[e] - exit.z) < 12));
+        (Math.hypot(this.world.posX[e] - exit.x, this.world.posZ[e] - exit.z) < 12 ||
+         Math.hypot(this.world.posX[e] - base.x, this.world.posZ[e] - base.z) < 20)));
     const x = forward ? exit.x : base.x;
     const z = forward ? exit.z : base.z + dirZ * 3;
     const squad = this.addSquad(typeId, name, x, z, 0, dirZ);
@@ -247,6 +248,7 @@ export class Simulation {
       if (this.tech.wallHpMul() !== wallMul) {
         const k = this.tech.wallHpMul() / wallMul;
         for (const wall of this.siege.walls) {
+          if (wall.feature.timber) continue;
           wall.maxHp *= k;
           if (wall.hp > 0) wall.hp *= k;
         }
@@ -366,6 +368,8 @@ export class Simulation {
         }
       } else if (cmd.kind === 'attackWall') {
         if (!this.siege.isStanding(cmd.wallId)) continue;
+        const target = this.siege.walls[cmd.wallId].feature;
+        if (target.timber && target.owner === squad.faction) continue;
         const batter = isMeleeUnit(squad.type) && this.rampart.isGate(cmd.wallId);
         if (!isSiegeUnit(squad.type) && !batter) continue;
         squad.attackTarget = -1;

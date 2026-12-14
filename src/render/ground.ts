@@ -10,8 +10,23 @@ import { sampleHeight } from '../sim/map';
 export const SKIRT = 150;
 
 const WALL_Z = 101;
-const GATE_MIN_X = 55;
-const GATE_MAX_X = 69;
+export const DECK_Y = 0.62;
+
+/** Çizim yüksekliğini kalaslara hizala. Simülasyonun yükseklik verisini koru. */
+export function renderMap(source: GameMap): GameMap {
+  const heights = source.heights.slice();
+  for (const b of source.features) {
+    if (b.kind !== 'bridge') continue;
+    for (let z = b.minZ - 3; z <= b.maxZ + 3; z++) {
+      for (let x = b.minX; x <= b.maxX; x++) {
+        const i = z * (source.width + 1) + x;
+        const t = Math.max(b.minZ - z, z - b.maxZ, 0) / 4;
+        heights[i] = DECK_Y + (heights[i] - DECK_Y) * t;
+      }
+    }
+  }
+  return { ...source, heights };
+}
 
 function hash2(x: number, z: number): number {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
@@ -70,29 +85,74 @@ export interface RoadSegment {
   bz: number;
 }
 
-/** İkmal ağı boyunca toprak yollar (sancak noktalarını birbirine bağlar). */
+/** Vadinin ana yolları. Köprü, kapı ve sancaklar sabit, aralarındaki kıvrımlar kübik Bézier. */
 export function roadSegments(map: GameMap): RoadSegment[] {
   const out: RoadSegment[] = [];
-  for (const p of map.points) {
-    for (const id of p.links) {
-      if (id < p.id) continue;
-      const q = map.points[id];
-      out.push({ ax: p.x, az: p.z, bx: q.x, bz: q.z });
+  type XY = [number, number];
+  const point = (id: number): XY => [map.points[id].x, map.points[id].z];
+  const path = (start: XY) => {
+    let [ax, az] = start;
+    function line([bx, bz]: XY) {
+      if (ax !== bx || az !== bz) out.push({ ax, az, bx, bz });
+      ax = bx;
+      az = bz;
+      return route;
     }
+    function curve([x1, z1]: XY, [x2, z2]: XY, [x3, z3]: XY) {
+      const x0 = ax, z0 = az;
+      const length = Math.hypot(x1-x0,z1-z0) + Math.hypot(x2-x1,z2-z1) + Math.hypot(x3-x2,z3-z2);
+      const n = Math.max(4, Math.ceil(length / 2));
+      for (let i = 1; i <= n; i++) {
+        const t = i / n, u = 1 - t;
+        const a = u*u*u, b = 3*u*u*t, c = 3*u*t*t, d = t*t*t;
+        line([a*x0+b*x1+c*x2+d*x3, a*z0+b*z1+c*z2+d*z3]);
+      }
+      return route;
+    }
+    const route = { line, curve };
+    return route;
+  };
+
+  // Ordugâhtan iki yana ayrılan patikalar kuleden önce dışarı açılır.
+  const east = path(point(0)).curve([46, 3], [24, 9], point(3))
+    .curve([24, 36], [26, 42], point(6));
+  const west = path(point(0)).curve([82, 3], [106, 6], point(2))
+    .curve([103, 30], [103, 41], point(5));
+  const center = path([68, -60]).line(point(0)).line([64, 18])
+    .curve([64, 29], [60, 33], [63, 42]).curve([64, 45], [64, 48], point(4));
+
+  // Girişler tabliyeye ve şehir kapılarına dik bağlanır.
+  for (const [lane, id, north, district] of [[east, 7, 11, 14], [center, 9, 12, 1], [west, 8, 10, 13]] as const) {
+    const [x] = point(id);
+    const bridge = map.features.find(f => f.kind === 'bridge' && x >= f.minX && x <= f.maxX);
+    const gate = map.features.find(f => f.kind === 'wall' && f.gate && x >= f.minX && x <= f.maxX);
+    if (bridge?.kind !== 'bridge' || gate?.kind !== 'wall') continue;
+    const gx = (gate.minX + gate.maxX) / 2;
+    const [nx, nz] = point(north);
+    lane.curve([x + (id === 8 ? 3 : id === 7 ? -2 : 0), 54], [x, bridge.minZ - 5], [x, bridge.minZ])
+      .line([x, bridge.maxZ])
+      .curve([x, bridge.maxZ + 6], [nx, nz - 5], point(north))
+      .curve([nx, nz + 3], [gx, 95], [gx, 98])
+      .line([gx, 104]).curve([gx, 107], [map.points[district].x, 109], point(district));
   }
-  // Ordugâhtan harita dışına uzanan yollar
-  const base0 = map.points.find((p) => p.baseOf === 0);
-  if (base0) out.push({ ax: base0.x, az: base0.z, bx: base0.x + 4, bz: -60 });
+  // Pazarın güneyindeki tek kavşak iki dükkân sırasını açık bırakır.
+  path(point(6)).curve([39, 43], [51, 47], [64, 46.7])
+    .curve([77, 46.4], [81, 39], point(5));
+  path(point(11)).curve([41, 90], [51, 84], point(12)).curve([77, 84], [88, 90], point(10));
+  path(point(14)).curve([42, 112], [49, 116], point(1)).curve([76, 116], [86, 112], point(13));
   return out;
 }
 
-/** Yol yoğunluğu 0..1 (kenarlar yumuşak, hafif kıvrımlı). Surun içinden kapı dışında geçmez. */
+/** Yol kenarları bitkiler ve çitler için aynı koridoru tanımlar. */
 export function roadAmount(_map: GameMap, roads: RoadSegment[], x: number, z: number): number {
-  if (Math.abs(z - WALL_Z) < 3 && (x < GATE_MIN_X || x > GATE_MAX_X)) return 0;
-  const wobble = (vnoise(x * 0.15, z * 0.15) - 0.5) * 1.6;
-  let d = Infinity;
-  for (const r of roads) d = Math.min(d, segDist(x + wobble, z + wobble * 0.6, r.ax, r.az, r.bx, r.bz));
-  return 1 - Math.min(1, Math.max(0, (d - 0.9) / 1.1));
+  let d = 2.4;
+  for (const r of roads) {
+    if (x < Math.min(r.ax, r.bx) - d || x > Math.max(r.ax, r.bx) + d ||
+        z < Math.min(r.az, r.bz) - d || z > Math.max(r.az, r.bz) + d) continue;
+    d = Math.min(d, segDist(x, z, r.ax, r.az, r.bx, r.bz));
+    if (d <= 1.15) return 1;
+  }
+  return (2.4 - d) / 1.25;
 }
 
 /** Şehir içi (sur arkası): taş döşeli alanlar. */

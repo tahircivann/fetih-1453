@@ -19,6 +19,7 @@ import { createBackdrop } from './render/backdrop';
 import { OrderMarkers, UnitRenderer } from './render/units';
 import { HQRenderer } from './render/headquarters';
 import type { DomainEvent } from './sim/events';
+import { renderMap } from './render/ground';
 import { createLykosValley } from './sim/map';
 import { setupStandardMatch } from './sim/scenario';
 import { LocalCommandQueue, Simulation, TICK_DT } from './sim/simulation';
@@ -57,13 +58,14 @@ const AI_FACTION = 1 - PLAYER;
 const onlineCfg = match?.online ?? null;
 
 // --- Domain ---
-const map = createLykosValley();
+const sourceMap = createLykosValley();
+const map = renderMap(sourceMap);
 const queue = new LocalCommandQueue();
 const listeners: ((e: DomainEvent) => void)[] = [];
 const net = onlineCfg ? new NetCommandQueue((id) => sim.squads[id]?.faction ?? -1) : null;
 const sim: Simulation = duelCfg
-  ? new Simulation(map, queue, { publish: (e) => listeners.forEach((l) => l(e)) }, 256, duelCfg.seed)
-  : new Simulation(map, net ?? queue, { publish: (e) => listeners.forEach((l) => l(e)) });
+  ? new Simulation(sourceMap, queue, { publish: (e) => listeners.forEach((l) => l(e)) }, 256, duelCfg.seed)
+  : new Simulation(sourceMap, net ?? queue, { publish: (e) => listeners.forEach((l) => l(e)) });
 
 const duel = duelCfg ? setupDuel(sim, queue, duelCfg) : null;
 if (!duel) setupStandardMatch(sim);

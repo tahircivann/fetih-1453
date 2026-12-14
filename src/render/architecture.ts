@@ -34,6 +34,24 @@ export class Mason {
   }
 }
 
+// Aynı kemer profili açıklığı, taş sırasını ve kapı kanatlarını hizalar.
+export const GATE_SPRING = 3.92;
+export const GATE_RISE = 0.65;
+export function gateHeight(t: number) {
+  return GATE_SPRING + GATE_RISE * (1 - t * t);
+}
+
+export function gateArch(w: number, h: number, depth: number) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2, h);
+  shape.lineTo(-w / 2, GATE_SPRING);
+  shape.quadraticCurveTo(0, GATE_SPRING + 2 * GATE_RISE, w / 2, GATE_SPRING);
+  shape.lineTo(w / 2, h);
+  shape.closePath();
+  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 24 })
+    .translate(0, 0, -depth / 2);
+}
+
 export function parapet(f: WallObstacle) {
   const b = new Mason([]);
   const w = f.maxX-f.minX, d = f.maxZ-f.minZ, h = f.height;
@@ -73,17 +91,30 @@ export function parapet(f: WallObstacle) {
       b.box('#f5c769',0,5.62,z+side*.2,.94,.13,.04);
       b.box('#dfa756',0,3.57,z+side*.2,1.38,.13,.04);
     } else if (f.gate) {
-      const lintel = f.postern ? 3 : 3.6;
+      for (const sign of [-1, 1]) {
+        const x = sign * (w / 2 - .08);
+        b.box(shade, x, 1.86, z, .18, 3.95, .24);
+        for (let j = 0; j < 8; j++) b.box(j % 2 ? stone : cap, x, j * .5 + .18, z, .24, .47, .32);
+        b.box(cap, x, 3.83, z, .42, .16, .46);
+      }
       for (let i=-7;i<=7;i++) {
         const t = i/7.5;
-        const rise = f.postern ? 1.15 : .69;
+        const rise = GATE_RISE;
         const block = new THREE.BoxGeometry(w/15*.96,i===0 ? .56 : .36,.24);
         block.rotateZ(Math.atan(-4*rise*t/w));
-        b.add(block,i===0 ? cap : i%2 ? '#a9593e' : stone,t*w/2,lintel+rise*(1-t*t),z);
+        b.add(block,i===0 ? cap : i%2 ? '#a9593e' : stone,t*w/2,gateHeight(t)+.14,z);
       }
     } else {
       b.box(stone,0,.28,z,w,.68,.22);
       b.box(cap,0,.68,z,w,.13,.33);
+      // Kademeli sur parçalarının birleşimlerini taş payandalarla belirginleştir.
+      const edge = w/2 - .32;
+      b.box(shade,edge,2.1,z,.64,5.25,.44);
+      for (let j = 0; j < 11; j++) {
+        b.box(j % 3 === 0 ? '#b7a284' : stone,edge,j*.46-.12,z,.62,.44,.49);
+      }
+      b.box(cap,edge,h-.32,z,.82,.22,.62);
+      b.box(cap,edge,.75,z,.8,.2,.6);
     }
   }
   const mesh = new THREE.Mesh(mergeGeometries(b.parts)!,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96}));
@@ -92,19 +123,31 @@ export function parapet(f: WallObstacle) {
 }
 
 /** Tek ağda farklı tonlu meşe tahtalar, metal şeritler ve perçinler. */
-export function oakLeaf(width: number, height: number) {
+export function oakLeaf(width: number, side: number) {
+  const height = GATE_SPRING;
   const b = new Mason([]);
   const n = Math.round(width / .4);
   const wood = ['#805034','#744228','#905a36','#7d4729'];
   b.box('#382317',0,0,0,width,height,.29);
   for (let i=0;i<n;i++) {
-    b.box(wood[i%4],(i+.5)*width/n-width/2,0,0,width/n-.025,height,.35);
+    const x = (i+.5)*width/n-width/2;
+    const top = gateHeight(.5 + side*x/width);
+    b.box(wood[i%4],x,(top-height)/2,0,width/n-.025,top,.35);
   }
   for (const y of [.32, height*.52, height-.32]) {
     b.box('#423d39',0,y-height/2,0,width,.19,.4);
     for (let i=0;i<n;i+=2) {
       b.box('#bd9056',(i+.5)*width/n-width/2,y-height/2,0,.074,.074,.43);
     }
+  }
+  // Kanatların birleşiminde dikme ve iki yüzde bronz halka.
+  const seam = -side * (width/2 - .09);
+  b.box('#4e301e',seam,.28,0,.15,height+.55,.37);
+  for (const face of [-1, 1]) {
+    const x = seam + side * .24;
+    b.box('#3d3330', x, -.28, face*.19, .23, .32, .06);
+    b.add(new THREE.TorusGeometry(.14,.032,5,12), '#c5934a',x,-.4,face*.25);
+    b.add(new THREE.SphereGeometry(.065,7,5), '#e0b56c',x,-.26,face*.24);
   }
   const mesh = new THREE.Mesh(mergeGeometries(b.parts)!, new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8}));
   mesh.castShadow = mesh.receiveShadow = true;

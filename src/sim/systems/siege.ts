@@ -96,7 +96,7 @@ export class SiegeSystem {
   ) {
     for (const f of map.features) {
       if (f.kind !== 'wall' || !f.destructible) continue;
-      const maxHp = f.tower ? TOWER_HP : f.postern ? POSTERN_HP : f.gate ? GATE_HP : (f.maxX - f.minX) * SEGMENT_HP_PER_M;
+      const maxHp = f.timber ? 1300 : f.tower ? TOWER_HP : f.postern ? POSTERN_HP : f.gate ? GATE_HP : (f.maxX - f.minX) * SEGMENT_HP_PER_M;
       this.walls.push({ id: this.walls.length, feature: f, hp: f.destroyed ? 0 : maxHp, maxHp });
     }
   }

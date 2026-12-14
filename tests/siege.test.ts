@@ -24,7 +24,7 @@ describe('sur', () => {
       const open = !sim.map.blocked[100 * w + x];
       expect(open, `x=${x}`).toBe(inGate(x));
     }
-    expect(sim.siege.walls.filter((s) => s.feature.tower).length).toBe(2);
+    expect(sim.siege.walls.filter((s) => s.feature.tower && s.feature.owner === 1).length).toBe(2);
     expect(sim.rampart.gateIds).toHaveLength(3);
     expect(sim.siege.walls[sim.rampart.gateId].feature.postern).toBeFalsy();
   });
@@ -140,4 +140,24 @@ describe('kuşatma', () => {
     };
     expect(run()).toBe(run());
   });
+});
+
+it('ordugâh geçidi açık kalır, yıkılan ahşap kulenin muhafızı devreden çıkar', () => {
+  const { sim, events } = newSim();
+  const towers = sim.siege.walls.filter(w => w.feature.tower && w.feature.owner === 0);
+  expect(towers).toHaveLength(2);
+  const base = sim.base(0);
+  for (let z = base.z; z < base.z + 13; z++) {
+    for (let x = base.x - 4; x < base.x + 4; x++) expect(sim.map.blocked[z * sim.map.width + x]).toBe(0);
+  }
+  for (const wall of towers) {
+    const guard = sim.defense.garrisons.find(g => g.wallId === wall.id)!;
+    expect(sim.defense.isActive(guard)).toBe(true);
+    expect(sim.rampart.canPost(wall.id)).toBe(false);
+    const cell = guard.z * sim.map.width + guard.x;
+    expect(sim.map.blocked[cell]).toBe(1);
+    sim.siege.damageWall(wall, wall.maxHp, sim.tick, events);
+    expect(sim.defense.isActive(guard)).toBe(false);
+    expect(sim.map.blocked[cell]).toBe(0);
+  }
 });

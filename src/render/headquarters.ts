@@ -1,3 +1,4 @@
+import { commandTent } from './camp';
 import * as THREE from 'three';
 import type { GameMap } from '../sim/map';
 import { sampleHeight } from '../sim/map';
@@ -22,21 +23,27 @@ export class HQRenderer {
       g.position.set(hq.x[f], y, hq.z[f]);
 
       const baseColor = new THREE.Color(FACTION_COLORS[f]);
-      const wallMat = new THREE.MeshStandardMaterial({ color: '#8a7b6a', roughness: 0.9 });
-      const roofMat = new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.7 });
-      this.mats.push(wallMat, roofMat);
+      if (f === 0) {
+        const tent = commandTent();
+        this.mats.push(tent.material);
+        g.add(tent);
+      } else {
+        const wallMat = new THREE.MeshStandardMaterial({ color: '#8a7b6a', roughness: 0.9 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.7 });
+        this.mats.push(wallMat);
 
-      const base = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 4), wallMat);
-      base.position.y = 1.5;
-      base.castShadow = true;
-      base.receiveShadow = true;
-      g.add(base);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 4), wallMat);
+        base.position.y = 1.5;
+        base.castShadow = true;
+        base.receiveShadow = true;
+        g.add(base);
 
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.5, 2.5, 4), roofMat);
-      roof.position.y = 4.25;
-      roof.rotation.y = Math.PI / 4;
-      roof.castShadow = true;
-      g.add(roof);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(3.5, 2.5, 4), roofMat);
+        roof.position.y = 4.25;
+        roof.rotation.y = Math.PI / 4;
+        roof.castShadow = true;
+        g.add(roof);
+      }
 
       const poleGeo = new THREE.CylinderGeometry(0.06, 0.06, 2, 4);
       const poleMat = new THREE.MeshStandardMaterial({ color: '#5a4630' });
@@ -146,8 +153,8 @@ export class HQRenderer {
     const hq = this.sim.hq;
     for (let f = 0; f < 2; f++) {
       const pct = hq.hp[f] / HQ_MAX_HP;
-      const wallMat = this.mats[f * 2];
-      const baseTone = new THREE.Color('#8a7b6a');
+      const wallMat = this.mats[f];
+      const baseTone = new THREE.Color(f === 0 ? '#ffffff' : '#8a7b6a');
       wallMat.color.copy(baseTone).lerp(DAMAGE_COLOR, 1 - pct);
 
       if (pct <= 0) {

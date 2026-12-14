@@ -43,17 +43,28 @@ export class PointRenderer {
       g.add(flag);
       this.flags.push(flag);
 
+      // Halkaları bir kez araziye oturt. Köprüde suyun üstünde kesintisiz kalsın.
+      const ringGeometry = (inner: number, outer: number) => {
+        const geo = new THREE.RingGeometry(inner, outer, 96, 1, Math.PI / 2).rotateX(-Math.PI / 2);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const h = sampleHeight(map, p.x + pos.getX(i), p.z + pos.getZ(i));
+          pos.setY(i, (p.kind === 'zafer' ? Math.max(h, y) : h) - y);
+        }
+        return geo;
+      };
       const ringMat = new THREE.MeshBasicMaterial({ color: OWNER_COLORS[2], transparent: true, opacity: 0.35, depthWrite: false });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(CAPTURE_RADIUS - 0.25, CAPTURE_RADIUS, 48).rotateX(-Math.PI / 2), ringMat);
+      const ring = new THREE.Mesh(ringGeometry(CAPTURE_RADIUS - 0.25, CAPTURE_RADIUS), ringMat);
       ring.position.y = 0.15;
       ring.renderOrder = 1;
       g.add(ring);
       this.rings.push(ring);
 
       const prog = new THREE.Mesh(
-        new THREE.RingGeometry(CAPTURE_RADIUS - 0.7, CAPTURE_RADIUS - 0.3, 48, 1, 0, 0.0001).rotateX(-Math.PI / 2),
+        ringGeometry(CAPTURE_RADIUS - 0.7, CAPTURE_RADIUS - 0.3),
         new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7, depthWrite: false }),
       );
+      prog.visible = false;
       prog.position.y = 0.17;
       prog.renderOrder = 1;
       g.add(prog);
@@ -86,8 +97,9 @@ export class PointRenderer {
       const show = terr.points[i].baseOf === undefined && frac > 0.001 && frac < 0.999;
       prog.visible = show;
       if (show) {
-        prog.geometry.dispose();
-        prog.geometry = new THREE.RingGeometry(CAPTURE_RADIUS - 0.7, CAPTURE_RADIUS - 0.3, 48, 1, Math.PI / 2, -Math.PI * 2 * frac).rotateX(-Math.PI / 2);
+        const total = prog.geometry.index!.count;
+        const count = 6 * Math.ceil(total * frac / 6);
+        prog.geometry.setDrawRange(total - count, count);
         (prog.material as THREE.MeshBasicMaterial).color.set(OWNER_COLORS[st.progress > 0 ? 0 : 1]);
       }
     }

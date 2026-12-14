@@ -52,6 +52,14 @@ describe('toplanma noktası', () => {
     expect(Math.abs(sim.world.posZ[squad.members[0]] - base.z)).toBeLessThan(6);
   });
 
+  it('ileri çıkış açık olsa da merkez tehlikedeyse yeni takım otağda doğar', () => {
+    const { sim, queue } = newSim();
+    const base = sim.base(0);
+    sim.addSquad('skutatos', 'Rakip', base.x + 7, base.z);
+    produceAndGoal(sim, queue, 0);
+    expect(Math.abs(sim.world.posZ[sim.squads[1].members[0]] - base.z)).toBeLessThan(6);
+  });
+
   it('üretimden sonra üç köprünün de alınma süresi en fazla bir saniye farklıdır', () => {
     for (const p of map.points.filter((p) => p.kind === 'zafer')) {
       const elapsed = [0, 1].map((side) => {

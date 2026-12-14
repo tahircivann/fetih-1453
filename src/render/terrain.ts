@@ -1,8 +1,10 @@
+import { palisades } from './camp';
+import { ruinedMarket } from './market';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap } from '../sim/map';
 import { sampleHeight } from '../sim/map';
-import { groundHeight, isCity, segDist, roadAmount, roadSegments, SKIRT, vnoise, type RoadSegment } from './ground';
+import { DECK_Y, groundHeight, isCity, segDist, roadAmount, roadSegments, SKIRT, vnoise, type RoadSegment } from './ground';
 import type { planVegetation } from './nature';
 import { applyMasonry } from './masonry';
 
@@ -17,7 +19,7 @@ float gvn(vec2 p) {
 }
 `;
 
-// R: tekerlek izleri, G: bitki ve kaya diplerinde temas gölgesi.
+// R: en yakın yol eksenine uzaklığın tersi, G: bitki ve kaya diplerinde temas gölgesi.
 // Yalnız harita yüklenirken hazırlanır, piksel başına tek doku okuması.
 type PlantPlan = ReturnType<typeof planVegetation>;
 function fieldDetail(map: GameMap, plan: PlantPlan) {
@@ -33,11 +35,9 @@ function fieldDetail(map: GameMap, plan: PlantPlan) {
     }
   }
   for (const {ax,az,bx,bz} of roadSegments(map)) {
-    stamp(Math.min(ax,bx)-2, Math.min(az,bz)-2, Math.max(ax,bx)+2, Math.max(az,bz)+2, 0, (x,z) => {
-      const wobble = (vnoise(x*.15,z*.15)-.5)*1.6;
-      const d = segDist(x+wobble,z+wobble*.6,ax,az,bx,bz);
-      return 1-THREE.MathUtils.smoothstep(Math.abs(d-.71),.055,.27);
-    });
+    // En yakın parça kazanır. Kavislerde her parçanın ucuna ayrı iz çizilmez.
+    stamp(Math.min(ax,bx)-3, Math.min(az,bz)-3, Math.max(ax,bx)+3, Math.max(az,bz)+3, 0,
+      (x,z) => Math.max(0, 1 - segDist(x,z,ax,az,bx,bz) / 3));
   }
   function shade(x:number,z:number,r:number) {
     stamp(x-r,z-r,x+r,z+r,1,(px,pz) => {
@@ -60,7 +60,7 @@ function fieldDetail(map: GameMap, plan: PlantPlan) {
 /**
  * Zemin malzemesi: köşe rengi temel tonu verir, fragment gölgelendirici dünya koordinatında
  * çim dokusu, kuru lekeler, yol tekerlek izi, şehir taş döşemesi, ıslak kıyı ve kayan bulut gölgesi ekler.
- * aMask = (yol, şehir, ıslak).
+ * aMask = (kavşak veya dekor yolu, şehir, ıslak).
  */
 function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
@@ -90,25 +90,42 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
           float n3 = gvn(p * 2.3);
           float n4 = gvn(p * 8.0);
           vec3 col = diffuseColor.rgb;
-          float grass = (1.0 - vMask.x) * (1.0 - vMask.y) * (1.0 - vMask.z);
+          float road = vMask.x;
+          #ifdef FIELD_DETAIL
+          vec2 detailMask = texture2D(uField, p / uExtent).rg;
+          float dist = (1.0 - detailMask.r) * 3.0;
+          float plaza = vMask.x;
+          float width = 1.59 + .75 * plaza + .44*(n1-.5) + .36*(n2-.5) + .24*(n3-.5) + .2*(n4-.5);
+          road = max(plaza, 1.0 - smoothstep(width-.53, min(2.97,width+.5), dist)) * (1.0 - vMask.z);
+          // Sıkışmış toprak, açık kumlu kenar ve ortada ince ot şeridi.
+          vec3 earth = mix(vec3(.245,.148,.078), vec3(.43,.299,.167), n2*.55+n3*.45);
+          float seam = (1.0-smoothstep(.04,.54,dist)) * smoothstep(.27,.73,n1);
+          earth = mix(earth,vec3(.21,.23,.076),seam*.52*(1.0-plaza));
+          col = mix(col, earth, road * (1.0 - vMask.y*.68));
+          #endif
+          float grass = (1.0 - road) * (1.0 - vMask.y) * (1.0 - vMask.z);
           col *= 0.88 + 0.16 * n2 + 0.10 * n3 - 0.07 * n4;
           col = mix(col, col * vec3(1.13, 1.06, 0.78), grass * smoothstep(0.55, 0.8, n1) * 0.7);
           // Çayırda kuru yamalar ve yol kenarındaki düzensiz toprak geçişi.
           float patchMix = n1 * 0.48 + n2 * 0.34 + n3 * 0.18;
           col *= mix(vec3(1.0), mix(vec3(0.62,0.82,0.72),vec3(1.29,1.08,0.91),
             smoothstep(0.32,0.69,patchMix)),grass);
-          float shoulder = 4.0 * vMask.x * (1.0 - vMask.x);
+          float shoulder = 4.0 * road * (1.0 - road);
           col *= 1.0 + shoulder * (n3 * 0.38 + n4 * 0.2 - 0.34);
           col *= 0.96 + 0.08 * gvn(p * 23.0);
           col = mix(col, col * vec3(1.06, 1.08, 0.86), grass * smoothstep(0.7, 0.9, n4) * 0.5);
           // Yol: çakıl ve tekerlek izleri
           #ifdef FIELD_DETAIL
-          vec2 detailMask = texture2D(uField, p / uExtent).rg;
+          float wear = road * (1.0 - vMask.y);
+          float axle = .76 + .18*(n2-.5) + .09*(n3-.5);
+          float track = abs(dist - axle);
+          float rut = 1.0 - smoothstep(.04,.24,track);
+          float lip = 1.0 - smoothstep(.0,.11,abs(track-.21));
+          float trail = (1.0 - smoothstep(.04,.72,plaza)) * smoothstep(.12,.7,n2*.68+n3*.32);
+          col *= 1.0 + wear * (.27*(n4-.5) + trail * (-rut*.34 + lip*.08));
+          float grit = smoothstep(.68,.89,n4) * smoothstep(.26,.65,n3);
+          col += vec3(.13,.095,.058) * grit * (shoulder + vMask.z + .42*wear);
           col *= 1.0 - detailMask.g * .49;
-          float wear = vMask.x * (1.0 - vMask.y);
-          col *= 1.0 + wear * (.24 * (n4-.5) - detailMask.r * (.19 + .18*n2));
-          float grit = smoothstep(.72,.93,n4) * smoothstep(.26,.65,n3);
-          col += vec3(.105,.081,.05) * grit * (shoulder + vMask.z);
           #endif
           // Şehir: kaydırmalı taş döşeme
           if (vMask.y > 0.01) {
@@ -119,7 +136,7 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
             float m = min(min(f.x, 1.0 - f.x) * 1.3, min(f.y, 1.0 - f.y) * 0.85);
             float line = smoothstep(0.025, 0.07, m);
             vec3 paved = col * (0.82 + 0.3 * gh21(cell)) * mix(0.62, 1.0, line);
-            col = mix(col, paved, vMask.y * (0.49 + 0.51 * vMask.x));
+            col = mix(col, paved, vMask.y * (0.49 + 0.51 * road));
           }
           col *= 1.0 - vMask.z * 0.28;
           // Bulut gölgeleri
@@ -155,7 +172,7 @@ function groundColor(map: GameMap, roads: RoadSegment[], x: number, z: number, h
     if (h < -0.5) c.lerp(C.mud, Math.min(1, (-0.5 - h) / 0.6));
   }
   const road = h > -0.3 ? roadAmount(map, roads, x, z) : 0;
-  c.lerp(C.road, road);
+  if (x < 0 || z < 0 || x > map.width || z > map.depth) c.lerp(C.road, road);
   // Ordugâhlar: çiğnenmiş toprak
   for (const p of map.points) {
     if (p.baseOf === undefined) continue;
@@ -171,11 +188,19 @@ function groundColor(map: GameMap, roads: RoadSegment[], x: number, z: number, h
   return [road, city, wet];
 }
 
-function buildGround(geo: THREE.BufferGeometry, map: GameMap, height: (x: number, z: number) => number): void {
+function buildGround(geo: THREE.BufferGeometry, map: GameMap, height: (x: number, z: number) => number, detailed = false): void {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
   const mask = new Float32Array(pos.count * 3);
   const roads = roadSegments(map);
+  // Genişleyen kavşaklar ve köprü ağızları için ayrıca doku okumaya gerek yok.
+  const junctions = map.points.filter(p => p.kind !== 'zafer').map(p => ({
+    x: p.x, z: p.z, r: p.links.length >= 3 ? 5 : 3.5,
+  }));
+  for (const f of map.features) {
+    if (f.kind !== 'bridge') continue;
+    for (const z of [f.minZ, f.maxZ]) junctions.push({ x: (f.minX + f.maxX) / 2, z, r: 4 });
+  }
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -183,6 +208,14 @@ function buildGround(geo: THREE.BufferGeometry, map: GameMap, height: (x: number
     const h = height(x, z);
     pos.setY(i, h);
     const m = groundColor(map, roads, x, z, h, c);
+    if (detailed) {
+      m[0] = 0;
+      for (const j of junctions) {
+        const d2 = (x - j.x) ** 2 + (z - j.z) ** 2;
+        if (d2 >= j.r * j.r) continue;
+        m[0] = Math.max(m[0], 1 - THREE.MathUtils.smoothstep(d2, 1, j.r * j.r));
+      }
+    }
     colors.set([c.r, c.g, c.b], i * 3);
     mask.set(m, i * 3);
   }
@@ -196,8 +229,18 @@ export function createTerrain(map: GameMap, plan?: PlantPlan): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(map.width, map.depth, map.width, map.depth);
   geo.rotateX(-Math.PI / 2);
   geo.translate(map.width / 2, 0, map.depth / 2);
-  buildGround(geo, map, (x, z) => map.heights[Math.round(z) * (map.width + 1) + Math.round(x)]);
-  const mesh = new THREE.Mesh(geo, groundMaterial(map,plan));
+  const bridges = map.features.filter(f => f.kind === 'bridge');
+  buildGround(geo, map, (x, z) => {
+    const h = map.heights[Math.round(z) * (map.width + 1) + Math.round(x)];
+    // Tıklama yüzeyi kalasların hemen altında kalır.
+    for (const b of bridges) {
+      if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) {
+        return DECK_Y - 0.04;
+      }
+    }
+    return h;
+  }, true);
+  const mesh = new THREE.Mesh(geo, groundMaterial(map,plan ?? { cypress: [], olive: [], pine: [], bush: [], tuft: [] }));
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
   return mesh;
@@ -249,6 +292,7 @@ export function createFeatures(map: GameMap): THREE.Group {
   const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
 
   // Çitler çok parçalı: tek geometride birleştirilir (draw call bütçesi)
+  const roads = roadSegments(map);
   const fenceWood: THREE.BufferGeometry[] = [];
   const fenceVine: THREE.BufferGeometry[] = [];
   const placed = (g: THREE.BufferGeometry, x: number, y: number, z: number, rotY: number) =>
@@ -256,7 +300,7 @@ export function createFeatures(map: GameMap): THREE.Group {
 
   for (const f of map.features) {
     if (f.kind === 'wall') {
-      if (f.destructible) continue; // WallRenderer çizer (hasar / moloz)
+      if (f.destructible || f.timber) continue; // WallRenderer çizer (hasar / moloz)
       const w = f.maxX - f.minX;
       const d = f.maxZ - f.minZ;
       const cx = (f.minX + f.maxX) / 2;
@@ -291,7 +335,7 @@ export function createFeatures(map: GameMap): THREE.Group {
       const beams: THREE.BufferGeometry[] = [];
       const tint = new THREE.Color();
       for (let z = f.minZ + 0.2, i = 0; z < f.maxZ - 0.1; z += 0.42, i++) {
-        const g = placed(new THREE.BoxGeometry(w + (i % 3) * 0.12, 0.12, 0.38), cx + ((i * 37) % 5) * 0.03, 0.56, z, 0);
+        const g = placed(new THREE.BoxGeometry(w + (i % 3) * 0.12, 0.12, 0.38), cx + ((i * 37) % 5) * 0.03, DECK_Y - 0.06, z, 0);
         tint.set('#7a5634').offsetHSL(0, 0, ((i * 53) % 7) * 0.012 - 0.04);
         const col = new Float32Array(g.attributes.position.count * 3);
         for (let k = 0; k < col.length; k += 3) col.set([tint.r, tint.g, tint.b], k);
@@ -319,12 +363,14 @@ export function createFeatures(map: GameMap): THREE.Group {
         const t = i / posts;
         const x = f.ax + (f.bx - f.ax) * t;
         const z = f.az + (f.bz - f.az) * t;
+        if (roadAmount(map, roads, x, z) > 0.1) continue;
         fenceWood.push(placed(new THREE.BoxGeometry(0.14, 1.1, 0.14), x, sampleHeight(map, x, z) + 0.55, z, 0));
         if (i < posts) {
           const nx = f.ax + (f.bx - f.ax) * ((i + 1) / posts);
           const nz = f.az + (f.bz - f.az) * ((i + 1) / posts);
           const mx = (x + nx) / 2;
           const mz = (z + nz) / 2;
+          if (roadAmount(map, roads, mx, mz) > 0.1) continue;
           const h = sampleHeight(map, mx, mz);
           for (const y of [0.45, 0.85]) {
             fenceWood.push(placed(new THREE.BoxGeometry(0.06, 0.08, len / posts), mx, h + y, mz, angle));
@@ -348,6 +394,9 @@ export function createFeatures(map: GameMap): THREE.Group {
     mesh.castShadow = true;
     group.add(mesh);
   }
+  group.add(ruinedMarket(map));
+  const fence = palisades(map);
+  if (fence) group.add(fence);
   return group;
 }
 

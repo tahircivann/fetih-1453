@@ -57,3 +57,23 @@ describe('simülasyon', () => {
     expect(a.sim.tick).toBe(600);
   });
 });
+
+it('üç köprüde de takımın tüm üyeleri iki yönde karşı kıyıya ulaşır', () => {
+  const map = createLykosValley();
+  for (const b of map.features) {
+    if (b.kind !== 'bridge') continue;
+    const x = (b.minX + b.maxX) / 2;
+    for (const dir of [-1, 1]) {
+      const queue = new LocalCommandQueue();
+      const sim = new Simulation(map, queue, { publish: () => {} });
+      const start = dir > 0 ? b.minZ - 5 : b.maxZ + 5;
+      const goal = dir > 0 ? b.maxZ + 5 : b.minZ - 5;
+      const squad = sim.addSquad(dir > 0 ? 'azap' : 'milis', 'Geçiş', x, start, 0, dir);
+      queue.push({ kind: 'move', squadIds: [squad.id], x, z: goal, faceX: 0, faceZ: dir }, 1);
+      run(sim, 20 * 20);
+      for (const e of squad.members) {
+        expect(Math.hypot(sim.world.posX[e] - x, sim.world.posZ[e] - goal)).toBeLessThan(5);
+      }
+    }
+  }
+});

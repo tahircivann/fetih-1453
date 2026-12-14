@@ -14,13 +14,10 @@ export const POP_CAP = 60;
  */
 export const RESOURCE_CAP: Cost = { asker: 1200, akce: 600, barut: 200 };
 const MAX_QUEUE = 5;
-/**
- * Taban gelir: Osmanlı kalabalık + barut bağımlı; Bizans kaliteli + akçe bağımlı.
- * Birimler aynalı olduğundan Osmanlı, Bizans surlarını dengelemek için daha çok asker (kalabalık ordu) ve barut alır.
- */
+/** Standart maçta iki merkez de aynı taban geliri sağlar. */
 export const BASE_INCOME: Cost[] = [
-  { asker: 5.5, akce: 1.3, barut: 0.4 },
-  { asker: 3.5, akce: 1.2, barut: 0.1 },
+  { asker: 4.5, akce: 1.3, barut: 0.3 },
+  { asker: 4.5, akce: 1.3, barut: 0.3 },
 ];
 /**
  * Seferberlik: rakipten az nokta tutan taraf, eksik nokta başına ek gelir alır (tavanlı).

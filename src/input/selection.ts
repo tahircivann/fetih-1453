@@ -80,6 +80,8 @@ export class SelectionController {
 
   /** Sura sağ tık: kuşatma silahı döver; piyade kapıyı zorlar (yakın dövüş) ya da sura çıkar. */
   private wallOrder(wall: number): boolean {
+    const target = this.sim.siege.walls[wall].feature;
+    if (target.timber && target.owner === this.playerFaction) return false;
     const siege = this.siegeSelected();
     const inf = this.infantrySelected();
     const isGate = this.sim.rampart.isGate(wall);

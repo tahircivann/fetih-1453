@@ -1,4 +1,5 @@
-import { oakLeaf, parapet } from './architecture';
+import { watchtower } from './camp';
+import { gateArch, GATE_SPRING, oakLeaf, parapet } from './architecture';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isSiegeUnit } from '../sim/content/units';
@@ -21,7 +22,7 @@ const STONE_DAMAGED = new THREE.Color('#6f675b');
 export class WallRenderer {
   readonly group = new THREE.Group();
   readonly pickables: THREE.Object3D[] = [];
-  private parts: { wall: WallSegment; body: THREE.Group; rubble: THREE.Group; mat: THREE.MeshStandardMaterial; trim: THREE.MeshStandardMaterial; hp: number; height: number }[] = [];
+  private parts: { wall: WallSegment; body: THREE.Group; rubble: THREE.Group; mat: THREE.MeshStandardMaterial | null; trim: THREE.MeshStandardMaterial; hp: number; height: number }[] = [];
   /** Kapı kanatları (menteşe grupları) ve hedef açı. */
   private leaves: THREE.Group[] = [];
   private ladderMeshes = new Map<number, THREE.Group>();
@@ -41,10 +42,14 @@ export class WallRenderer {
       const cx = (f.minX + f.maxX) / 2;
       const cz = (f.minZ + f.maxZ) / 2;
       const base = wallBase(map, f);
-      const mat = applyMasonry(new THREE.MeshStandardMaterial({ color: STONE.clone(), roughness: 0.95 }));
+      const mat = f.timber ? null : applyMasonry(new THREE.MeshStandardMaterial({ color: STONE.clone(), roughness: 0.95 }));
       const body = new THREE.Group();
       body.position.set(cx, base, cz);
-      if (f.gate) {
+      const trim = f.timber ? watchtower() : parapet(f);
+      if (!mat) {
+        trim.userData.wallId = wall.id;
+        this.pickables.push(trim);
+      } else if (f.gate) {
         this.buildGate(wall, body, mat, w, d);
       } else {
         const main = new THREE.Mesh(new THREE.BoxGeometry(w, f.height + 1, d), mat);
@@ -54,7 +59,6 @@ export class WallRenderer {
         body.add(main);
         this.pickables.push(main);
       }
-      const trim = parapet(f);
       body.add(trim);
       this.group.add(body);
 
@@ -122,9 +126,9 @@ export class WallRenderer {
       }
       const dmg = 1 - p.wall.hp / p.wall.maxHp;
       p.trim.color.setScalar(1 - dmg * .68);
-      p.mat.color.copy(STONE).lerp(STONE_DAMAGED, dmg);
+      p.mat?.color.copy(STONE).lerp(STONE_DAMAGED, dmg);
       // Hasarlı sur hafifçe çöker
-      p.body.scale.y = 1 - dmg * 0.3;
+      p.body.scale.y = p.wall.feature.gate ? 1 : 1 - dmg * 0.3;
     }
     this.updateGate();
     this.updateLadders();
@@ -133,10 +137,7 @@ export class WallRenderer {
   /** Kapı: kemer (üst kısım) ve içe doğru açılan iki ahşap kanat. */
   private buildGate(wall: WallSegment, body: THREE.Group, mat: THREE.MeshStandardMaterial, w: number, d: number) {
     const f = wall.feature;
-    // Poterne daha alçak ve dar bir kemer
-    const archH = f.postern ? 3 : 3.6;
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(w, f.height - archH + 0.2, d), mat);
-    lintel.position.y = (archH + f.height) / 2;
+    const lintel = new THREE.Mesh(gateArch(w, f.height, d), mat);
     lintel.castShadow = lintel.receiveShadow = true;
     lintel.userData.wallId = wall.id;
     body.add(lintel);
@@ -146,11 +147,12 @@ export class WallRenderer {
       // Menteşe kapının dış kenarında, dış yüzde
       const hinge = new THREE.Group();
       hinge.position.set((side * w) / 2, 0, (-dir * d) / 2 + dir * 0.3);
-      const leaf = oakLeaf(w / 2, archH);
-      leaf.position.set((-side * w) / 4, archH / 2, 0);
+      const leaf = oakLeaf(w / 2, side);
+      leaf.position.set((-side * w) / 4, GATE_SPRING / 2, 0);
       leaf.castShadow = true;
       leaf.userData.wallId = wall.id;
       hinge.add(leaf);
+      hinge.rotation.y = f.open ? side * dir * Math.PI / 2 : 0;
       hinge.userData.side = side;
       hinge.userData.wall = wall;
       body.add(hinge);
@@ -166,7 +168,7 @@ export class WallRenderer {
       const dir = g.feature.insideDir ?? 1;
       const side = hinge.userData.side as number;
       // Açık: kanatlar şehre doğru 90° döner
-      const target = g.feature.open ? side * dir * (Math.PI / 2) * 0.95 : 0;
+      const target = g.feature.open ? side * dir * (Math.PI / 2) : 0;
       hinge.rotation.y += (target - hinge.rotation.y) * 0.12;
     }
   }
@@ -239,6 +241,55 @@ function mergeByMaterial(group: THREE.Object3D, into: THREE.Object3D) {
 /** Mancınık kolu: kurulu (uzun uç arkada, aşağıda) ve atış sonu (uzun uç önde, yukarıda) açıları (rad). */
 const MANGANON_REST = -0.5;
 const MANGANON_FIRE = 1.95;
+
+/** Mürettebat noktaları duvarı geçmese bile takımın 3B modeli taşabilir.
+ * Yalnızca çizim konumunu sınırla. Geçitlerde modeli yol doğrultusunda tut.
+ */
+function placeModel(root: THREE.Group, kind: string, walls: WallSegment[], map: GameMap,
+  x: number, z: number, fx: number, fz: number, yaw: number) {
+  const large = kind === 'manganon';
+  const half = large ? 1.56 : 0.8;
+  const front = large ? 2.55 : 2.25;
+  const back = large ? 4.7 : 2.05;
+  const len = Math.hypot(fx, fz) || 1;
+  let gx = x + fx / len * 1.2;
+  let gz = z + fz / len * 1.2;
+  let passage = false;
+  for (const { feature: f } of walls) {
+    if (f.timber || !(f.destroyed || (f.gate && f.open))) continue;
+    const dist = Math.abs(z - (f.minZ + f.maxZ) / 2);
+    if (dist > 11 || x < f.minX - 0.5 || x > f.maxX + 0.5) continue;
+    const blend = 1 - THREE.MathUtils.smoothstep(dist, 8, 11);
+    const center = (f.minX + f.maxX) / 2;
+    const room = Math.max(0, (f.maxX - f.minX) / 2 - half - 0.4);
+    const lane = THREE.MathUtils.clamp(x, center - room, center + room);
+    gx += (lane - gx) * blend;
+    gz += (z - gz) * blend;
+    // Geçiş sürerken yönü kilitle, dar kemerde yana dönme.
+    const axis = root.userData.passageYaw ?? Math.round(yaw / Math.PI) * Math.PI;
+    if (dist <= 8) root.userData.passageYaw = axis;
+    yaw += Math.atan2(Math.sin(axis - yaw), Math.cos(axis - yaw)) * blend;
+    passage = true;
+    break;
+  }
+  if (!passage) delete root.userData.passageYaw;
+
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const xPad = half * Math.abs(cos) + 0.3;
+  const zPad = half * Math.abs(sin) + 0.45;
+  const left = gx - xPad + Math.min(-back * sin, front * sin);
+  const right = gx + xPad + Math.max(-back * sin, front * sin);
+  const near = zPad + Math.max(back * cos, -front * cos);
+  const far = zPad + Math.max(-back * cos, front * cos);
+  for (const { feature: f } of walls) {
+    if (f.timber || f.destroyed || (f.gate && f.open) || right <= f.minX || left >= f.maxX) continue;
+    if (z >= (f.minZ + f.maxZ) / 2) gz = Math.max(gz, f.maxZ + near);
+    else gz = Math.min(gz, f.minZ - far);
+  }
+  root.position.set(gx, sampleHeight(map, gx, gz), gz);
+  root.rotation.y = yaw;
+  return passage;
+}
 
 export class SiegeRenderer {
   readonly group = new THREE.Group();
@@ -527,19 +578,19 @@ export class SiegeRenderer {
 
     // Dikme başında mor Bizans flaması
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), dark);
-    pole.position.set(HALF, PIVOT_Y + 0.75, 0.12);
+    pole.position.set(HALF, PIVOT_Y + 0.49, 0.12);
     root.add(pole);
     const flagGeo = new THREE.BufferGeometry();
     flagGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.38, 0, 0, -0.19, 0.7], 3));
     flagGeo.computeVertexNormals();
     const flag = new THREE.Mesh(flagGeo, purple);
-    flag.position.set(HALF, PIVOT_Y + 1.32, 0.12);
+    flag.position.set(HALF, PIVOT_Y + 1.06, 0.12);
     root.add(flag);
 
     // Yanda yedek taş yığını
     for (const [x, z, sc] of [[1.35, -0.9, 1.3], [1.6, -0.7, 1.1], [1.45, -0.55, 1.2], [1.5, -0.75, 1], [1.62, -1.0, 0.9]] as const) {
       const r = new THREE.Mesh(rock, stone);
-      r.position.set(x, 0.18 + (sc > 1.15 ? 0 : 0.17), z);
+      r.position.set(x - 0.35, 0.18 + (sc > 1.15 ? 0 : 0.17), z);
       r.scale.setScalar(sc * 1.3);
       r.rotation.set(x * 5, z * 3, 0);
       root.add(r);
@@ -570,6 +621,7 @@ export class SiegeRenderer {
       let gun = this.guns.get(s.id);
       if (!gun) {
         gun = this.makeGun(s.type.id);
+        gun.root.rotation.y = Math.atan2(s.faceX, s.faceZ);
         this.guns.set(s.id, gun);
         this.group.add(gun.root);
       }
@@ -607,15 +659,11 @@ export class SiegeRenderer {
           fz = w.posZ[m] - z;
         }
       }
-      // Silah takımın önünde durur
-      const len = Math.hypot(s.faceX, s.faceZ) || 1;
-      const gx = x + (s.faceX / len) * 1.2;
-      const gz = z + (s.faceZ / len) * 1.2;
-      gun.root.position.set(gx, sampleHeight(this.map, gx, gz), gz);
       const target = Math.atan2(fx, fz);
-      let diff = target - gun.root.rotation.y;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      gun.root.rotation.y += diff * Math.min(1, dt * 3);
+      const current = gun.root.rotation.y;
+      const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+      const yaw = current + diff * Math.min(1, dt * 3);
+      const passage = placeModel(gun.root, gun.kind, sim.siege.walls, this.map, x, z, s.faceX, s.faceZ, yaw);
       // Geri tepme / kol savurma
       const since = now - (sim.siege.lastFire.get(s.id) ?? -999);
       if (gun.kind !== 'manganon') {
@@ -632,7 +680,7 @@ export class SiegeRenderer {
           const t = (since - 10) / 50;
           a = MANGANON_FIRE - swing * (t * t * (3 - 2 * t));
         }
-        gun.barrel.rotation.x = a;
+        gun.barrel.rotation.x = passage ? MANGANON_REST : a;
         this.hangLevel(gun.barrel);
         // Taş, atıştan sonra sapanda yok; kol kurulunca yeniden konur
         (gun.barrel.userData.shot as THREE.Object3D).visible = !(since >= 7 && since < 55);

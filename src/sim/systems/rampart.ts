@@ -150,14 +150,14 @@ export class RampartSystem {
   /** Mevzi tutulabilen parça mı (ayakta, kapı değil). */
   canPost(wallId: number): boolean {
     const w = this.siege.walls[wallId];
-    return !!w && !w.feature.destroyed && !w.feature.gate;
+    return !!w && !w.feature.destroyed && !w.feature.timber && !w.feature.gate;
   }
 
   /** Noktanın üstünde durduğu mevzi parçası (−1 = yok). Sur üstü yürüyüşü için. */
   topAt(x: number, z: number): number {
     for (const w of this.siege.walls) {
       const f = w.feature;
-      if (f.destroyed || f.gate) continue;
+      if (f.destroyed || f.timber || f.gate) continue;
       if (x >= f.minX + 0.2 && x <= f.maxX - 0.2 && z >= f.minZ + 0.2 && z <= f.maxZ - 0.2) return w.id;
     }
     return -1;
@@ -170,7 +170,7 @@ export class RampartSystem {
   walkwayAt(x: number, z: number): number {
     for (const w of this.siege.walls) {
       const f = w.feature;
-      if (f.destroyed || f.height < 4) continue;
+      if (f.destroyed || f.timber || f.height < 4) continue;
       const out = f.insideDir ?? 1;
       const zMin = f.minZ + (out > 0 ? WALKWAY_OUTER : WALKWAY_INNER);
       const zMax = f.maxZ - (out > 0 ? WALKWAY_INNER : WALKWAY_OUTER);

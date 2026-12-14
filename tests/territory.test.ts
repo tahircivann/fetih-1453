@@ -21,6 +21,16 @@ const run = (sim: Simulation, ticks: number) => {
 };
 const point = (name: string) => map.points.find((p) => p.name === name)!;
 
+const captureTime = (p: typeof map.points[number], faction: number) => {
+  const { sim, queue } = newSim();
+  setupStandardMatch(sim);
+  const squad = sim.squads.find((s) => s.type.id === (faction ? 'milis' : 'azap'))!;
+  queue.push({ kind: 'move', squadIds: [squad.id], x: p.x, z: p.z, faceX: 0, faceZ: faction ? -1 : 1 }, 1);
+  while (sim.tick < 800 && sim.territory.state[p.id].owner !== faction) sim.step();
+  expect(sim.territory.state[p.id].owner).toBe(faction);
+  return sim.tick;
+};
+
 describe('sancak noktaları', () => {
   it('başlangıçta askerler üst üste binmez ve köprülere erişim farkı bir saniyeyi aşmaz', () => {
     const { sim } = newSim();
@@ -34,18 +44,71 @@ describe('sancak noktaları', () => {
       }
     }
     for (const p of map.points.filter((p) => p.kind === 'zafer')) {
-      const captureTime = (faction: number) => {
-        const { sim, queue } = newSim();
-        setupStandardMatch(sim);
-        const squad = sim.squads.find((s) => s.type.id === (faction ? 'milis' : 'azap'))!;
-        queue.push({ kind: 'move', squadIds: [squad.id], x: p.x, z: p.z, faceX: 0, faceZ: faction ? -1 : 1 }, 1);
-        while (sim.tick < 800 && sim.territory.state[p.id].owner !== faction) sim.step();
-        expect(sim.territory.state[p.id].owner).toBe(faction);
-        return sim.tick;
-      };
-      expect(Math.abs(captureTime(0) - captureTime(1))).toBeLessThanOrEqual(20);
+      expect(Math.abs(captureTime(p, 0) - captureTime(p, 1))).toBeLessThanOrEqual(20);
     }
   }, 30000);
+
+  it('batı kanadındaki eski sancak konumları ve erişim süreleri korunur', () => {
+    expect(point('Değirmen')).toMatchObject({ x: 104, z: 22, kind: 'asker' });
+    expect(point('Batı Cephaneliği')).toMatchObject({ x: 100, z: 48, kind: 'barut' });
+    expect(point('Kuzey Bağları')).toMatchObject({ x: 98, z: 91, kind: 'akce' });
+    expect(Math.abs(captureTime(point('Kuzey Bağları'), 1) - captureTime(point('Doğu Bağları'), 0))).toBeLessThanOrEqual(3.5 * 20);
+    const mill = captureTime(point('Değirmen'), 0);
+    const depot = captureTime(point('Batı Cephaneliği'), 0);
+    expect(Math.abs(mill - captureTime(point('Batı Mahallesi'), 1))).toBeLessThanOrEqual(5 * 20);
+    expect(Math.abs(depot - captureTime(point('Manastır'), 1))).toBeLessThanOrEqual(3 * 20);
+  }, 30000);
+
+  it('diğer kaynak çiftlerinde ilk ele geçirme farkı bir saniyeyi aşmaz', () => {
+    for (const [south, north] of [
+      ['Çiftlik', 'Doğu Mahallesi'],
+      ['Harabe Pazarı', 'Sur Önü'],
+    ]) {
+      const a = point(south), b = point(north);
+      expect(a.kind).toBe(b.kind);
+      expect(Math.abs(captureTime(a, 0) - captureTime(b, 1)), south).toBeLessThanOrEqual(20);
+    }
+  }, 30000);
+
+  it('iki tarafta aynı tür ve sayıda bağlı kaynak eşit gelir sağlar', () => {
+    const { sim } = newSim();
+    setupStandardMatch(sim);
+    const banks = [0, 1].map(side => map.points.filter(p =>
+      p.kind !== 'us' && p.kind !== 'zafer' && Number(p.z > map.riverZ(p.x)) === side));
+    run(sim, 20);
+    const [a, b] = sim.economy.factions;
+    expect(a.income).toEqual(b.income);
+    for (const [side, points] of banks.entries()) {
+      expect(points.map(p => p.kind).sort()).toEqual(['akce', 'akce', 'asker', 'asker', 'barut']);
+      for (const p of points) Object.assign(sim.territory.state[p.id], { owner: side, progress: side ? -100 : 100 });
+    }
+    run(sim, 20);
+    for (const p of banks.flat()) expect(sim.territory.state[p.id].connected).toBe(true);
+    expect(a.income).toEqual(b.income);
+  });
+
+  it('pazar orta köprüye yakın, iki tezgâh arasındaki yol açık', () => {
+    const p = point('Harabe Pazarı');
+    const bridge = point('Orta Köprü');
+    expect(p.z).toBeLessThan(bridge.z);
+    expect(bridge.z - p.z).toBeLessThan(16);
+    for (let z = p.z - 3; z <= bridge.z; z++) {
+      for (let x = p.x - 2; x <= p.x + 2; x++) expect(isBlocked(map, x, z)).toBe(false);
+    }
+  });
+
+  it('yapay zekâ başlangıç takımlarını üretim sırasına saymaz', () => {
+    const { sim } = newSim();
+    setupStandardMatch(sim);
+    for (const side of [0, 1]) {
+      const orders: string[] = [];
+      const ai = new SimpleAi(sim, side, cmd => {
+        if (cmd.kind === 'produce') orders.push(cmd.unitType);
+      });
+      ai.update();
+      expect(orders).toEqual([side ? 'milis' : 'azap']);
+    }
+  });
 
   it('tüm noktalar geçilebilir hücrelerde ve ikmal ağı bağlı', () => {
     for (const p of map.points) expect(isBlocked(map, p.x, p.z)).toBe(false);

@@ -15,7 +15,7 @@ export function wallBase(map: GameMap, f: WallObstacle): number {
 export function wallTopY(sim: Simulation, map: GameMap, wallId: number): number {
   const w = sim.siege.walls[wallId];
   const dmg = 1 - w.hp / w.maxHp;
-  return wallBase(map, w.feature) + w.feature.height * (1 - dmg * 0.3);
+  return wallBase(map, w.feature) + w.feature.height * (w.feature.gate ? 1 : 1 - dmg * 0.3);
 }
 
 /** Noktadaki yüzey: sur üstündeyse yürüyüş yolu, değilse arazi. */

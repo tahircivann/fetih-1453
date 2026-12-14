@@ -11,6 +11,7 @@ export interface WallObstacle {
   /** Kuşatma silahıyla yıkılabilir sur parçası. */
   destructible?: boolean;
   tower?: boolean;
+  timber?: boolean;
   /** Kulede muhafız bulunduran taraf (kule ayakta oldukça çevresine ok atar). */
   owner?: number;
   /** Yıkıldı (moloz: geçilebilir, hafif örtü). */
@@ -104,6 +105,11 @@ export interface GameMap {
 const RIVER_HALF_WIDTH = 2.6;
 /** Derenin ortalama konumu (z): sur z=100'de. */
 const RIVER_BASE_Z = 68;
+const MARKET = { x: 64, z: 52 };
+export const MARKET_STALLS = [-1, 1].map(side => {
+  const x = MARKET.x + side * 8;
+  return { kind: 'wall', minX: x - 1, maxX: x + 1, minZ: MARKET.z - 3, maxZ: MARKET.z + 3, height: 0.6 } as const;
+});
 
 function smooth(t: number): number {
   return t * t * (3 - 2 * t);
@@ -227,6 +233,20 @@ export function createLykosValley(seed = 1453): GameMap {
     { kind: 'wall', minX: 44, maxX: 45, minZ: 24, maxZ: 31, height: 2.2 },
     { kind: 'wall', minX: 76, maxX: 86, minZ: 36, maxZ: 37, height: 1.2 },
   );
+  // İki dükkân sırası arasında sancak ve köprü yolu açık kalır.
+  for (const stall of MARKET_STALLS) walls.push({ ...stall });
+  // Ordugâhın önünde ortası ve yanları açık iki ahşap kanat.
+  for (const side of [-1, 1]) {
+    const x = 64 + side * 11;
+    walls.push(
+      { kind: 'wall', timber: true, minX: x - 2, maxX: x + 2, minZ: 13, maxZ: 17,
+        height: 5, tower: true, destructible: true, owner: 0, insideDir: -1 },
+      { kind: 'wall', timber: true, minX: 64 + side * 7 - 2, maxX: 64 + side * 7 + 2,
+        minZ: 15, maxZ: 16, height: 1.8 },
+      { kind: 'wall', timber: true, minX: x + side - 1, maxX: x + side,
+        minZ: 7, maxZ: 13, height: 1.8 },
+    );
+  }
   features.push(...walls);
   const losBlocked = new Uint8Array(width * depth);
   for (const w of walls) {
@@ -288,9 +308,9 @@ function createPoints(riverZ: (x: number) => number): StrategicPoint[] {
   const defs: [string, PointKind, number, number][] = [
     ['Osmanlı Ordugâhı', 'us', 64, 6], // 0
     ['Bizans Kapısı', 'us', 62, 116], // 1
-    ['Değirmen', 'asker', 88, 28], // 2
-    ['Çiftlik', 'asker', 30, 28], // 3
-    ['Harabe Pazarı', 'akce', 59, 17], // 4
+    ['Değirmen', 'asker', 104, 22], // 2
+    ['Çiftlik', 'asker', 24, 28], // 3
+    ['Harabe Pazarı', 'akce', MARKET.x, MARKET.z], // 4
     ['Batı Cephaneliği', 'barut', 100, 48], // 5
     ['Doğu Bağları', 'akce', 28, 48], // 6
     // Zafer noktaları köprülerin tam üstünde; dere surun önünden aktığı için üçü de sura yakın
@@ -300,8 +320,8 @@ function createPoints(riverZ: (x: number) => number): StrategicPoint[] {
     // Sur önü bayrakları: dere ile sur arasında, köprülerin kuzeyinde
     ['Kuzey Bağları', 'akce', 98, 91], // 10
     ['Manastır', 'barut', 30, 91], // 11
-    ['Sur Önü', 'asker', 64, 94], // 12
-    ['Batı Mahallesi', 'akce', 96, 112], // 13
+    ['Sur Önü', 'akce', 64, 84], // 12
+    ['Batı Mahallesi', 'asker', 96, 112], // 13
     ['Doğu Mahallesi', 'asker', 30, 112], // 14
   ];
   const links: [number, number][] = [

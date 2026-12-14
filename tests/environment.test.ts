@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLykosValley, isBlocked, sampleHeight } from '../src/sim/map';
-import { groundHeight, roadAmount, roadSegments } from '../src/render/ground';
+import { DECK_Y, groundHeight, renderMap, roadAmount, roadSegments } from '../src/render/ground';
 import { planVegetation } from '../src/render/nature';
 
 const map = createLykosValley();
@@ -36,4 +36,27 @@ describe('çevre', () => {
     expect(inMap).toBeGreaterThan(10);
     expect(trees.length - inMap).toBeGreaterThan(500);
   });
+});
+
+it('yollar açık kapılardan ve köprülerden geçer, engellerin içinde kalmaz', () => {
+  const visual = renderMap(map);
+  const roads = roadSegments(visual);
+  for (const { ax, az, bx, bz } of roads) {
+    const n = Math.ceil(Math.hypot(ax - bx, az - bz) * 4);
+    for (let i = 0; i <= n; i++) {
+      const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n;
+      if (z >= 0) expect(isBlocked(map, x, z), `yol ${x},${z}`).toBe(false);
+    }
+  }
+  for (const p of map.points) expect(roadAmount(map, roads, p.x, p.z), p.name).toBeGreaterThan(0.9);
+  for (const f of map.features) {
+    if (f.kind === 'wall' && f.gate) expect(roadAmount(map, roads, (f.minX + f.maxX) / 2, 101)).toBeGreaterThan(0.9);
+    if (f.kind !== 'bridge') continue;
+    const cx = (f.minX + f.maxX) / 2;
+    expect(map.points.some(p => p.kind === 'zafer' && p.x === cx && p.z >= f.minZ && p.z <= f.maxZ)).toBe(true);
+    for (let z = f.minZ; z <= f.maxZ; z++) {
+      expect(roadAmount(map, roads, cx, z)).toBeGreaterThan(0.9);
+      for (let x = f.minX; x <= f.maxX; x++) expect(sampleHeight(visual, x, z)).toBeCloseTo(DECK_Y);
+    }
+  }
 });
