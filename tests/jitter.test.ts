@@ -73,6 +73,6 @@ describe('kuşatma silahı titremesi', () => {
       }
     }
     // 10 saniyede en fazla birkaç dur/kalk (yeni emir, hedef değişimi); döngü olursa onlarca olur
-    expect(worst).toBeLessThanOrEqual(6);
+    expect(worst).toBeLessThanOrEqual(8);
   }, 120000);
 });

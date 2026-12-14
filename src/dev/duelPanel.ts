@@ -48,7 +48,14 @@ export function setupDuel(sim: Simulation, queue: LocalCommandQueue, cfg: DuelCo
   const swap = cfg.seed % 2 === 0;
   const west = DUEL_MID - cfg.dist / 2;
   const east = DUEL_MID + cfg.dist / 2;
-  const make = (t: UnitTypeId, x: number, f: number) => sim.addSquad(t, UNIT_TYPES[t].name, x, DUEL_Z, f, 0);
+  const make = (t: UnitTypeId, x: number, f: number) => {
+    const s = sim.addSquad(t, UNIT_TYPES[t].name, x, DUEL_Z, f, 0);
+    // Gerçek maçtaki gibi ordugâhı üssüdür (doğduğu yer değil): bozguna uğrayan oraya kaçar
+    const home = sim.base(s.faction);
+    s.homeX = home.x;
+    s.homeZ = home.z;
+    return s;
+  };
   let a: Squad;
   let b: Squad;
   if (swap) {

@@ -180,6 +180,7 @@ export class SiegeSystem {
       }
 
       const dist = Math.hypot(aimX - cx, aimZ - cz);
+      const canister = t.siege.canisterRange === undefined || dist <= t.siege.canisterRange;
       const spread = dist * t.siege.scatter * (s.moraleState === 'sarsilmis' ? 1.6 : 1) * (crew < t.size ? 1.25 : 1);
       const a = this.rng.range(0, Math.PI * 2);
       const r = spread * Math.sqrt(this.rng.next());
@@ -204,14 +205,15 @@ export class SiegeSystem {
         wallId,
         wallHit,
         wallDamage: t.siege.wallDamage,
-        splashRadius: t.siege.splashRadius,
+        // Saçma yalnızca kısa menzilde yayılır; ötesine gülle atılır (dar isabet, piyadeye ek çarpan yok)
+        splashRadius: canister ? t.siege.splashRadius : (t.siege.roundShotRadius ?? t.siege.splashRadius),
         splashDamage: t.siege.splashDamage * this.splashMul(s.faction),
         suppression: t.suppression,
         indirect: t.siege.indirect,
-        lightMul: t.siege.lightMul ?? 1,
-        heavyMul: t.siege.heavyMul ?? 1,
+        lightMul: canister ? (t.siege.lightMul ?? 1) : 1,
+        heavyMul: canister ? (t.siege.heavyMul ?? 1) : 1,
         siegeMul: t.siege.siegeMul ?? 1,
-        staticMul: t.siege.staticMul ?? 1,
+        staticMul: canister ? (t.siege.staticMul ?? 1) : (t.siege.roundShotStaticMul ?? t.siege.staticMul ?? 1),
       });
       this.cooldown.set(s.id, t.cooldown);
       this.lastFire.set(s.id, tick);

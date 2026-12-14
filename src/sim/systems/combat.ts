@@ -43,7 +43,7 @@ const ELEVATION_BONUS = 0.15;
 const POINT_BLANK_DAMAGE = 2;
 const POINT_BLANK_ACCURACY = 1;
 /** Kurşun ve civata ağır zırhlıyı sarsar: zırhını delen yaylım moralini daha çok kırar. */
-export const ARMOR_PIERCE_SUPPRESSION = 1.8;
+export const ARMOR_PIERCE_SUPPRESSION = 1.55;
 /**
  * Kalkanlı yakın dövüşçü kurşunu kalkanla karşılar: hasar ve baskı azalır, zırh delinmez.
  * Skutatoi'nin büyük kalkanı (skutarion) Azap ve Milis'in küçük kalkanından çok daha fazla tutar.

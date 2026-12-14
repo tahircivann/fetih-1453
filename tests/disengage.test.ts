@@ -38,8 +38,11 @@ describe('yakın dövüşten kopma', () => {
     const sim = new Simulation(map, queue, { publish: () => {} }, 256, 5);
     const mine = sim.addSquad('yeniceri', 'Benim', 64, 40, 0, 1);
     const foe = sim.addSquad('skutatos', 'Düşman', 64, 46, 0, -1);
+    // Gerçek maçtaki gibi ordugâh üstür (bozguna uğrarsa oraya kaçar)
+    for (const s of [mine, foe]) [s.homeX, s.homeZ] = [sim.base(s.faction).x, sim.base(s.faction).z];
     queue.push({ kind: 'attack', squadIds: [mine.id], targetId: foe.id }, 1);
-    for (let i = 0; i < 20 * 4; i++) sim.step();
+    // Kısa temas: takım kırılma noktasına (üçte bir) inmeden kopar, saldır emriyle dönebilecek kadar asker kalır
+    for (let i = 0; i < 20 * 2; i++) sim.step();
     const [, z0] = centroid(sim, mine);
     queue.push({ kind: 'move', squadIds: [mine.id], x: 64, z: z0 - 26, faceX: 0, faceZ: 1 }, sim.tick + 1);
     queue.push({ kind: 'stop', squadIds: [foe.id] }, sim.tick + 1);

@@ -76,6 +76,12 @@ export interface SiegeStats {
   lightMul?: number;
   /** Alan hasarının orta ve ağır zırhlı yakın dövüş piyadesine çarpanı (saçmaya karşı zırh az korur). */
   heavyMul?: number;
+  /** Saçmanın etkili menzili: ötesinde gülle atılır (lightMul/heavyMul uygulanmaz, alan roundShotRadius). */
+  canisterRange?: number;
+  /** Gülle atışının alan yarıçapı. */
+  roundShotRadius?: number;
+  /** Güllenin yerinde duran atıcıya çarpanı (sıralı hattı yararak geçer). */
+  roundShotStaticMul?: number;
   /** Sahaya çıktıktan sonra ilk atışa kadar bekleme (tick; varsayılan 60). */
   firstShotTicks?: number;
   /** Alan hasarının kuşatma silahı mürettebatına çarpanı (karşı batarya: top topu susturur). */
@@ -123,7 +129,7 @@ export const UNIT_TYPES = {
     range: 34, cooldown: 140, accuracy: 0.52, damage: 44, damageType: 'mermi', suppression: 4,
     projectile: 'kursun', projectileSpeed: 180, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 80, barut: 10 }, buildTicks: 20 * 25,
-    melee: { damage: 10, cooldown: 28, skill: 0.5 }, shield: false, falloff: 0.4, capture: RANGED_CAPTURE,
+    melee: { damage: 8, cooldown: 28, skill: 0.5 }, shield: false, falloff: 0.4, capture: RANGED_CAPTURE,
     // Tahta siper: dururken oktan %68 az hasar ve baskı (arbaletlinin pavezi gibi): okçunun antisi
     pavise: 0.32,
   },
@@ -139,7 +145,7 @@ export const UNIT_TYPES = {
     range: 34, cooldown: 140, accuracy: 0.52, damage: 44, damageType: 'mermi', suppression: 4,
     projectile: 'civata', projectileSpeed: 60, fireOnMove: false, salvo: true,
     cost: { asker: 280, akce: 90, barut: 0 }, buildTicks: 20 * 25,
-    melee: { damage: 10, cooldown: 28, skill: 0.5 }, shield: true, falloff: 0.4, capture: RANGED_CAPTURE,
+    melee: { damage: 8, cooldown: 28, skill: 0.5 }, shield: true, falloff: 0.4, capture: RANGED_CAPTURE,
     // Pavez: dururken oktan %68 az hasar ve baskı: okçunun antisi
     pavise: 0.32,
   },
@@ -188,17 +194,17 @@ export const UNIT_TYPES = {
     projectile: 'tas', projectileSpeed: 28, fireOnMove: false, salvo: false,
     cost: { asker: 260, akce: 120, barut: 0 }, buildTicks: 20 * 30,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.6,
-    siege: { wallDamage: 120, splashRadius: 4, splashDamage: 28, minRange: 15, indirect: true, scatter: 0.06, crew: 2, staticMul: 2 },
+    siege: { wallDamage: 120, splashRadius: 5, splashDamage: 34, minRange: 15, indirect: true, scatter: 0.06, crew: 2, staticMul: 2 },
   },
   hafifTop: {
     id: 'hafifTop', name: 'Hafif Top', faction: Faction.Bizans, size: 3, hp: 80, armor: 'hafif',
-    range: 34, cooldown: 20 * 4.5, accuracy: 0.8, damage: 0, damageType: 'mermi', suppression: 8,
+    range: 50, cooldown: 20 * 4.5, accuracy: 0.8, damage: 0, damageType: 'mermi', suppression: 8,
     projectile: 'gulle', projectileSpeed: 90, fireOnMove: false, salvo: false,
     cost: { asker: 220, akce: 100, barut: 25 }, buildTicks: 20 * 28,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.8,
     // Saçma: kısa menzilde geniş alana yayılan misket; üstüne yürüyen her piyadeyi biçer (zırh misketi pek durdurmaz;
     // Yeniçeri'nin canı yüksek ve kolay kırılmadığı için çarpanı biraz büyük), sura az işler. Antisi uzaktan vuran okçu ve Şahi.
-    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 32, minRange: 5, indirect: false, scatter: 0.05, crew: 2, lightMul: 2.1, heavyMul: 2.4, firstShotTicks: 10 },
+    siege: { wallDamage: 60, splashRadius: 4.5, splashDamage: 32, minRange: 5, indirect: false, scatter: 0.05, crew: 2, lightMul: 2.0, heavyMul: 2.32, canisterRange: 34, roundShotRadius: 2.5, roundShotStaticMul: 1.7, staticMul: 1.25, firstShotTicks: 10 },
   },
 } satisfies Record<string, UnitType>;
 

@@ -14,6 +14,13 @@ const HOME_RADIUS = 10;
 /** Ordugâh savunması: kendi üssünün bu yakınındaki takım ateş altında da toparlanır. */
 export const HOME_DEFENSE_RADIUS = 28;
 const HOME_DEFENSE_RECOVERY_PER_TICK = 0.25; // 5 / sn
+/**
+ * Kırılma noktası: takımın üçte ikisi düşünce (6 kişiden 2, 3 kişilik mürettebattan 1 kalınca) kalanlar
+ * çarpışmayı sürdürmez: ateş ya da kılıç altındaysa bozguna uğrayıp ordugâha çekilir (orada toparlanır).
+ * Böylece denk çarpışmalar son adama kadar değil, iki taraf da hırpalanmış hâlde biri çekilerek biter.
+ */
+export const BROKEN_FRACTION = 1 / 3;
+export const BROKEN_MORALE_CAP = ROUT_BELOW - 1;
 
 /**
  * Moral (Baskı) sistemi: ateş altında moral düşer, sessizlikte toparlanır.
@@ -32,7 +39,9 @@ export class MoraleSystem {
     for (const s of squads) {
       if (s.destroyed) continue;
       const atHome = this.nearHome(world, s);
+      const broken = !atHome && this.aliveCount(world, s) <= Math.ceil(s.type.size * BROKEN_FRACTION) && tick - s.lastSuppressedTick <= QUIET_TICKS;
       if ((s.moraleState === 'bozgun' || s.retreating) && atHome) s.morale += HOME_RECOVERY_PER_TICK;
+      else if (broken) s.morale = Math.min(s.morale, BROKEN_MORALE_CAP);
       else if (tick - s.lastSuppressedTick > QUIET_TICKS) s.morale += RECOVERY_PER_TICK;
       else if (s.moraleState !== 'bozgun' && this.defendingHome(world, s)) s.morale += HOME_DEFENSE_RECOVERY_PER_TICK;
       s.morale = Math.min(100, s.morale);
@@ -57,6 +66,12 @@ export class MoraleSystem {
       s.speedMul = (s.type.speed ?? 1) * (s.retreating ? RETREAT_SPEED_MUL : s.moraleState === 'sarsilmis' ? 0.8 : s.moraleState === 'bozgun' ? 1.25 : 1);
     }
     return routed;
+  }
+
+  private aliveCount(world: World, s: Squad): number {
+    let n = 0;
+    for (const e of s.members) if (world.alive[e]) n++;
+    return n;
   }
 
   /** Takım kendi ordugâhını savunuyor mu (üssün yakınında). */
