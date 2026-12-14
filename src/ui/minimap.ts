@@ -1,5 +1,6 @@
 import type { Simulation } from '../sim/simulation';
 import { OWNER_COLORS } from '../render/points';
+import { regionField, type RegionField } from '../render/territoryOverlay';
 
 const SIZE = 190;
 
@@ -8,6 +9,10 @@ export class Minimap {
   private ctx: CanvasRenderingContext2D;
   private background: HTMLCanvasElement;
   private scale: number;
+  /** Bölge renkleri (1 m = 3 piksel, küçültülerek çizilir: kenarlar yumuşak); yalnız sahipler değişince yeniden boyanır. */
+  private regions: RegionField;
+  private tint: HTMLCanvasElement;
+  private tintKey = '';
 
   constructor(
     root: HTMLElement,
@@ -21,6 +26,10 @@ export class Minimap {
     this.ctx = canvas.getContext('2d')!;
     this.scale = SIZE / Math.max(sim.map.width, sim.map.depth);
     this.background = this.renderBackground();
+    this.regions = regionField(sim.map, 3);
+    this.tint = document.createElement('canvas');
+    this.tint.width = this.regions.w;
+    this.tint.height = this.regions.h;
     const jump = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
       const [x, z] = this.toWorld(e.clientX - r.left, e.clientY - r.top);
@@ -64,10 +73,41 @@ export class Minimap {
     return c;
   }
 
+  /** Bölgeleri sahibinin rengine boyar; farklı sahipli bölgelerin sınırı belirgin. */
+  private paintRegions() {
+    const state = this.sim.territory.state;
+    const key = state.map((s) => s.owner).join(',');
+    if (key === this.tintKey) return;
+    this.tintKey = key;
+    const { w, h, region, neighbor, border } = this.regions;
+    const rgb = OWNER_COLORS.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+    const img = new ImageData(w, h);
+    for (let k = 0; k < region.length; k++) {
+      const own = state[region[k]].owner;
+      // Sınırda yumuşak geçiş: 0,4 m içinde tam, 1,4 m'de söner
+      const edge = own !== state[neighbor[k]].owner ? Math.max(0, Math.min(1, (1.4 - border[k]) / 1)) : 0;
+      const c = rgb[own === -1 ? 2 : own];
+      const o = k * 4;
+      img.data[o] = c[0];
+      img.data[o + 1] = c[1];
+      img.data[o + 2] = c[2];
+      img.data[o + 3] = Math.max(own === -1 ? 0 : 60, edge * 210);
+    }
+    this.tint.getContext('2d')!.putImageData(img, 0, 0);
+  }
+
   update(cameraX: number, cameraZ: number) {
     const ctx = this.ctx;
     const terr = this.sim.territory;
     ctx.drawImage(this.background, 0, 0);
+    this.paintRegions();
+    // Dünya → ekran: iki eksen de ters (kuzey yukarı, +x sola)
+    ctx.save();
+    ctx.translate(SIZE, SIZE);
+    ctx.scale(-this.scale / this.regions.res, -this.scale / this.regions.res);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.tint, 0, 0);
+    ctx.restore();
 
     // İkmal hatları: iki ucu da aynı tarafa ait ve bağlıysa renkli
     ctx.lineWidth = 2;
