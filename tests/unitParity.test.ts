@@ -41,7 +41,7 @@ describe('birim dengesi', () => {
     expect(core('arbaletli')).toEqual(core('tufekci'));
     expect(core('toksotes')).toEqual(core('okcu'));
     expect(core('milis')).toEqual(core('azap'));
-    // Yeniçeri ile Skutatoi tek farkla eş: Skutatoi'nin büyük kalkanı kurşunu tutar, Yeniçeri kılıçta biraz daha ustadır
+    // Yeniçeri ile Skutatoi tek farkla eş: Skutatoi'nin büyük kalkanı kurşunu tutar, Yeniçeri kılıçta daha ustadır (Skutatoi'ye karşı güçlü)
     expect({ ...core('skutatos'), melee: { ...UNIT_TYPES.skutatos.melee, skill: 0 } }).toEqual({ ...core('yeniceri'), melee: { ...UNIT_TYPES.yeniceri.melee, skill: 0 } });
     expect(UNIT_TYPES.yeniceri.melee.skill).toBeGreaterThan(UNIT_TYPES.skutatos.melee.skill);
     expect(UNIT_TYPES.skutatos.shield && !UNIT_TYPES.yeniceri.shield).toBe(true);

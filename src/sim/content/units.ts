@@ -161,7 +161,7 @@ export const UNIT_TYPES = {
     range: 0, cooldown: 0, accuracy: 0, damage: 0, damageType: 'kesici', suppression: 0,
     projectile: 'ok', projectileSpeed: 1, fireOnMove: false, salvo: false,
     cost: { asker: 300, akce: 100, barut: 0 }, buildTicks: 20 * 26,
-    melee: { damage: 17, cooldown: 22, skill: 0.64 }, shield: false,
+    melee: { damage: 17, cooldown: 22, skill: 0.7 }, shield: false,
   },
   milis: {
     id: 'milis', name: 'Şehir Milisi', faction: Faction.Bizans, size: 7, hp: 100, armor: 'hafif',

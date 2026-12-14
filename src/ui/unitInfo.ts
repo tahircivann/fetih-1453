@@ -27,8 +27,8 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
     bad: 'Skutatoi (seçkin ağır piyade), Hafif Top saçması; durup ok altında beklerse morali çabuk bozulur',
   },
   yeniceri: {
-    role: 'Ağır zırhlı seçkin piyade. Skutatoi ile denk; ağır zırh oka da kılıca da dayanır.',
-    good: 'Hafif piyade (Milis), okçular, Skutatoi (kılıçta daha usta, kalkanlı hattı yarar; çekişmeli), hücum bonusuyla hattı yarmak; Hafif Top (saçmayı yiyip mürettebata ulaşır, ama ağır kayıpla)',
+    role: 'Ağır zırhlı seçkin piyade, kılıçta en usta. Ağır zırh oka da kılıca da dayanır.',
+    good: 'Hafif piyade (Milis), okçular, Skutatoi (kılıçta daha usta, kalkanlı hattı yarar), hücum bonusuyla hattı yarmak; Hafif Top (saçmayı yiyip mürettebata ulaşır, ama ağır kayıpla)',
     bad: 'Pahalı; kalkansız olduğu için kurşun ve civata ağır zırhını deler (Arbaletli); bayrağı normal hızda alır',
   },
   sahi: {
@@ -52,9 +52,9 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
     bad: 'Yeniçeri (seçkin ağır piyade); durup ok altında beklerse morali çabuk bozulur',
   },
   skutatos: {
-    role: 'Ağır zırhlı seçkin piyade. Yeniçeri ile denk; ağır zırh oka da kılıca da dayanır.',
+    role: 'Ağır zırhlı seçkin piyade, büyük kalkanlı. Ağır zırh oka da kılıca da dayanır.',
     good: 'Hafif piyade (Azap), Tüfekçi (büyük kalkan kurşunu tutar), Hafif Top gibi açıkta kalan mürettebat, hattı ve kapıyı tutmak',
-    bad: 'Pahalı ve yavaş; Yeniçeri kılıçta daha usta (hafif üstün); bayrağı normal hızda alır',
+    bad: 'Pahalı ve yavaş; Yeniçeri (kılıçta daha usta, kalkan duvarını yarar); bayrağı normal hızda alır',
   },
   hafifTop: {
     role: 'Hafif top. 34 m içinde saçma atar: geniş alana misket yayar, üstüne yürüyen her piyadeyi biçer. Ötesine (50 m) gülle atar: dar ama yerinde duran atıcı hattını yarar.',
