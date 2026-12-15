@@ -1,10 +1,11 @@
-import { balanceSummary, openBalance, syncBalance } from './ui/balancePanel';
+import { balanceSummary, closeBalance, openBalance, syncBalance } from './ui/balancePanel';
 import type { Balance } from './sim/content/balance';
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
 import * as THREE from 'three';
 import { supplyLinks } from './ui/supply';
 import { SimpleAi } from './ai/simpleAi';
+import { bindTouch } from './input/touch';
 import { SelectionController } from './input/selection';
 import { RtsCamera } from './render/camera';
 import { TerritoryOverlay } from './render/territoryOverlay';
@@ -22,7 +23,9 @@ import { OrderMarkers, UnitRenderer } from './render/units';
 import { HQRenderer } from './render/headquarters';
 import type { DomainEvent } from './sim/events';
 import { renderMap } from './render/ground';
-import { createLykosValley } from './sim/map';
+import { createFront } from './sim/fronts';
+import { frontAt, isActiveSeries, type Side } from './sim/campaign';
+import './ui/fronts.css';
 import { setupStandardMatch } from './sim/scenario';
 import { LocalCommandQueue, Simulation, TICK_DT } from './sim/simulation';
 import { versionText } from './version';
@@ -49,8 +52,9 @@ const settings = new SettingsStore();
 /** Geliştirici düellosu (?duello=okcu:toksotes&mesafe=40&tohum=1): iki takım açık arazide, yapay zekâ yok. */
 const duelCfg = parseDuel(params);
 let match: MatchConfig | null = duelCfg ? null : loadMatch();
-if (!match && (params.has('basla') || params.has('izle') || params.has('taraf'))) {
-  match = { faction: params.get('taraf') === '1' ? 1 : 0, difficulty: 'normal', watch: params.has('izle') };
+if (!duelCfg && (!match || (!match.online && params.has('cephe'))) && (params.has('basla') || params.has('izle') || params.has('taraf'))) {
+  const wins: Side[] = params.get('cephe') === 'sehir' ? [0] : params.get('cephe') === 'ova' ? [1] : [];
+  match = { wins, faction: params.get('taraf') === '1' ? 1 : 0, difficulty: 'normal', watch: params.has('izle') };
 }
 /** Açılış ekranı: maç seçilmedi → arka planda iki yapay zekâ savaşır, üstte ana menü. */
 const titleMode = !match && !duelCfg;
@@ -60,7 +64,8 @@ const AI_FACTION = 1 - PLAYER;
 const onlineCfg = match?.online ?? null;
 
 // --- Domain ---
-const sourceMap = createLykosValley();
+const wins = match?.wins ?? [];
+const sourceMap = createFront(frontAt(wins));
 const map = renderMap(sourceMap);
 const queue = new LocalCommandQueue();
 const listeners: ((e: DomainEvent) => void)[] = [];
@@ -70,7 +75,8 @@ const sim: Simulation = duelCfg
   : new Simulation(sourceMap, net ?? queue, { publish: (e) => listeners.forEach((l) => l(e)) });
 
 const duel = duelCfg ? setupDuel(sim, queue, duelCfg) : null;
-if (onlineCfg?.balance) sim.setBalance(onlineCfg.balance);
+const preset = onlineCfg?.balance ?? match?.balance;
+if (preset) sim.setBalance(preset);
 if (!duel) setupStandardMatch(sim);
 if (match && !match.watch && !onlineCfg) sim.economy.factions[AI_FACTION].incomeMul = DIFFICULTIES[match.difficulty].incomeMul;
 const ai = new SimpleAi(sim, AI_FACTION, (cmd) => queue.push(cmd, sim.tick + 1));
@@ -81,6 +87,7 @@ let speed = match?.watch ? 2 : 1;
 let paused = false;
 /** Oyuncu emirleri: izlerken (yapay zekâyla çakışmasın) ve duraklatılmışken yutulur. */
 const playerIssue = (cmd: Parameters<typeof queue.push>[0]) => {
+  if (sim.winner >= 0) return;
   if (onlineCfg) onlineClient?.send({ t: 'cmd', c: cmd });
   else if (!spectating && !paused) queue.push(cmd, sim.tick + 1);
 };
@@ -93,22 +100,44 @@ const onlineClient: NetClient | null = onlineCfg
     : new PeerGuest(onlineCfg.room, true)
   : null;
 if (onlineClient && onlineCfg && net) {
-  onlineClient.onOpen = () => onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, balance: onlineCfg.balance });
+  onlineClient.onOpen = () => onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, round: wins.length, balance: onlineCfg.balance });
   onlineClient.onEvent = (e: OnlineEvent) => {
-    if (e.t === 'welcome') e.history.forEach((t) => net.receive(t));
+    if (e.t === 'next' && match) {
+      if (!isActiveSeries(e.wins) || e.wins.length <= wins.length) {
+        onlineState.error = 'Sefer skoru odayla eşleşmiyor.';
+        renderWatch();
+        return;
+      }
+      saveMatch({ ...match, wins: e.wins, online: { ...onlineCfg, balance: e.balance } });
+      // Oda sahibi ayrılmadan önce karşı uç geçiş iletisini alabilsin.
+      window.setTimeout(() => location.replace(location.pathname), onlineCfg.host ? 350 : 0);
+      return;
+    }
+    if (e.t === 'waiting' && e.faction === PLAYER) hud.waitForOpponent();
+    if (e.t === 'welcome') {
+      onlineState.error = '';
+      for (const turn of e.history) net.receive(turn);
+    }
     else if (e.t === 'turn') net.receive(e);
     else if (e.t === 'clock') onlineState.clock = e.running;
     else if (e.t === 'room') onlineState.peerConnected = e.players.length === 2 && e.players.every((p) => p.connected);
     else if (e.t === 'desync') onlineState.desync = e.tick;
-    else if (e.t === 'error') onlineState.error = e.reason;
+    else if (e.t === 'error') {
+      onlineState.error = e.reason;
+      if (sim.winner >= 0) hud.retryNext(e.reason);
+    } else if (e.t === 'closed') {
+      onlineState.clock = false;
+      hud.retryNext('Bağlantı bekleniyor');
+    }
     renderWatch();
   };
 }
 
 // --- Render adapter'ı ---
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const compact = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !compact });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -136,11 +165,13 @@ sc.right = sc.top = 90;
 sc.far = 300;
 scene.add(sun, sun.target);
 
-const vegetation = planVegetation(map);
+const vegetation = planVegetation(map, compact);
 const terrain = createTerrain(map, vegetation);
 const sunDir = sun.position.clone().sub(sun.target.position).normalize();
-const water = new Water(map, sunDir);
-scene.add(createSky(HAZE, sunDir), terrain, createBackdropTerrain(map), water.mesh, createFeatures(map), createNature(map, vegetation), createBackdrop(map));
+const water = map.riverHalfWidth ? new Water(map, sunDir) : null;
+if (water) scene.add(water.mesh);
+const rotors: THREE.Mesh[] = [];
+scene.add(createSky(HAZE, sunDir), terrain, createBackdropTerrain(map), createFeatures(map), createNature(map, vegetation), createBackdrop(map, rotors, compact));
 const points = new PointRenderer(sim, map);
 scene.add(points.group);
 const territoryOverlay = new TerritoryOverlay(sim, map);
@@ -347,6 +378,27 @@ const selection: SelectionController = new SelectionController(
   walls.pickables,
   hqRenderer.building(PLAYER),
 );
+bindTouch(canvas, rts, selection);
+const tools = document.createElement('div');
+tools.className = 'touch-tools';
+tools.innerHTML = '<button data-clear>Seçimi bırak</button><button data-panel="groups">Gruplar</button><button data-panel="prod">Üretim</button>';
+hudRoot.appendChild(tools);
+function togglePanel(panel?: string) {
+  for (const button of tools.querySelectorAll<HTMLButtonElement>('[data-panel]')) {
+    const open = button.dataset.panel === panel && button.getAttribute('aria-expanded') !== 'true';
+    button.setAttribute('aria-expanded', String(open));
+    hudRoot.classList.toggle(button.dataset.panel + '-open', open);
+  }
+}
+tools.addEventListener('click', e => {
+  const button = (e.target as HTMLElement).closest('button');
+  if (!button) return;
+  if (button.hasAttribute('data-clear')) selection.clearSelection();
+  togglePanel(button.dataset.panel);
+});
+canvas.addEventListener('pointerdown', () => {
+  if (hudRoot.classList.contains('prod-open') || hudRoot.classList.contains('groups-open')) togglePanel();
+});
 hud.onRallyClear = () => playerIssue({ kind: 'rally', faction: PLAYER, x: 0, z: 0, clear: true });
 function refreshSelection() {
   hud.updateSelection(selection.selected, selection.hqSelected);
@@ -422,7 +474,25 @@ function setPaused(p: boolean) {
 hud.onMenu = () => setPaused(true);
 hud.onGate = (wallId, open) => playerIssue({ kind: 'gate', faction: PLAYER, open, wallId });
 hud.onMainMenu = goMainMenu;
-if (onlineCfg) hud.onNewMatch = goMainMenu;
+if (match) {
+  hud.series = wins;
+  hud.onNext = results => {
+    if (onlineClient) onlineClient.send({ t:'continue', round:wins.length, winner:sim.winner });
+    else {
+      saveMatch({ ...match!, wins:results, balance:sim.balance });
+      location.replace(location.pathname);
+    }
+  };
+  hud.onNewMatch = onlineCfg ? null : () => {
+    saveMatch({ ...match!, wins:[], balance:sim.balance });
+    location.replace(location.pathname);
+  };
+  listeners.push(e => {
+    if (e.kind !== 'MacBitti') return;
+    closeBalance();
+    if (menu.isOpen) menu.hide();
+  });
+}
 if (titleMode) {
   document.body.classList.add('title');
   menu.show('main');
@@ -450,7 +520,9 @@ window.addEventListener(
 
 // Örtü göstergesi: takım seçiliyken imlecin çevresi
 let pointer = { x: 0, y: 0, moved: false };
-canvas.addEventListener('pointermove', (e) => (pointer = { x: e.clientX, y: e.clientY, moved: true }));
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'touch') pointer = { x: e.clientX, y: e.clientY, moved: true };
+});
 
 const duelPanel = duel
   ? mountDuelPanel(map, sim, duel, (n) => {
@@ -474,12 +546,13 @@ function frame(now: number) {
   last = now;
   acc += dtMs;
   let steps = 0;
-  if (net) {
+  if (sim.winner >= 0) acc = 0;
+  else if (net) {
     // Çevrim içi: yalnız turu gelmiş adımlar oynanır. Geride kalınca (sekme arka plandaydı,
     // sayfa yenilendi) birikmiş adımlar hızla oynanıp yetişilir; tur gelmezse beklenir.
     const backlog = net.backlog(sim.tick);
     const budget = backlog > 6 ? Math.min(backlog - 2, 400) : 0;
-    while ((acc >= STEP_MS || steps < budget) && net.canStep(sim.tick + 1) && steps < Math.max(5, budget)) {
+    while (sim.winner < 0 && (acc >= STEP_MS || steps < budget) && net.canStep(sim.tick + 1) && steps < Math.max(5, budget)) {
       const t0 = performance.now();
       sim.step();
       if (sim.tick % HASH_EVERY === 0) onlineClient!.send({ t: 'hash', tick: sim.tick, h: sim.stateHash() });
@@ -492,7 +565,7 @@ function frame(now: number) {
     const maxSteps = 5 * speed;
     acc += dtMs * (speed - 1);
     if (paused) acc = 0;
-    while (acc >= STEP_MS && steps < maxSteps) {
+    while (sim.winner < 0 && acc >= STEP_MS && steps < maxSteps) {
       const t0 = performance.now();
       if (!duel) {
         if (spectating) playerAi.update();
@@ -521,7 +594,8 @@ function frame(now: number) {
   effects.update(dt);
   envTime += dt;
   groundUniforms.uTime.value = envTime;
-  water.update(envTime);
+  water?.update(envTime);
+  for (const rotor of rotors) rotor.rotation.z = envTime * .42 + rotor.position.x;
   points.update(dt);
   territoryOverlay.update(dt);
   hqRenderer.update(dt);

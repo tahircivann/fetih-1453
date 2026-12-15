@@ -2,6 +2,7 @@ import { Rng } from './rng';
 
 /** Harita: 1 m'lik hücrelerden oluşan ızgara + yükseklik haritası + engeller. Saf veri, Three.js'e bağımlı değil. */
 export interface WallObstacle {
+  structure?: 'house' | 'dome' | 'mill' | 'hay' | 'column';
   kind: 'wall';
   minX: number;
   minZ: number;
@@ -79,6 +80,7 @@ export enum Cover {
 export const LOS_WALL_HEIGHT = 3;
 
 export interface GameMap {
+  front?: 'city' | 'field';
   name: string;
   /** Hücre sayısı (1 hücre = 1 m). */
   width: number;

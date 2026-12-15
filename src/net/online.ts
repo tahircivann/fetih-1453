@@ -1,3 +1,4 @@
+import type { Side } from '../sim/campaign';
 import type { Balance } from '../sim/content/balance';
 import type { Command } from '../sim/commands';
 import type { CommandSource } from '../sim/ports';
@@ -21,19 +22,19 @@ export interface TurnMsg {
  */
 export class NetCommandQueue implements CommandSource {
   private turns: TurnMsg[] = [];
+  private contiguous = 0;
   onBalance: (balance: Balance) => void = () => {};
 
   constructor(private factionOf: (squadId: number) => number) {}
 
   receive(turn: TurnMsg) {
     this.turns[turn.n] = turn;
+    while (this.turns[this.contiguous]) this.contiguous++;
   }
 
   /** Alınmış ardışık tur sayısı. */
   get received(): number {
-    let n = 0;
-    while (this.turns[n]) n++;
-    return n;
+    return this.contiguous;
   }
 
   /** Bu adım oynanabilir mi (turu geldi mi)? */
@@ -76,6 +77,8 @@ export type OnlineEvent =
   | { t: 'joined'; room: string; token: string; faction: number; host: boolean }
   | { t: 'room'; balance: Balance; room: string; players: { faction: number; connected: boolean }[]; started: boolean }
   | { t: 'start'; balance: Balance }
+  | { t: 'next'; wins: Side[]; balance: Balance }
+  | { t: 'waiting'; faction: number }
   | { t: 'welcome'; faction: number; ticksPerTurn: number; history: TurnMsg[] }
   | TurnMsg
   | { t: 'clock'; running: boolean }

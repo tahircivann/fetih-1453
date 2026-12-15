@@ -172,7 +172,7 @@ export class Simulation {
       fz /= len;
       this.orderMove(squad, rally.x - fz * side, rally.z + fx * side, fx, fz);
     } else {
-      this.orderMove(squad, x + side, z + dirZ * (forward ? 2 : 9), 0, dirZ);
+      this.orderMove(squad, x + (this.map.front ? side * dirZ : side), z + dirZ * (forward ? 2 : 9), 0, dirZ);
     }
     return squad;
   };

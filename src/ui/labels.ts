@@ -15,9 +15,12 @@ const RES_NAMES: Record<string, string> = { asker: 'Asker', akce: 'Akçe', barut
 function pointResLabel(kind: PointKind): string {
   const inc = POINT_INCOME[kind];
   const parts: string[] = [];
-  if (inc.asker) parts.push(`${ICONS.asker}<small>${RES_NAMES.asker} +${inc.asker}/sn</small>`);
-  if (inc.akce) parts.push(`${ICONS.akce}<small>${RES_NAMES.akce} +${inc.akce}/sn</small>`);
-  if (inc.barut) parts.push(`${ICONS.barut}<small>${RES_NAMES.barut} +${inc.barut}/sn</small>`);
+  if (kind === 'zafer') parts.push(`<b>⚑ Zafer</b>`);
+  for (const k of ['asker','akce','barut'] as const) {
+    if (!inc[k]) continue;
+    const label = kind === 'zafer' ? '' : RES_NAMES[k] + ' ';
+    parts.push(`${ICONS[k]}<small>${label}+${String(inc[k]).replace('.',',')}/sn</small>`);
+  }
   return parts.join(' ');
 }
 
@@ -88,6 +91,7 @@ export class SquadLabels {
       fill.style.width = `${Math.abs(st.progress)}%`;
       fill.style.background = st.progress >= 0 ? '#d14a3c' : '#9a6ad0';
       el.classList.toggle('contested', st.contested === 2);
+      el.classList.toggle('secured', st.owner >= 0 && st.connected);
       el.classList.toggle('cut', st.owner >= 0 && !st.connected);
     }
   }

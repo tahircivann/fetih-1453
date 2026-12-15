@@ -39,10 +39,11 @@ export class Minimap {
     };
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      canvas.setPointerCapture(e.pointerId);
       jump(e);
-      const move = (ev: PointerEvent) => jump(ev);
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', () => window.removeEventListener('pointermove', move), { once: true });
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (canvas.hasPointerCapture(e.pointerId)) jump(e);
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -61,7 +62,7 @@ export class Minimap {
     c.width = c.height = SIZE;
     const ctx = c.getContext('2d')!;
     const map = this.sim.map;
-    ctx.fillStyle = '#6f7d45';
+    ctx.fillStyle = map.front === 'city' ? '#9a805e' : map.front === 'field' ? '#91854e' : '#6f7d45';
     ctx.fillRect(0, 0, SIZE, SIZE);
     for (let z = 0; z < map.depth; z++) {
       for (let x = 0; x < map.width; x++) {
@@ -134,10 +135,17 @@ export class Minimap {
       const [x, y] = this.toScreen(p.x, p.z);
       const r = p.baseOf !== undefined ? 7 : p.kind === 'zafer' ? 6 : 4.5;
       ctx.fillStyle = OWNER_COLORS[st.owner === -1 ? 2 : st.owner];
-      ctx.strokeStyle = p.kind === 'zafer' ? '#e6c06a' : '#1b1a17';
-      ctx.lineWidth = p.kind === 'zafer' ? 2 : 1;
+      ctx.strokeStyle = {zafer:'#94e7ff',asker:'#8defb9',akce:'#ffda69',barut:'#ff985f',us:'#231b16'}[p.kind];
+      ctx.lineWidth = p.kind === 'zafer' ? 2.5 : 1.8;
       ctx.beginPath();
       if (p.baseOf !== undefined) ctx.rect(x - r, y - r, r * 2, r * 2);
+      else if (p.kind === 'zafer' || p.kind === 'barut') {
+        ctx.moveTo(x, y-r);
+        ctx.lineTo(x+r, y+(p.kind==='barut'?r:0));
+        if (p.kind === 'zafer') ctx.lineTo(x, y+r);
+        ctx.lineTo(x-r, y+(p.kind==='barut'?r:0));
+        ctx.closePath();
+      } else if (p.kind === 'asker') ctx.rect(x-r,y-r,r*2,r*2);
       else ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();

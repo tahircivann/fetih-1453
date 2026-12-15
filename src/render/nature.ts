@@ -159,7 +159,7 @@ interface Placement {
 }
 
 /** Ağaç / çalı / çim yerleşimi: harita kenarları, kaya çevreleri, dere boyları ve dekor arazisi. */
-export function planVegetation(map: GameMap) {
+export function planVegetation(map: GameMap, compact = false) {
   const rng = new Rng(4242);
   const roads = roadSegments(map);
   const W = map.width;
@@ -177,7 +177,7 @@ export function planVegetation(map: GameMap) {
   /** Oyun alanında savaşı kapatmayacak yerler. */
   const inMapOk = (x: number, z: number) => {
     if (isBlocked(map, x, z)) return false;
-    if (Math.abs(z - 101) < 4.5) return false;
+    if (!map.front && Math.abs(z - 101) < 4.5) return false;
     if (map.points.some((p) => Math.hypot(p.x - x, p.z - z) < 11)) return false;
     if (bridges.some((b) => x > b.minX - 7 && x < b.maxX + 7 && z > b.minZ - 7 && z < b.maxZ + 7)) return false;
     if (fences.some((f) => x > Math.min(f.ax, f.bx) - 1 && x < Math.max(f.ax, f.bx) + 1 && Math.abs(z - f.az) < 6)) return false;
@@ -188,8 +188,9 @@ export function planVegetation(map: GameMap) {
 
   // Ağaçlar: titreşimli ızgara
   const step = 3;
-  for (let gz = -SKIRT; gz < D + SKIRT; gz += step) {
-    for (let gx = -SKIRT; gx < W + SKIRT; gx += step) {
+  const extent = compact ? Math.min(45, SKIRT) : SKIRT;
+  for (let gz = -extent; gz < D + extent; gz += step) {
+    for (let gx = -extent; gx < W + extent; gx += step) {
       const x = gx + rng.range(0, step);
       const z = gz + rng.range(0, step);
       const roll = rng.next();
@@ -229,9 +230,10 @@ export function planVegetation(map: GameMap) {
   }
 
   // Çim öbekleri: yoldan, sudan, şehirden uzak
-  for (let i = 0; i < 14000; i++) {
+  if (map.front === 'city') return out;
+  for (let i = 0; i < (compact ? 4800 : 14000); i++) {
     const x = rng.range(-30, W + 30);
-    const z = rng.range(-30, Math.min(D, 100));
+    const z = rng.range(-30, map.front ? D : Math.min(D, 100));
     if (wet(x, z) || camp(x, z)) continue;
     if (vnoise(x * 0.2, z * 0.2) < 0.42) continue;
     if (inMap(x, z) && (isBlocked(map, x, z) || roadAmount(map, roads, x, z) > 0.1)) continue;

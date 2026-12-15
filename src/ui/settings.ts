@@ -1,3 +1,4 @@
+import { isActiveSeries, type Side } from '../sim/campaign';
 import type { Balance } from '../sim/content/balance';
 /**
  * Oyuncu ayarları: tarayıcıda (localStorage) saklanır, değişince dinleyicilere bildirilir.
@@ -53,6 +54,8 @@ export const DIFFICULTIES: Record<Difficulty, { incomeMul: number; label: string
 
 /** Ana menüden seçilen maç: sayfa yeniden yüklenince bununla başlar. */
 export interface MatchConfig {
+  wins?: Side[];
+  balance?: Balance;
   faction: number;
   difficulty: Difficulty;
   /** İzleme: iki taraf da yapay zekâ. */
@@ -79,6 +82,9 @@ function clampSettings(s: Settings): Settings {
 
 export class SettingsStore {
   private value: Settings;
+  private readonly defaults: Settings = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+    ? { ...DEFAULT_SETTINGS, quality: 'dusuk', shadows: false }
+    : DEFAULT_SETTINGS;
   private listeners: ((s: Settings) => void)[] = [];
 
   constructor(private storage: Pick<Storage, 'getItem' | 'setItem'> | null = typeof localStorage !== 'undefined' ? localStorage : null) {
@@ -88,7 +94,7 @@ export class SettingsStore {
     } catch {
       saved = {};
     }
-    this.value = clampSettings({ ...DEFAULT_SETTINGS, ...saved });
+    this.value = clampSettings({ ...this.defaults, ...saved });
   }
 
   get(): Settings {
@@ -106,7 +112,7 @@ export class SettingsStore {
   }
 
   reset() {
-    this.set({ ...DEFAULT_SETTINGS });
+    this.set({ ...this.defaults });
   }
 
   /** Dinleyiciyi hemen geçerli değerle de çağırır. */
@@ -120,7 +126,7 @@ export class SettingsStore {
 export function loadMatch(): MatchConfig | null {
   try {
     const m = JSON.parse(sessionStorage.getItem(MATCH_KEY) ?? 'null');
-    if (m && (m.faction === 0 || m.faction === 1) && m.difficulty in DIFFICULTIES) return m;
+    if (m && (m.faction === 0 || m.faction === 1) && m.difficulty in DIFFICULTIES && isActiveSeries(m.wins ?? [])) return m;
   } catch {
     /* yok say */
   }

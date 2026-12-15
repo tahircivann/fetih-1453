@@ -29,6 +29,10 @@ export class RtsCamera {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
     dom.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') {
+        this.mouse.inside = false;
+        return;
+      }
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
       this.mouse.inside = true;

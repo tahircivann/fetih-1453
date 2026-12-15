@@ -1,3 +1,4 @@
+import { campaignIntro, legend } from './campaign';
 import { balanceSummary, openBalance, closeBalance, syncBalance } from './balancePanel';
 import { validateBalance, type Balance } from '../sim/content/balance';
 import type { NetClient, OnlineEvent } from '../net/online';
@@ -118,7 +119,7 @@ export class Menu {
     return `<div class="mtitle">
         <div class="memblems"><span class="osm">${EMBLEMS[0]}</span><span class="biz">${EMBLEMS[1]}</span></div>
         <h1>Fetih <span>1453</span></h1>
-        <p class="sub">Lykos Vadisi · Konstantinopolis surları önünde</p>
+        <p class="sub">Üç cephe · İki galibiyet · Bir sefer</p>
       </div>
       <nav class="panel mnav">
         <button data-go="setup" class="primary">Savaşa başla</button>
@@ -128,7 +129,7 @@ export class Menu {
         <button data-go="controls">Kontroller</button>
         <button data-act="duel">Geliştirici: birim düellosu</button>
       </nav>
-      <p class="mfoot muted">Prototip · arka planda iki yapay zekâ çarpışıyor</p>
+      ${legend}
       <p class="mfoot mver muted">${versionText()}</p>`;
   }
 
@@ -161,11 +162,12 @@ export class Menu {
       .map((d) => `<button data-diff="${d}" class="${this.difficulty === d ? 'on' : ''}">${DIFFICULTIES[d].label}</button>`)
       .join('');
     return `<div class="panel mbox">
-        <h3>Yeni savaş</h3>
+        <h3>Yeni sefer</h3>
         <div class="field"><label>Taraf</label></div>
         <div class="sides">${sides}</div>
         <div class="field"><label>Zorluk</label><span class="seg">${diffs}</span><span class="muted note">${DIFFICULTIES[this.difficulty].note}</span></div>
-        <div class="field"><label>Harita</label><span>Lykos Vadisi</span><span class="muted note">nehir, köprüler, Theodosius surları</span></div>
+        ${campaignIntro}${legend}
+        <p class="touch-tip">Birliğe, ardından hedefe dokun. Haritayı sürükle, iki parmakla yakınlaştır.</p>
         <div class="actions"><button data-go="main">Geri</button><button data-act="start" class="primary">Başla</button></div>
       </div>`;
   }
@@ -210,7 +212,7 @@ export class Menu {
         (s, i) => `<button data-faction="${i}" class="${this.faction === i ? 'on' : ''}">${s.name}</button>`,
       ).join('');
       return `<div class="panel mbox online">
-        <h3>Çevrim içi oyna</h3>
+        <h3>Çevrim içi oyna</h3>${campaignIntro}
         ${offline}${err}
         <h4>Oda kur</h4>
         <div class="field"><label>Senin tarafın</label><span class="seg">${sides}</span><button data-act="create" class="primary">Oda kur</button></div>
@@ -232,10 +234,10 @@ export class Menu {
     return `<div class="panel mbox online">
         <h3>Oda ${L.room}</h3>
         ${err}
-        <div class="roomcode">${L.room}</div>
+        <div class="roomcode">${L.room}</div>${campaignIntro}
         ${
           L.host
-            ? `<p class="center">Abine bu adresi ve kodu gönder:<br><span class="link">${location.origin}${location.pathname}</span> <button data-act="copy">Kopyala</button></p>`
+            ? `<p class="center">Bu adresi ve oda kodunu rakibinle paylaş.<br><span class="link">${location.origin}${location.pathname}</span> <button data-act="copy">Kopyala</button></p>`
             : ''
         }
         <div class="field"><label>Birim dengesi</label><span>${balanceSummary(this.roomBalance)}</span><button data-act="balance">${L.host ? 'Ayarla' : 'İncele'}</button></div>

@@ -173,3 +173,51 @@ describe('çevrim içi oda', () => {
     expect(JSON.stringify(room.snapshot()).length).toBeLessThan(600);
   });
 });
+
+describe('çevrim içi sefer', () => {
+  it.each([0, 1])('ilk galip %i, iki oyuncu onaylayınca geçilir, rövanş vadide sonuçlanır', first => {
+    const { room, h, g, jh, jg } = setupRoom(1);
+    const balance = { okcu: { hp: 111 } };
+    room.handle(h, { t: 'balance', balance });
+    room.advance(TURN_MS * 15);
+    const vote = { t: 'continue', round: 0, winner: first };
+    room.handle(g, vote);
+    room.handle(g, vote);
+    expect(h.last('waiting').faction).toBe(0);
+    expect(h.last('next')).toBeUndefined();
+    room.handle(h, vote);
+    expect(h.last('next')).toEqual({ t: 'next', wins: [first], balance });
+    expect(g.last('next')).toEqual(h.last('next'));
+    expect(room.isRunning).toBe(false);
+    expect(room.turns).toHaveLength(0);
+
+    const restored = Room.restore(room.snapshot());
+    restored.handle(h, { t: 'rejoin', token: jh.token, round: 1, balance });
+    restored.handle(g, { t: 'rejoin', token: jg.token, round: 0 });
+    expect(g.last('next').wins).toEqual([first]);
+    expect(restored.isRunning).toBe(false);
+    restored.handle(g, { t: 'rejoin', token: jg.token, round: 1, balance });
+    expect(restored.isRunning).toBe(true);
+    expect(g.last('welcome').history).toHaveLength(0);
+    for (const player of [g, h]) restored.handle(player, vote);
+    expect(restored.snapshot().wins).toEqual([first]);
+    for (const player of [g, h]) restored.handle(player, { ...vote, round: 1 });
+    expect(restored.snapshot().wins).toEqual([first]); // 2–0, yeni savaş yok
+    for (const player of [g, h]) restored.handle(player, { ...vote, round: 1, winner: 1 - first });
+    expect(h.last('next').wins).toEqual([first, 1 - first]);
+  });
+
+  it('uyuşmayan sonuçla veya ayrılan oyuncunun önceki oyuyla geçilmez', () => {
+    const { room, h, g, jg } = setupRoom();
+    room.handle(h, { t: 'continue', round: 0, winner: 0 });
+    room.handle(g, { t: 'continue', round: 0, winner: 1 });
+    expect(g.last('error').reason).toContain('uyuşmuyor');
+    expect(room.snapshot().wins).toEqual([]);
+    room.detach(g);
+    room.handle(g, { t: 'rejoin', token: jg.token, round: 0 });
+    room.handle(h, { t: 'continue', round: 0, winner: 1 });
+    expect(room.snapshot().wins).toEqual([]);
+    room.handle(g, { t: 'continue', round: 0, winner: 1 });
+    expect(room.snapshot().wins).toEqual([1]);
+  });
+});

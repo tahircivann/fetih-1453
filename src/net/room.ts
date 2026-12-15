@@ -1,3 +1,4 @@
+import { afterBattle, type Side } from '../sim/campaign';
 import { validateBalance, type Balance } from '../sim/content/balance';
 import type { Command } from '../sim/commands';
 import { TICKS_PER_TURN, type TurnMsg } from './online';
@@ -27,6 +28,7 @@ interface Player {
 }
 
 export interface RoomSnapshot {
+  wins?: Side[];
   balance?: Balance;
   changes?: [number, Balance][];
   pendingBalance?: Balance;
@@ -48,6 +50,8 @@ export class Room {
   readonly players: Player[] = [];
   started = false;
   turns: TurnMsg[] = [];
+  private wins: Side[] = [];
+  private votes = new Map<number, Side>();
   private balance: Balance = {};
   private pendingBalance?: Balance;
   private pending: TurnMsg['cmds'] = [];
@@ -92,7 +96,7 @@ export class Room {
         return;
       }
       case 'balance': {
-        if (me !== this.host) return;
+        if (me !== this.host || (this.started && !me.ready)) return;
         let balance: Balance;
         try { balance = validateBalance(msg.balance); }
         catch { return conn.send({ t: 'error', reason: 'Birim ayarları geçersiz.' }); }
@@ -111,9 +115,39 @@ export class Room {
         this.onChange();
         return;
       }
+      case 'continue': {
+        if (!this.started || !me?.ready || msg.round !== this.wins.length || (msg.winner !== 0 && msg.winner !== 1)) return;
+        const result = afterBattle(this.wins,msg.winner);
+        if (!result.next) return;
+        this.votes.set(me.faction,msg.winner);
+        if (this.votes.size < 2) {
+          this.broadcast({ t:'waiting', faction:me.faction });
+          return;
+        }
+        if (this.votes.get(0) !== this.votes.get(1)) {
+          this.broadcast({ t:'error', reason:'Savaş sonuçları uyuşmuyor.' });
+          return;
+        }
+        // İki oyuncu da aynı sonucu doğruladı. Oda kodu ve oturumlar korunur.
+        for (const turn of this.turns) if (turn.balance) this.balance = turn.balance;
+        this.wins = result.results;
+        this.votes.clear();
+        this.hashes.clear();
+        this.turns = [];
+        this.pending = [];
+        this.pendingBalance = undefined;
+        for (const p of this.players) p.ready = false;
+        this.running = false;
+        this.onChange();
+        this.broadcast({ t:'next', wins:this.wins, balance:this.balance });
+        return;
+      }
       case 'rejoin': {
         const p = this.players.find((x) => x.token === msg.token);
         if (!p) return conn.send({ t: 'error', reason: 'Maç bulunamadı.', fatal: true });
+        // Sayfa geçişinde son ileti kaybolduysa eski sekmeyi doğru cepheye taşı.
+        if ((msg.round ?? 0) !== this.wins.length)
+          return conn.send({ t:'next', wins:this.wins, balance:this.balance });
         if (JSON.stringify(msg.balance ?? {}) !== JSON.stringify(this.balance))
           return conn.send({ t: 'error', reason: 'Başlangıç ayarları odayla eşleşmiyor.', fatal: true });
         if (p.conn && p.conn !== conn) p.conn.close?.();
@@ -125,12 +159,12 @@ export class Room {
         return;
       }
       case 'cmd': {
-        if (!this.started || !me || !msg.c || typeof msg.c !== 'object') return;
+        if (!this.started || !me?.ready || !msg.c || typeof msg.c !== 'object') return;
         this.pending.push({ p: me.faction, c: msg.c as Command });
         return;
       }
       case 'hash': {
-        if (!me) return;
+        if (!me?.ready) return;
         const tick = Number(msg.tick);
         const h = Number(msg.h);
         const other = this.hashes.get(tick);
@@ -152,6 +186,7 @@ export class Room {
     const p = this.players.find((x) => x.conn === conn);
     if (!p) return;
     p.conn = null;
+    this.votes.delete(p.faction);
     if (!this.started && p !== this.host) this.players.splice(this.players.indexOf(p), 1);
     this.broadcastInfo();
     this.updateClock(now);
@@ -224,6 +259,7 @@ export class Room {
   snapshot(): RoomSnapshot {
     return {
       balance: this.balance,
+      wins: this.wins,
       pendingBalance: this.pendingBalance,
       changes: this.turns.flatMap(t => t.balance ? [[t.n, t.balance] as [number, Balance]] : []),
       code: this.code,
@@ -238,6 +274,7 @@ export class Room {
     const r = new Room(s.code, s.players[0].faction, s.players[0].token);
     for (const p of s.players.slice(1)) r.players.push({ token: p.token, faction: p.faction, conn: null, ready: false });
     r.started = s.started;
+    r.wins = s.wins ?? [];
     r.balance = validateBalance(s.balance ?? {});
     if (s.pendingBalance) r.pendingBalance = validateBalance(s.pendingBalance);
     const filled = new Map(s.turns);

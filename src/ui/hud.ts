@@ -1,3 +1,5 @@
+import { afterBattle, fronts, score, type Side } from '../sim/campaign';
+import { campaignStrip } from './campaign';
 import { veteranRank, VETERAN_XP, type Squad } from '../sim/squad';
 import { CONTROLS_HTML } from './controls';
 import { isSiegeUnit, popCost, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
@@ -74,8 +76,10 @@ export class Hud {
   onMenu: () => void = () => {};
   /** Bitiş ekranından ana menüye. */
   onMainMenu: () => void = () => {};
-  /** Bitiş ekranı "Yeni maç" (çevrim içinde ana menüye döner). */
-  onNewMatch: () => void = () => location.reload();
+  /** Tamamlanan savaşların galipleri, ilk savaştan başlayarak. */
+  series?: Side[];
+  onNext: (results: Side[]) => void = () => {};
+  onNewMatch: (() => void) | null = () => location.reload();
   /** İzleme modunda bitiş ekranı taraf tutmaz. */
   spectating = false;
   /** Kapı düğmesi: tek kapıyı aç / kapat (yalnızca kapının sahibi). */
@@ -138,7 +142,7 @@ export class Hud {
         ${this.gateRowHtml()}
       </div>
       <div class="panel help hidden">
-        <h3>Kontroller</h3>
+        <h3>Kontroller<button class="touch-close" aria-label="Kapat">×</button></h3>
         ${CONTROLS_HTML}
       </div>
       <div class="panel matchups hidden">
@@ -199,9 +203,11 @@ export class Hud {
       const card = (e.target as HTMLElement).closest('.scard') as HTMLElement | null;
       if (card) this.onFocus(Number(card.dataset.id));
     });
-    this.army.addEventListener('pointerdown', (e) => {
+    let touchCard = false;
+    this.army.addEventListener('pointerdown', e => { touchCard = e.pointerType === 'touch'; });
+    this.army.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest('.abtn') as HTMLElement | null;
-      if (btn) this.onSelect(Number(btn.dataset.id), e.shiftKey);
+      if (btn) this.onSelect(Number(btn.dataset.id), e.shiftKey || touchCard);
     });
     this.army.addEventListener('dblclick', (e) => {
       const btn = (e.target as HTMLElement).closest('.abtn') as HTMLElement | null;
@@ -244,6 +250,7 @@ export class Hud {
     root.querySelector('.logbtn')!.addEventListener('click', () => this.setLogOpen(!this.logOpen));
     root.querySelector('.logx')!.addEventListener('click', () => this.setLogOpen(false));
     this.setLogOpen(this.logOpen);
+    this.help.querySelector('.touch-close')!.addEventListener('click', () => this.help.classList.add('hidden'));
     root.querySelector('.helpkey')!.addEventListener('click', () => this.help.classList.toggle('hidden'));
     root.querySelector('.mbtn')!.addEventListener('click', () => this.matchups.classList.toggle('hidden'));
     root.querySelector('.mclose')!.addEventListener('click', () => this.matchups.classList.add('hidden'));
@@ -583,6 +590,20 @@ export class Hud {
       .join('');
   }
 
+  waitForOpponent() {
+    const b = this.end.querySelector<HTMLButtonElement>('[data-end="next"]');
+    if (!b) return;
+    b.disabled = true;
+    b.textContent = 'Rakibin bekleniyor…';
+  }
+
+  retryNext(reason: string) {
+    const b = this.end.querySelector<HTMLButtonElement>('[data-end="next"]');
+    if (!b) return;
+    b.disabled = false;
+    b.textContent = reason + ' · Tekrar dene';
+  }
+
   private showEnd(winner: number, reason: 'zafer' | 'imha' | 'merkez') {
     const won = winner === this.player;
     const title = this.spectating ? `${FACTION_NAMES[winner].toLocaleUpperCase('tr')} KAZANDI` : won ? 'ZAFER' : 'YENİLGİ';
@@ -591,10 +612,20 @@ export class Hud {
     const total = (f: number, k: 'kills' | 'losses') => [...st.units[f].values()].reduce((n, u) => n + u[k], 0);
     const squads = [0, 1].map((f) => this.sim.squads.filter((s) => s.faction === f).length);
     const got = st.gathered;
+    const result = this.series && afterBattle(this.series, winner);
+    const next = result?.next;
+    const headline = next === 'valley' ? 'Son savaş için surların önüne dönüyorsun.'
+      : next === 'city' ? 'Osmanlı surları geçti.' : 'Bizans kuşatmayı yardı.';
+    const summary = result ? `<div class="series-score">Osmanlı <b>${result.points[0]} – ${result.points[1]}</b> Bizans</div>
+      ${next ? campaignStrip(next, this.sim.map.front ?? 'valley') + `<p><b>${headline}</b> ${fronts[next].hint}</p>`
+          : `<div class="champion">${FACTION_NAMES[winner]} seferi kazandı</div>`}` : '';
     this.end.classList.remove('hidden');
     this.end.innerHTML = `<div class="panel endbox ${FACTION_CLASS[winner]}">
       <div class="endemblem">${EMBLEMS[winner]}</div>
       <h2>${title}</h2>
+      ${summary}
+      <div class="endbtns">${next ? `<button data-end="next">${fronts[next].name} →</button>` : this.onNewMatch ? '<button data-end="again">Yeni maç</button>' : ''}<button data-end="menu">Ana menü</button></div>
+      <details class="battle-report"><summary>Savaş raporu · ${this.sim.map.name}</summary>
       <p>${FACTION_NAMES[winner]} ${reason === 'zafer' ? 'zafer sayacını sıfırladı' : reason === 'merkez' ? 'düşman merkezini yıktı' : 'rakibini imha etti'}.</p>
       <table class="stats"><tr><th></th><th>Osmanlı</th><th>Bizans</th></tr>
         <tr><td>Zafer sayacı</td><td>${Math.ceil(v[0])}</td><td>${Math.ceil(v[1])}</td></tr>
@@ -606,8 +637,9 @@ export class Hud {
         <tr><td>Toplanan barut</td><td>${Math.round(got[0].barut)}</td><td>${Math.round(got[1].barut)}</td></tr>
         <tr><td>Süre</td><td colspan="2">${clock(this.sim.tick / 20)}</td></tr></table>
       <div class="unitstats">${this.unitStatsHtml(0)}${this.unitStatsHtml(1)}</div>
-      <div class="endbtns"><button data-end="again">Yeni maç</button><button data-end="menu">Ana menü</button></div></div>`;
-    this.end.querySelector('[data-end="again"]')!.addEventListener('click', () => this.onNewMatch());
+      </details></div>`;
+    if (result && next) this.end.querySelector('[data-end="next"]')!.addEventListener('click', () => this.onNext(result.results));
+    this.end.querySelector('[data-end="again"]')?.addEventListener('click', () => this.onNewMatch?.());
     this.end.querySelector('[data-end="menu"]')!.addEventListener('click', () => this.onMainMenu());
   }
 
@@ -786,7 +818,7 @@ export class Hud {
       .join('');
     const opening = OPENING_SECONDS - Math.floor(this.sim.tick / 20);
     const difference = Math.abs(held[0] - held[1]);
-    let draining = 'Köprüler eşit · puan kaybı durdu';
+    let draining = 'Sancaklar eşit · puan kaybı durdu';
     if (opening > 0) {
       draining = `Puanlama ${opening} sn sonra başlıyor`;
     } else if (difference) {
@@ -803,7 +835,8 @@ export class Hud {
       const cls = pct <= 25 ? 'danger' : pct <= 50 ? 'warn' : '';
       return `<div class="hqbar ${FACTION_CLASS[s]} ${cls}" title="Merkez: ${Math.ceil(hq.hp[s])}/${HQ_MAX_HP}"><span class="hqlbl">Merkez</span><div class="hqfill" style="width:${pct}%"></div></div>`;
     };
-    this.victory.innerHTML = `<div class="vmain">${side(0)}<div class="pips">${pips}</div>${side(1)}</div><div class="hqrow">${hqBar(0)}${hqBar(1)}</div><div class="vnote">${draining}</div>`;
+    const series = this.series ? `<b class="series-live">${this.sim.map.name} · ${score(this.series).join(' – ')}</b>` : '';
+    this.victory.innerHTML = `<div class="vmain">${side(0)}<div class="pips">${pips}</div>${side(1)}</div><div class="hqrow">${hqBar(0)}${hqBar(1)}</div><div class="vnote">${series}<span>${draining}</span></div>`;
   }
 
   private squadAction(id: number): string {

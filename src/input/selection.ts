@@ -61,9 +61,9 @@ export class SelectionController {
     private hqMesh: THREE.Object3D | null = null,
   ) {
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
-    dom.addEventListener('pointerdown', (e) => this.onDown(e));
-    window.addEventListener('pointermove', (e) => this.onMove(e));
-    window.addEventListener('pointerup', (e) => this.onUp(e));
+    dom.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') this.onDown(e); });
+    window.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') this.onMove(e); });
+    window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') this.onUp(e); });
     window.addEventListener('keydown', (e) => this.onKey(e));
   }
 
@@ -132,7 +132,24 @@ export class SelectionController {
     return this.raycaster.intersectObject(this.hqMesh, true).length > 0;
   }
 
-  private onDown(e: PointerEvent) {
+  clearSelection() {
+    this.lastRecall = this.lastClick = null;
+    this.selected.clear();
+    this.hqSelected = false;
+    this.cb.onSelectionChanged();
+  }
+
+  tap(clientX: number, clientY: number) {
+    // Yakın çatışmada parmağın altındaki en yakın askerin tarafı belirleyicidir.
+    const target = this.squadAt(clientX, clientY, this.selected.size ? 'either' : 'own');
+    const command = (this.selected.size || this.hqSelected)
+      && (target < 0 ? !this.hqAt(clientX, clientY) : !this.ownSquad(target));
+    const event = { clientX, clientY, button: command ? 2 : 0, shiftKey: false };
+    this.onDown(event);
+    this.onUp(event);
+  }
+
+  private onDown(e: Pick<PointerEvent, 'button' | 'clientX' | 'clientY'>) {
     if (e.button === 0) {
       this.leftStart = { x: e.clientX, y: e.clientY };
       this.dragging = false;
@@ -172,7 +189,7 @@ export class SelectionController {
     }
   }
 
-  private onUp(e: PointerEvent) {
+  private onUp(e: Pick<PointerEvent, 'button' | 'clientX' | 'clientY' | 'shiftKey'>) {
     if (e.button === 0 && this.leftStart) {
       this.lastRecall = null;
       if (!e.shiftKey) this.selected.clear();
@@ -181,7 +198,8 @@ export class SelectionController {
         this.lastClick = null;
         this.hqSelected = false;
       } else {
-        const hit = this.selectAtPoint(e.clientX, e.clientY);
+        const hit = this.squadAt(e.clientX, e.clientY);
+        if (hit >= 0) this.selected.add(hit);
         // Takım yoksa ana binaya tık: merkezi seç
         this.hqSelected = hit < 0 && this.selected.size === 0 && this.hqAt(e.clientX, e.clientY);
         const now = performance.now();
@@ -238,21 +256,7 @@ export class SelectionController {
 
   /** İmlecin altındaki düşman takımı (yoksa -1). */
   enemyAt(x: number, y: number): number {
-    const w = this.sim.world;
-    let best = -1;
-    let bestD = 30;
-    for (let e = 0; e < w.count; e++) {
-      if (!w.alive[e]) continue;
-      const sq = this.sim.squads[w.squad[e]];
-      if (sq.faction === this.playerFaction) continue;
-      const p = this.project(e);
-      const d = Math.hypot(p.x - x, p.y - y);
-      if (p.visible && d < bestD) {
-        bestD = d;
-        best = sq.id;
-      }
-    }
-    return best;
+    return this.squadAt(x, y, 'enemy');
   }
 
   selectCard(id: number, toggle: boolean) {
@@ -350,23 +354,23 @@ export class SelectionController {
     }
   }
 
-  /** İmlecin altındaki kendi takımını seçer; seçilen takımın kimliği (yoksa −1). */
-  private selectAtPoint(x: number, y: number): number {
+  /** İmlece en yakın askerin takımını döndürür, isabet yoksa −1. */
+  private squadAt(x: number, y: number, side: 'own' | 'enemy' | 'either' = 'own'): number {
     const w = this.sim.world;
     let best = -1;
-    let bestD = 28;
+    let bestD = side === 'enemy' ? 30 : 28;
     for (let e = 0; e < w.count; e++) {
-      if (!w.alive[e] || !this.ownSquad(w.squad[e])) continue;
+      if (!w.alive[e]) continue;
+      const sq = this.sim.squads[w.squad[e]];
+      if (sq.destroyed || (side !== 'either' && (sq.faction === this.playerFaction) !== (side === 'own'))) continue;
       const p = this.project(e);
       const d = Math.hypot(p.x - x, p.y - y);
       if (p.visible && d < bestD) {
         bestD = d;
-        best = e;
+        best = sq.id;
       }
     }
-    if (best < 0) return -1;
-    this.selected.add(w.squad[best]);
-    return w.squad[best];
+    return best;
   }
 
   /** Birden fazla takım: hedef hattına yan yana dizilir. */
@@ -421,10 +425,7 @@ export class SelectionController {
     } else if (e.code === 'KeyH' && this.selected.size) {
       this.cb.issue({ kind: 'stop', squadIds: [...this.selected] });
     } else if (e.code === 'Escape') {
-      this.lastRecall = null;
-      this.selected.clear();
-      this.hqSelected = false;
-      this.cb.onSelectionChanged();
+      this.clearSelection();
     }
   }
 }

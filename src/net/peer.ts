@@ -7,7 +7,7 @@ import { Room, type RoomConn, type RoomSnapshot } from './room';
  * İlk el sıkışma için PeerJS'in herkese açık eşleştirme servisi kullanılır; oyun verisi doğrudan iki tarayıcı
  * arasında gider.
  */
-const ID_PREFIX = 'fetih1453-v2-';
+const ID_PREFIX = 'fetih1453-v3-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPRSTUVYZ23456789'; // karışan harfler (I, O, 0, 1) yok
 const SNAPSHOT_KEY = (code: string) => `fetih.room.${code}`;
 
@@ -202,7 +202,8 @@ export class PeerGuest implements NetClient {
     if (this.closed || this.connected) return;
     // Tek bağlantı: önceki (açılamamış) denemeyi kapat
     if (this.dc && !this.dc.open) this.dc.close();
-    const dc = this.peer.connect(ID_PREFIX + this.code, { serialization: 'json', reliable: true });
+    // Uzun savaşların tur geçmişi JSON kanalının 16 KB sınırını aşar.
+    const dc = this.peer.connect(ID_PREFIX + this.code, { serialization: 'binary', reliable: true });
     this.dc = dc;
     clearTimeout(this.connectTimer);
     this.connectTimer = window.setTimeout(() => {

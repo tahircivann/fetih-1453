@@ -113,6 +113,24 @@ export function roadSegments(map: GameMap): RoadSegment[] {
     return route;
   };
 
+  if (map.front === 'city') {
+    for (const x of [20,42,64,86,108]) path([x,-8]).line([x,138]);
+    for (const z of [24,44,64,84,104]) path([-8,z]).line([136,z]);
+    return out;
+  }
+  if (map.front === 'field') {
+    // Ova patikaları harman yerinde buluşur, diğer yarıda aynı kavisler ters yönde sürer.
+    path([64,-16]).line(point(0)).curve([69,20],[60,26],point(4)).curve([65,47],[61,58],point(9));
+    path(point(0)).curve([46,8],[28,12],point(3)).curve([25,30],[31,34],point(6)).curve([32,46],[28,50],point(7));
+    path(point(0)).curve([76,6],[103,10],point(2)).curve([101,32],[99,34],point(5)).curve([93,52],[94,55],[96,64]);
+    path(point(4)).curve([55,39],[46,42],point(6));
+    path(point(4)).curve([74,41],[84,43],point(5));
+    path(point(7)).curve([32,61],[39,67],point(9));
+    path(point(7)).line([32,64]);
+    for (const r of out.slice()) out.push({ax:128-r.ax,az:128-r.az,bx:128-r.bx,bz:128-r.bz});
+    return out;
+  }
+
   // Ordugâhtan iki yana ayrılan patikalar kuleden önce dışarı açılır.
   const east = path(point(0)).curve([46, 3], [24, 9], point(3))
     .curve([24, 36], [26, 42], point(6));
@@ -157,5 +175,6 @@ export function roadAmount(_map: GameMap, roads: RoadSegment[], x: number, z: nu
 
 /** Şehir içi (sur arkası): taş döşeli alanlar. */
 export function isCity(map: GameMap, z: number): boolean {
+  if (map.front) return map.front === 'city' || z > map.depth+18;
   return z > WALL_Z + 2 && z < map.depth + SKIRT;
 }

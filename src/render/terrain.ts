@@ -49,6 +49,16 @@ function fieldDetail(map: GameMap, plan: PlantPlan) {
     for (const t of list) shade(t.x,t.z,t.s*(list === plan.bush ? 1.24 : 1.88));
   }
   for (const f of map.features) if (f.kind === 'rock') shade(f.x,f.z,f.radius*1.72);
+  // Sabit temas gölgesi, dinamik gölgeler kapalıyken de bina zeminlerini belirginleştirir.
+  for (const f of map.features) {
+    if (f.kind !== 'wall' || !f.structure) continue;
+    const r = f.height > 3 ? 2.6 : 1.2;
+    stamp(f.minX-r, f.minZ-r, f.maxX+r, f.maxZ+r, 1, (x,z) => {
+      const d = Math.hypot(Math.max(0, f.minX-x, x-f.maxX), Math.max(0, f.minZ-z, z-f.maxZ));
+      return Math.max(0, 1-d/r)**2;
+    });
+  }
+  for (const p of map.points) if (p.kind !== 'us') shade(p.x, p.z, 2.3);
   const texture = new THREE.DataTexture(pixels,w,h,THREE.RGFormat);
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -66,7 +76,7 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
   const detail = plan && fieldDetail(map,plan);
   if (detail) {
-    mat.defines = { ...mat.defines, FIELD_DETAIL: 1 };
+    mat.defines = { ...mat.defines, FIELD_DETAIL: 1, CITY_STREETS: map.front === 'city' ? 1 : 0 };
     mat.addEventListener('dispose', () => detail.dispose());
   }
   mat.onBeforeCompile = (sh) => {
@@ -125,6 +135,13 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
           col *= 1.0 + wear * (.27*(n4-.5) + trail * (-rut*.34 + lip*.08));
           float grit = smoothstep(.68,.89,n4) * smoothstep(.26,.65,n3);
           col += vec3(.13,.095,.058) * grit * (shoulder + vMask.z + .42*wear);
+          #if CITY_STREETS
+          // Açık renk mermer döşeme ile yan sokakların tuğla bordürü.
+          float avenue = 1.0 - smoothstep(2.28, 2.44, dist);
+          float edging = 1.0 - smoothstep(.081, .18, abs(dist - 2.16));
+          col = mix(col, vec3(.51, .42, .30) * (.79 + n2*.31), avenue*.82);
+          col = mix(col, vec3(.23, .097, .058), edging*.75);
+          #endif
           col *= 1.0 - detailMask.g * .49;
           #endif
           // Şehir: kaydırmalı taş döşeme
@@ -165,6 +182,11 @@ function groundColor(map: GameMap, roads: RoadSegment[], x: number, z: number, h
   const dRiver = Math.abs(z - map.riverZ(x));
   c.copy(C.grass).lerp(C.dry, Math.min(1, Math.max(0, h / 5)));
   c.lerp(C.lush, Math.max(0, 1 - dRiver / 14) * 0.8);
+  if (map.front === 'field') {
+    const patch = vnoise(x*.04,z*.045);
+    c.lerp(C.sand, .12 + .44*patch);
+    if (patch>.46) c.multiplyScalar(.91+.07*Math.sin((x+.22*z)*2.5));
+  }
   let wet = 0;
   if (h < 0.15) {
     wet = Math.min(1, (0.15 - h) / 0.5);
@@ -179,7 +201,7 @@ function groundColor(map: GameMap, roads: RoadSegment[], x: number, z: number, h
     const d = Math.hypot(x - p.x, z - p.z);
     c.lerp(C.camp, Math.max(0, 1 - d / 13) * 0.75);
   }
-  const city = isCity(map, z) ? Math.min(1, (z - 103) / 2) : 0;
+  const city = map.front === 'city' ? 1 : isCity(map, z) ? Math.min(1, (z - 103) / 2) : 0;
   if (city > 0) {
     // Bahçeler: şehirde yer yer çimen kalır
     const garden = Math.max(0, vnoise(x * 0.08, z * 0.08) - 0.55) * 2.2;
@@ -300,7 +322,7 @@ export function createFeatures(map: GameMap): THREE.Group {
 
   for (const f of map.features) {
     if (f.kind === 'wall') {
-      if (f.destructible || f.timber) continue; // WallRenderer çizer (hasar / moloz)
+      if (f.structure || f.destructible || f.timber) continue; // WallRenderer çizer (hasar / moloz)
       const w = f.maxX - f.minX;
       const d = f.maxZ - f.minZ;
       const cx = (f.minX + f.maxX) / 2;
@@ -394,7 +416,7 @@ export function createFeatures(map: GameMap): THREE.Group {
     mesh.castShadow = true;
     group.add(mesh);
   }
-  group.add(ruinedMarket(map));
+  if (!map.front) group.add(ruinedMarket(map));
   const fence = palisades(map);
   if (fence) group.add(fence);
   return group;

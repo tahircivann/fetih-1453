@@ -49,7 +49,7 @@ export class PointRenderer {
         const pos = geo.attributes.position;
         for (let i = 0; i < pos.count; i++) {
           const h = sampleHeight(map, p.x + pos.getX(i), p.z + pos.getZ(i));
-          pos.setY(i, (p.kind === 'zafer' ? Math.max(h, y) : h) - y);
+          pos.setY(i, (p.kind === 'zafer' && !map.front ? Math.max(h, y) : h) - y);
         }
         return geo;
       };

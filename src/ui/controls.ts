@@ -4,6 +4,8 @@ import { LAST_STAND_GAP, LAST_STAND_SECONDS, LAST_STAND_THRESHOLD, SCORE_STEP } 
 
 /** Kontroller listesi: oyun içi yardım paneli (F1) ve menüdeki Kontroller ekranı paylaşır. */
 export const CONTROLS_HTML = `
+  <div><b>Sancaklar</b> · Yeşil çadır asker, altın sandığı akçe, turuncu fıçı barut sağlar. Mavi simgeli zafer noktaları ayrıca asker ve akçe getirir.</div>
+  <div><b>Dokunmatik</b> · Birliğe, ardından hedefe dokun. Soldaki birlik simgeleriyle seçime ekle veya çıkar. Haritayı sürükle, iki parmakla yakınlaştır.</div>
   <div><kbd>Sol tık</kbd> / <kbd>sürükle</kbd> takım seç · <kbd>Shift</kbd> ekle · <kbd>çift tık</kbd> ekrandaki aynı türün hepsi</div>
   <div><kbd>Sağ tık</kbd> hareket · <kbd>sağ sürükle</kbd> bakış yönüyle hareket</div>
   <div><kbd>Sağ tık</kbd> düşmana: saldır · <span class="good">yeşil</span>/<span class="warn">sarı</span> kare: ağır/hafif örtü</div>
@@ -20,8 +22,8 @@ export const CONTROLS_HTML = `
   <p class="muted">Kaybedilen çatışmadan <kbd>R</kbd> ile geri çekil: takım üsse koşar, yolda yarı hasar alır ve morali düşmez; üste canı yenilenir. Geri çekilen takım üsse varana kadar emir dinlemez.</p>
   <p class="muted"><b>Takım tecrübesi</b> · Çatışmada saniyede 1, sancak ele geçirirken 8 tecrübe puanı (TP) kazanırsın. Geri çekilmek ve kayıpları tamamlamak rütbeyi korur.
   ★ ${VETERAN_XP[0]} TP ile moral %20 hızlı toparlanır. ★★ ${VETERAN_XP[1]} TP ile takviye bedeli kişi başı maliyetin %80’inden %68’ine iner. ★★★ ${VETERAN_XP[2]} TP ile çatışma kaynaklı moral kaybı %15 azalır.</p>
-  <p class="muted">Sancak noktasında 15 sn durarak ele geçir; düşman noktasını nötrleştirmek daha hızlıdır. Azap ve Milis noktaları 1,5 kat hızlı alır, menzilliler yarı hızla; kuşatma silahları alamaz. Çemberde ne kadar çok asker varsa o kadar hızlı alınır. Yalnız ordugâha bağlı noktalar gelir sağlar ve seferberlik hesabına girer. Köprülerde ikmal kesilse de zafer puanı için kontrol geçerlidir. Küçük haritada altın halkayla işaretli sancağı alarak kesilen ikmali yeniden bağlayabilirsin.
-  İlk ${OPENING_SECONDS} saniye köprüler için puan kaybı olmaz. Ardından daha çok köprü tutan taraf rakibin ${VICTORY_START} puanlık sayacını eritir.
+  <p class="muted">Sancak noktasında 15 sn durarak ele geçir; düşman noktasını nötrleştirmek daha hızlıdır. Azap ve Milis noktaları 1,5 kat hızlı alır, menzilliler yarı hızla; kuşatma silahları alamaz. Çemberde ne kadar çok asker varsa o kadar hızlı alınır. Yalnız ordugâha bağlı noktalar gelir sağlar ve seferberlik hesabına girer. İkmal kesilse de zafer sancakları puan kazandırmayı sürdürür. Küçük haritada altın halkayla işaretli sancağı alarak kesilen ikmali yeniden bağlayabilirsin.
+  İlk ${OPENING_SECONDS} saniye puan kaybı olmaz. Ardından daha çok zafer sancağı tutan taraf rakibin ${VICTORY_START} puanlık sayacını eritir.
   </p><p class="muted">Seferberlik, daha az nokta tutan tarafa ek gelir ve üretim hızı verir. Her ${SCORE_STEP} puan geriye düştüğünde üretim %5 hızlanır (en fazla %10).
   <b>Son Direniş</b> maçta bir kez devreye girer. ${LAST_STAND_THRESHOLD} veya daha az puanın kaldığında rakibin en az ${LAST_STAND_GAP} puan öndeyse başlar. Merkezinin canı %50 veya altına düştüğünde rakibin merkezi en az 30 yüzde puan daha sağlamsa da tetiklenir. ${LAST_STAND_SECONDS} saniye boyunca gelir %20, üretim hızı %15 artar. Toplam seferberlik ve Son Direniş üretim bonusu %40 ile sınırlıdır.</p>
   <p class="muted">
