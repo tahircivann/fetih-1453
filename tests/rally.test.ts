@@ -60,7 +60,7 @@ describe('toplanma noktası', () => {
     expect(Math.abs(sim.world.posZ[sim.squads[1].members[0]] - base.z)).toBeLessThan(6);
   });
 
-  it('üretimden sonra üç köprünün de alınma süresi en fazla bir saniye farklıdır', () => {
+  it('üretimden sonra üç köprünün de alınma süresi en fazla yarım saniye farklıdır', () => {
     for (const p of map.points.filter((p) => p.kind === 'zafer')) {
       const elapsed = [0, 1].map((side) => {
         const { sim, queue } = newSim();
@@ -71,7 +71,7 @@ describe('toplanma noktası', () => {
         expect(sim.territory.state[p.id].owner).toBe(side);
         return sim.tick - start;
       });
-      expect(Math.abs(elapsed[0] - elapsed[1])).toBeLessThanOrEqual(20);
+      expect(Math.abs(elapsed[0] - elapsed[1])).toBeLessThanOrEqual(10);
     }
   });
 

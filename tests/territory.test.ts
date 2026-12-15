@@ -32,7 +32,17 @@ const captureTime = (p: typeof map.points[number], faction: number) => {
 };
 
 describe('sancak noktaları', () => {
-  it('başlangıçta askerler üst üste binmez ve köprülere erişim farkı bir saniyeyi aşmaz', () => {
+  it('üç zafer sancağı da iki karargâha eşit mesafededir', () => {
+    const { sim } = newSim();
+    const flags = map.points.filter(p => p.kind === 'zafer');
+    expect(flags).toHaveLength(3);
+    for (const flag of flags) {
+      const distance = (side: number) => Math.hypot(flag.x - sim.base(side).x, flag.z - sim.base(side).z);
+      expect(distance(0), flag.name).toBeCloseTo(distance(1), 6);
+    }
+  });
+
+  it('başlangıçta askerler üst üste binmez ve köprülere erişim farkı yarım saniyeyi aşmaz', () => {
     const { sim } = newSim();
     setupStandardMatch(sim);
     const positions = new Set<string>();
@@ -44,7 +54,7 @@ describe('sancak noktaları', () => {
       }
     }
     for (const p of map.points.filter((p) => p.kind === 'zafer')) {
-      expect(Math.abs(captureTime(p, 0) - captureTime(p, 1))).toBeLessThanOrEqual(20);
+      expect(Math.abs(captureTime(p, 0) - captureTime(p, 1))).toBeLessThanOrEqual(10);
     }
   }, 30000);
 

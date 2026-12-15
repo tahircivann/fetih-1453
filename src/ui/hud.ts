@@ -107,6 +107,8 @@ export class Hud {
     private onCancel: (unitType: UnitTypeId) => void = () => {},
   ) {
     this.playerUnits = (Object.keys(UNIT_TYPES) as UnitTypeId[]).filter((k) => UNIT_TYPES[k].faction === player);
+    const heavy = this.playerUnits.indexOf('sahi'), light = this.playerUnits.indexOf('sakaloz');
+    if (heavy >= 0 && light > heavy) [this.playerUnits[heavy], this.playerUnits[light]] = ['sakaloz', 'sahi'];
     // Tarafın rengi bütün arayüze işler (çerçeve vurgusu, amblem)
     root.classList.remove('osm', 'biz');
     root.classList.add(FACTION_CLASS[player], 'nosel');

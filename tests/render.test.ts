@@ -1,3 +1,4 @@
+import { imperialPalace } from '../src/render/palace';
 import { describe, expect, it } from 'vitest';
 import { UNIT_TYPES, type UnitTypeId, isSiegeUnit } from '../src/sim/content/units';
 import { Effects, ParticleSystem } from '../src/render/particles';
@@ -98,4 +99,12 @@ it('indeksli asker geometrisinde üçgenler ve uzuv verileri korunur', () => {
     expect(geo.attributes.position.count).toBeLessThan(geo.index!.count);
     expect(geo.attributes.aPart.count).toBe(geo.attributes.position.count);
   }
+});
+
+it('Bizans sarayı tek malzemeli ve 5.000 üçgen sınırının altındadır', () => {
+  const palace = imperialPalace();
+  expect(palace.material.vertexColors).toBe(true);
+  expect(palace.geometry.attributes.position.count / 3).toBeLessThan(5000);
+  palace.geometry.dispose();
+  palace.material.dispose();
 });

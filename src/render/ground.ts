@@ -132,9 +132,9 @@ export function roadSegments(map: GameMap): RoadSegment[] {
   }
 
   // Ordugâhtan iki yana ayrılan patikalar kuleden önce dışarı açılır.
-  const east = path(point(0)).curve([46, 3], [24, 9], point(3))
+  const east = path(point(0)).curve([54, 2], [24, 0], point(3))
     .curve([24, 36], [26, 42], point(6));
-  const west = path(point(0)).curve([82, 3], [106, 6], point(2))
+  const west = path(point(0)).curve([74, 2], [106, 0], point(2))
     .curve([103, 30], [103, 41], point(5));
   const center = path([68, -60]).line(point(0)).line([64, 18])
     .curve([64, 29], [60, 33], [63, 42]).curve([64, 45], [64, 48], point(4));
@@ -156,7 +156,7 @@ export function roadSegments(map: GameMap): RoadSegment[] {
   // Pazarın güneyindeki tek kavşak iki dükkân sırasını açık bırakır.
   path(point(6)).curve([39, 43], [51, 47], [64, 46.7])
     .curve([77, 46.4], [81, 39], point(5));
-  path(point(11)).curve([41, 90], [51, 84], point(12)).curve([77, 84], [88, 90], point(10));
+  path(point(11)).curve([41, 90], [51, 76], point(12)).curve([77, 76], [88, 90], point(10));
   path(point(14)).curve([42, 112], [49, 116], point(1)).curve([76, 116], [86, 112], point(13));
   return out;
 }

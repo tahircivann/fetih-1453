@@ -105,8 +105,9 @@ export interface GameMap {
 }
 
 const RIVER_HALF_WIDTH = 2.6;
-/** Derenin ortalama konumu (z): sur z=100'de. */
-const RIVER_BASE_Z = 68;
+const SOUTH_BASE_Z = 12;
+const NORTH_BASE_Z = 116;
+const RIVER_BASE_Z = (SOUTH_BASE_Z + NORTH_BASE_Z) / 2;
 const MARKET = { x: 64, z: 52 };
 export const MARKET_STALLS = [-1, 1].map(side => {
   const x = MARKET.x + side * 8;
@@ -144,14 +145,19 @@ export function createLykosValley(seed = 1453): GameMap {
   const noiseA = makeValueNoise(rng, 8);
   const noiseB = makeValueNoise(rng, 16);
 
-  // Dere surun ~30 m önünden akar: köprüler (zafer noktaları) surdan biraz uzak, arada sur önü bayrakları
-  const riverZ = (x: number) => RIVER_BASE_Z + Math.sin(x * 0.06) * 2.5 + Math.sin(x * 0.017 + 1.3) * 1.5;
   const bridges: BridgeObstacle[] = [
     { kind: 'bridge', minX: 30, maxX: 35, minZ: 0, maxZ: 0 },
     { kind: 'bridge', minX: 92, maxX: 97, minZ: 0, maxZ: 0 },
-    // Orta köprü: üçüncü zafer noktası, iki ordugâha da yaklaşık eşit uzaklıkta
+    // Orta köprü: üçüncü zafer noktası, iki ordugâha da eşit uzaklıkta
     { kind: 'bridge', minX: 61, maxX: 67, minZ: 0, maxZ: 0 },
   ];
+  // Köprü merkezlerinde dere tam orta hatta, aralarındaysa kıvrımlı.
+  const centers = bridges.map(b => (b.minX + b.maxX) / 2);
+  const riverZ = (x: number) => {
+    let t = 1;
+    for (const cx of centers) t = Math.min(t, Math.abs(cx - x) / 14);
+    return RIVER_BASE_Z + t * t * (3 - 2 * t) * (Math.sin(x * 0.06) * 2.5 + Math.sin(x * 0.017 + 1.3) * 1.5);
+  };
   for (const b of bridges) {
     const zc = riverZ((b.minX + b.maxX) / 2);
     b.minZ = Math.floor(zc - RIVER_HALF_WIDTH - 2);
@@ -308,21 +314,21 @@ export function createLykosValley(seed = 1453): GameMap {
 /** Lykos Vadisi sancak noktaları ve ikmal ağı. */
 function createPoints(riverZ: (x: number) => number): StrategicPoint[] {
   const defs: [string, PointKind, number, number][] = [
-    ['Osmanlı Ordugâhı', 'us', 64, 6], // 0
-    ['Bizans Kapısı', 'us', 62, 116], // 1
+    ['Osmanlı Ordugâhı', 'us', 64, SOUTH_BASE_Z], // 0
+    ['Bizans Sarayı', 'us', 64, NORTH_BASE_Z], // 1
     ['Değirmen', 'asker', 104, 22], // 2
     ['Çiftlik', 'asker', 24, 28], // 3
     ['Harabe Pazarı', 'akce', MARKET.x, MARKET.z], // 4
     ['Batı Cephaneliği', 'barut', 100, 48], // 5
     ['Doğu Bağları', 'akce', 28, 48], // 6
-    // Zafer noktaları köprülerin tam üstünde; dere surun önünden aktığı için üçü de sura yakın
+    // Üç zafer sancağı da iki karargâha eşit uzaklıkta.
     ['Doğu Köprüsü', 'zafer', 32.5, riverZ(32.5)], // 7
     ['Batı Köprüsü', 'zafer', 94.5, riverZ(94.5)], // 8
     ['Orta Köprü', 'zafer', 64, riverZ(64)], // 9
     // Sur önü bayrakları: dere ile sur arasında, köprülerin kuzeyinde
     ['Kuzey Bağları', 'akce', 98, 91], // 10
     ['Manastır', 'barut', 30, 91], // 11
-    ['Sur Önü', 'akce', 64, 84], // 12
+    ['Sur Önü', 'akce', 64, 76], // 12
     ['Batı Mahallesi', 'asker', 96, 112], // 13
     ['Doğu Mahallesi', 'asker', 30, 112], // 14
   ];
@@ -337,7 +343,7 @@ function createPoints(riverZ: (x: number) => number): StrategicPoint[] {
     points[b].links.push(a);
   }
   points[0].baseOf = 0;
-  points[0].forwardExit = { x: 55, z: 25 };
+  points[0].forwardExit = { x: 64, z: 16 };
   points[1].baseOf = 1;
   return points;
 }
