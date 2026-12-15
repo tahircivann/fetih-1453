@@ -82,8 +82,8 @@ export interface PauseState {
 export type OnlineEvent =
   | { t: 'pause'; state: PauseState | null }
   | { t: 'joined'; room: string; token: string; faction: number; host: boolean }
-  | { t: 'room'; balance: Balance; room: string; players: { faction: number; connected: boolean }[]; started: boolean }
-  | { t: 'start'; balance: Balance }
+  | { t: 'room'; popCap: number; balance: Balance; room: string; players: { faction: number; connected: boolean }[]; started: boolean }
+  | { t: 'start'; popCap: number; balance: Balance }
   | { t: 'next'; wins: Side[]; balance: Balance }
   | { t: 'waiting'; faction: number }
   | { t: 'welcome'; faction: number; ticksPerTurn: number; history: TurnMsg[] }

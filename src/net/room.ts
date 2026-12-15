@@ -1,3 +1,4 @@
+import { DEFAULT_POP_CAP, isPopCap } from '../sim/content/population';
 import { afterBattle, type Side } from '../sim/campaign';
 import { validateBalance, type Balance } from '../sim/content/balance';
 import type { Command } from '../sim/commands';
@@ -30,6 +31,7 @@ interface Player {
 export interface RoomSnapshot {
   wins?: Side[];
   pause?: PauseState | null;
+  popCap?: number;
   balance?: Balance;
   changes?: [number, Balance][];
   pendingBalance?: Balance;
@@ -54,6 +56,7 @@ export class Room {
   private wins: Side[] = [];
   private pause: PauseState | null = null;
   private votes = new Map<number, Side>();
+  private popCap = DEFAULT_POP_CAP;
   private balance: Balance = {};
   private pendingBalance?: Balance;
   private pending: TurnMsg['cmds'] = [];
@@ -114,6 +117,12 @@ export class Room {
         this.onChange();
         return;
       }
+      case 'popCap': {
+        if (me !== this.host || this.started || !isPopCap(msg.popCap)) return;
+        this.popCap = msg.popCap;
+        this.broadcastInfo();
+        return;
+      }
       case 'balance': {
         if (this.pause || me !== this.host || (this.started && !me.ready)) return;
         let balance: Balance;
@@ -130,7 +139,7 @@ export class Room {
       case 'start': {
         if (me !== this.host || this.players.length < 2 || this.started) return;
         this.started = true;
-        this.broadcast({ t: 'start', balance: this.balance });
+        this.broadcast({ t: 'start', popCap: this.popCap, balance: this.balance });
         this.onChange();
         return;
       }
@@ -168,7 +177,7 @@ export class Room {
         // Sayfa geçişinde son ileti kaybolduysa eski sekmeyi doğru cepheye taşı.
         if ((msg.round ?? 0) !== this.wins.length)
           return conn.send({ t:'next', wins:this.wins, balance:this.balance });
-        if (JSON.stringify(msg.balance ?? {}) !== JSON.stringify(this.balance))
+        if ((msg.popCap ?? DEFAULT_POP_CAP) !== this.popCap || JSON.stringify(msg.balance ?? {}) !== JSON.stringify(this.balance))
           return conn.send({ t: 'error', reason: 'Başlangıç ayarları odayla eşleşmiyor.', fatal: true });
         if (p.conn && p.conn !== conn) p.conn.close?.();
         p.conn = conn;
@@ -265,6 +274,7 @@ export class Room {
   private info() {
     return {
       t: 'room',
+      popCap: this.popCap,
       balance: this.balance,
       room: this.code,
       players: this.players.map((p) => ({ faction: p.faction, connected: !!p.conn?.open })),
@@ -283,6 +293,7 @@ export class Room {
   /** Kurucu sayfayı yenileyince oda buradan geri kurulur. */
   snapshot(): RoomSnapshot {
     return {
+      popCap: this.popCap,
       balance: this.balance,
       wins: this.wins,
       pause: this.pause,
@@ -302,6 +313,7 @@ export class Room {
     r.started = s.started;
     r.wins = s.wins ?? [];
     if (s.pause) r.pause = { ...s.pause, ready: [] };
+    if (isPopCap(s.popCap)) r.popCap = s.popCap;
     r.balance = validateBalance(s.balance ?? {});
     if (s.pendingBalance) r.pendingBalance = validateBalance(s.pendingBalance);
     const filled = new Map(s.turns);

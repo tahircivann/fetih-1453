@@ -1,6 +1,6 @@
 import { rosterFor, validateBalance, type Balance } from './content/balance';
 import type { Command, StampedCommand } from './commands';
-import { isMeleeUnit, isSiegeUnit, type UnitType, type UnitTypeId } from './content/units';
+import { squadPop, isMeleeUnit, isSiegeUnit, type UnitType, type UnitTypeId } from './content/units';
 import { World } from './ecs/world';
 import type { DomainEvent } from './events';
 import { cloneMapState, Cover, coverAgainst, type GameMap } from './map';
@@ -429,7 +429,10 @@ export class Simulation {
 
   /** Kayıp tamamlanamıyorsa nedeni. */
   reinforceBlocked(squad: Squad, tick: number): string | null {
-    if (this.aliveCount(squad) >= squad.type.size) return 'takım tam';
+    const alive = this.aliveCount(squad);
+    if (alive >= squad.type.size) return 'takım tam';
+    const extra = squadPop(squad.type, alive + 1) - squadPop(squad.type, alive);
+    if (this.economy.population(this.world, this.squads, squad.faction) + extra > this.economy.popCap) return 'nüfus sınırı';
     if (tick - squad.lastSuppressedTick < REINFORCE_QUIET_TICKS) return 'ateş altında';
     const [cx, cz] = this.centroid(squad);
     const inTerritory = this.map.points.some((p) => {
@@ -809,7 +812,7 @@ export class Simulation {
   /** Durum özeti (FNV-1a): determinizm ve ileride lockstep desync kontrolü için. */
   stateHash(): number {
     const w = this.world;
-    let h = 0x811c9dc5;
+    let h = 0x811c9dc5 ^ this.economy.popCap;
     for (const c of JSON.stringify(this.balance)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
     for (const wall of this.siege.walls) {
       h ^= Math.round(wall.hp) + (wall.feature.open ? 1 << 20 : 0);

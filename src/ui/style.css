@@ -992,3 +992,6 @@ body.arrived > :is(#hud,#menu) { animation: depart .38s ease-out; }
 @media (pointer:coarse), (max-width:900px) {
   #hud .watch [data-pause] { min-width:38px; min-height:34px; justify-content:center; }
 }
+
+#pop-limit { color:var(--text); background:#392d20; border:1px solid var(--gold-dim); border-radius:4px; padding:7px; font:inherit; }
+#pop-limit:disabled { opacity:1; color:var(--gold); }

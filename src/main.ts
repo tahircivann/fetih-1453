@@ -34,6 +34,7 @@ import { Hud } from './ui/hud';
 import { ICONS } from './ui/icons';
 import { SquadLabels } from './ui/labels';
 import { Minimap } from './ui/minimap';
+import { isPopCap } from './sim/content/population';
 import { Arrival } from './ui/arrival';
 import { Menu } from './ui/menu';
 import { HASH_EVERY, NetCommandQueue, type NetClient, type OnlineEvent, type PauseState } from './net/online';
@@ -90,6 +91,7 @@ const sim: Simulation = duelCfg
   : new Simulation(sourceMap, net ?? queue, { publish: (e) => listeners.forEach((l) => l(e)) });
 
 const duel = duelCfg ? setupDuel(sim, queue, duelCfg) : null;
+if (isPopCap(match?.popCap)) sim.economy.popCap = match.popCap;
 const preset = onlineCfg?.balance ?? match?.balance;
 if (preset) sim.setBalance(preset);
 if (!duel) setupStandardMatch(sim);
@@ -116,7 +118,7 @@ const onlineClient: NetClient | null = onlineCfg
   : null;
 if (onlineClient && onlineCfg && net) {
   onlineClient.onOpen = () => {
-    if (!entering) onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, round: wins.length, balance: onlineCfg.balance });
+    if (!entering) onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, popCap: sim.economy.popCap, round: wins.length, balance: onlineCfg.balance });
   };
   onlineClient.onEvent = (e: OnlineEvent) => {
     if (e.t === 'next' && match) {

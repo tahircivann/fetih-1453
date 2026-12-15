@@ -1,4 +1,5 @@
 import { campaignIntro, legend } from './campaign';
+import { DEFAULT_POP_CAP, isPopCap, POP_OPTIONS } from '../sim/content/population';
 import { balanceSummary, openBalance, closeBalance, syncBalance } from './balancePanel';
 import { validateBalance, type Balance } from '../sim/content/balance';
 import type { NetClient, OnlineEvent } from '../net/online';
@@ -41,6 +42,18 @@ export class Menu {
   /** Çevrim içi lobi: menüde açılan bağlantı ve oda durumu. */
   private client: NetClient | null = null;
   private busy = false;
+  private popCap = DEFAULT_POP_CAP;
+  private roomCap = DEFAULT_POP_CAP;
+
+  private populationField(room = false) {
+    const cap = room ? this.roomCap : this.popCap;
+    const locked = room ? !this.lobby.host : this.busy;
+    return `<div class="field"><label for="pop-limit">Nüfus sınırı</label>
+      <select id="pop-limit" ${locked ? 'disabled' : ''}>
+        ${POP_OPTIONS.map(n => `<option value="${n}" ${n === cap ? 'selected' : ''}>${n}${n === DEFAULT_POP_CAP ? ' (varsayılan)' : ''}</option>`).join('')}
+      </select><span class="muted">Oyuncu başına</span></div>`;
+  }
+
   private preset: Balance = {};
   private roomBalance: Balance = {};
   private lobby: {
@@ -65,6 +78,14 @@ export class Menu {
     this.el.className = `menu ${mode} hidden`;
     root.appendChild(this.el);
     this.el.addEventListener('click', (e) => this.onClick(e));
+    this.el.addEventListener('change', e => {
+      const field = e.target;
+      if (!(field instanceof HTMLSelectElement) || field.id !== 'pop-limit') return;
+      const cap = Number(field.value);
+      if (!isPopCap(cap) || (this.lobby.room && !this.lobby.host)) return;
+      this.popCap = cap;
+      if (this.lobby.room) this.client?.send({ t: 'popCap', popCap: cap });
+    });
     this.el.addEventListener('input', (e) => this.onInput(e));
     this.el.addEventListener('keydown', (e) => {
       const t = e.target as HTMLElement;
@@ -166,6 +187,7 @@ export class Menu {
         <div class="field"><label>Taraf</label></div>
         <div class="sides">${sides}</div>
         <div class="field"><label>Zorluk</label><span class="seg">${diffs}</span><span class="muted note">${DIFFICULTIES[this.difficulty].note}</span></div>
+        ${this.populationField()}
         ${campaignIntro}${legend}
         <p class="touch-tip">Birliğe, ardından hedefe dokun. Haritayı sürükle, iki parmakla yakınlaştır.</p>
         <div class="actions"><button data-go="main">Geri</button><button data-act="start" class="primary">Başla</button></div>
@@ -215,6 +237,7 @@ export class Menu {
         <h3>Çevrim içi oyna</h3>${campaignIntro}
         ${offline}${err}
         <h4>Oda kur</h4>
+        ${this.populationField()}
         <div class="field"><label>Senin tarafın</label><span class="seg">${sides}</span><button data-act="create" class="primary">Oda kur</button></div>
         <div class="field"><label>Birim dengesi</label><span>${balanceSummary(this.preset)}</span><button data-act="balance" ${this.busy ? 'disabled' : ''}>Ayarla</button></div>
         <h4>Arkadaşının odasına katıl</h4>
@@ -240,6 +263,7 @@ export class Menu {
             ? `<p class="center">Bu adresi ve oda kodunu rakibinle paylaş.<br><span class="link">${location.origin}${location.pathname}</span> <button data-act="copy">Kopyala</button></p>`
             : ''
         }
+        ${this.populationField(true)}
         <div class="field"><label>Birim dengesi</label><span>${balanceSummary(this.roomBalance)}</span><button data-act="balance">${L.host ? 'Ayarla' : 'İncele'}</button></div>
         <p class="muted">Kurucu maç sırasında yeni üretimlerin ayarlarını değiştirebilir. İki taraf da değişiklikleri görür.</p>
         <div class="pslots">${slot(0)}${slot(1)}</div>
@@ -262,8 +286,10 @@ export class Menu {
       if (e.t === 'joined') {
         Object.assign(L, { room: e.room, token: e.token, faction: e.faction, host: e.host, error: '' });
         this.busy = false;
+        if (e.host) c.send({ t: 'popCap', popCap: this.popCap });
         if (e.host) c.send({ t: 'balance', balance: this.preset });
       } else if (e.t === 'room') {
+        this.roomCap = e.popCap;
         L.players = e.players;
         try {
           this.roomBalance = validateBalance(e.balance);
@@ -288,7 +314,7 @@ export class Menu {
         closeBalance();
         try {
           const balance = validateBalance(e.balance);
-          this.actions.onStart({ faction: L.faction, difficulty: 'normal', online: { room: L.room, token: L.token, host: !!L.host, balance } });
+          this.actions.onStart({ popCap: e.popCap, faction: L.faction, difficulty: 'normal', online: { room: L.room, token: L.token, host: !!L.host, balance } });
           return;
         } catch { L.error = 'Oda ayarları yüklenemedi. İkiniz de oyunu yenileyin.'; }
       }
@@ -330,7 +356,7 @@ export class Menu {
     }
     switch (d.act) {
       case 'start':
-        return this.actions.onStart({ faction: this.faction, difficulty: this.difficulty });
+        return this.actions.onStart({ popCap: this.popCap, faction: this.faction, difficulty: this.difficulty });
       case 'watch':
         return this.actions.onStart({ faction: 0, difficulty: 'normal', watch: true });
       case 'duel':

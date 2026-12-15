@@ -6,7 +6,7 @@ import type { Squad } from '../squad';
 import type { HeadquartersSystem } from './headquarters';
 import type { TerritorySystem } from './territory';
 
-export const POP_CAP = 60;
+import { DEFAULT_POP_CAP } from '../content/population';
 /**
  * Depo sınırı: kaynak bu miktarın üstünde birikmez (gelir boşa akar). Harcamayı teşvik eder, sonsuz yığılmayı önler.
  * Asker ~4 Yeniçeri, akçe ~3 Şahi ya da bir teknoloji + birkaç birim, barut ~2,5 Şahi kadar; tipik gelirle 2–4 dakikada dolar.
@@ -78,6 +78,7 @@ export interface FactionState {
  * ve üs başına üretim kuyruğu.
  */
 export class EconomySystem {
+  popCap = DEFAULT_POP_CAP;
   unitTypes: Record<UnitTypeId, UnitType> = UNIT_TYPES;
   /** Teknoloji üretim hızı çarpanı (simülasyon bağlar). */
   buildMul: (faction: number) => number = () => 1;
@@ -132,7 +133,7 @@ export class EconomySystem {
     if (!type || type.faction !== faction) return 'geçersiz birim';
     const f = this.factions[faction];
     if (f.queue.length >= MAX_QUEUE) return 'kuyruk dolu';
-    if (this.population(world, squads, faction) + popCost(type) > POP_CAP) return 'nüfus sınırı';
+    if (this.population(world, squads, faction) + popCost(type) > this.popCap) return 'nüfus sınırı';
     const r = f.resources;
     if (r.asker < type.cost.asker) return 'asker yetersiz';
     if (r.akce < type.cost.akce) return 'akçe yetersiz';

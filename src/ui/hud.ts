@@ -5,7 +5,7 @@ import { CONTROLS_HTML } from './controls';
 import { isSiegeUnit, popCost, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
 import type { DomainEvent } from '../sim/events';
 import type { Simulation } from '../sim/simulation';
-import { POP_CAP, RESOURCE_CAP, TRADE_LOT, type TradeGood } from '../sim/systems/economy';
+import { RESOURCE_CAP, TRADE_LOT, type TradeGood } from '../sim/systems/economy';
 import { VICTORY_START, OPENING_SECONDS, DRAIN_PER_POINT } from '../sim/systems/territory';
 import { HQ_MAX_HP } from '../sim/systems/headquarters';
 import { TECHS } from '../sim/systems/tech';
@@ -528,13 +528,13 @@ export class Hud {
       return { k, miss, eta };
     });
     const pop = this.sim.economy.population(this.sim.world, this.sim.squads, this.player);
-    const popFull = pop + popCost(u) > POP_CAP;
+    const popFull = pop + popCost(u) > this.sim.economy.popCap;
     const eta = Math.max(0, ...rows.map((r) => r.eta));
     const lines = rows
       .map((r) => `<div class="nrow">${ICONS[r.k]}<b>${r.miss}</b> ${RES_SHORT[r.k].toLowerCase()} eksik</div>`)
       .join('');
     const foot = popFull
-      ? `<div class="nfoot warn">Nüfus sınırı dolu (${pop}/${POP_CAP})</div>`
+      ? `<div class="nfoot warn">Nüfus sınırı dolu (${pop}/${this.sim.economy.popCap})</div>`
       : rows.length && Number.isFinite(eta)
         ? `<div class="nfoot">Şu anki gelirle ~${eta} sn</div>`
         : rows.length
@@ -683,7 +683,7 @@ export class Hud {
       },
     ).join('');
     this.top.innerHTML = `<div class="row">${res}
-      <span class="res pop ${pop >= POP_CAP ? 'full' : pop >= POP_CAP - 6 ? 'near' : ''}" title="Nüfus: ${pop} / ${POP_CAP} (toplar daha çok yer tutar)">${ICONS.nufus}<b>${pop}</b><small>/${POP_CAP}</small></span>
+      <span class="res pop ${pop >= this.sim.economy.popCap ? 'full' : pop >= this.sim.economy.popCap - 6 ? 'near' : ''}" title="Nüfus: ${pop} / ${this.sim.economy.popCap} (toplar daha çok yer tutar)">${ICONS.nufus}<b>${pop}</b><small>/${this.sim.economy.popCap}</small></span>
       <span class="res time" title="Maç süresi">${ICONS.saat}<b>${clock(this.sim.tick / 20)}</b></span></div>${
         this.supportNote()
       }${this.showDev ? `<div class="dev">${fps.toFixed(0)} FPS · sim ${simMs.toFixed(2)} ms</div>` : ''}`;

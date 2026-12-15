@@ -22,3 +22,19 @@ describe('topçu nüfusu', () => {
     expect(sim.economy.population(sim.world, sim.squads, 1) - before).toBe(6);
   });
 });
+
+it('seçilen sınır sahayı, sıradaki üretimi ve takviyeyi kapsar', () => {
+  const sim = new Simulation(createLykosValley(), new LocalCommandQueue(), { publish: () => {} });
+  const eco = sim.economy;
+  eco.popCap = 30;
+  const squad = sim.addSquad('azap', 'Öncü', 64, 12);
+  for (let i = 0; i < 3; i++) sim.addSquad('azap', 'Takım', 45, 28);
+  eco.factions[0].resources = { asker: 1200, akce: 600, barut: 200 };
+  const produce = () => eco.produce(sim.world, sim.squads, 0, 'sakaloz');
+  expect(produce()).toBe('nüfus sınırı');
+  for (const e of squad.members.slice(0,4)) sim.world.alive[e] = 0;
+  expect(produce()).toBeNull();
+  expect(sim.reinforceBlocked(squad, 1000)).toBe('nüfus sınırı');
+  eco.popCap = 90;
+  expect(produce()).toBeNull();
+});

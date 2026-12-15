@@ -5,7 +5,7 @@ import type { PointKind, StrategicPoint } from '../sim/map';
 import type { Simulation } from '../sim/simulation';
 import type { Squad } from '../sim/squad';
 import { BASE_GARRISON_RANGE } from '../sim/systems/defense';
-import { POP_CAP, TRADE_LOT } from '../sim/systems/economy';
+import { TRADE_LOT } from '../sim/systems/economy';
 import { TECHS } from '../sim/systems/tech';
 
 const THINK_INTERVAL = 40;
@@ -211,7 +211,7 @@ export class SimpleAi {
   private produce() {
     const UNIT_TYPES = this.sim.unitTypes;
     const f = this.sim.economy.factions[this.faction];
-    if (f.queue.length >= 2 || this.ownSquads().length >= MAX_SQUADS) return;
+    if (f.queue.length >= 2 || this.ownSquads().length >= Math.max(MAX_SQUADS, Math.ceil(this.sim.economy.popCap / 5))) return;
     // Nüfus: sahadaki asker + kuyruktakiler
     const pop = this.sim.economy.population(this.sim.world, this.sim.squads, this.faction);
     const built = this.sim.squads.filter((s) => s.faction === this.faction).length - this.initialSquads + f.queue.length;
@@ -229,7 +229,7 @@ export class SimpleAi {
       const foot = this.buildOrder.filter((id) => !isSiegeUnit(UNIT_TYPES[id]));
       next = foot[built % foot.length];
     }
-    if (pop + popCost(UNIT_TYPES[next]) > POP_CAP) return;
+    if (pop + popCost(this.sim.unitTypes[next]) > this.sim.economy.popCap) return;
     const affordable = (id: UnitTypeId) => {
       const c = UNIT_TYPES[id].cost;
       return r.asker >= c.asker && r.akce >= c.akce && r.barut >= c.barut;

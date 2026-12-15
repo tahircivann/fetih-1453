@@ -265,3 +265,24 @@ describe('ortak duraklatma', () => {
     expect(g.all('turn')).toHaveLength(0);
   });
 });
+
+it('nüfus sınırını yalnız kurucu maçtan önce seçer, yeniden bağlantıda korunur', () => {
+  const room = new Room('ABCD', 0);
+  const h = new FakeConn(), g = new FakeConn();
+  room.attachHost(h);
+  room.handle(g, { t: 'join', room: 'ABCD' });
+  expect(g.last('room').popCap).toBe(60);
+  room.handle(h, { t: 'popCap', popCap: 90 });
+  room.handle(g, { t: 'popCap', popCap: 30 });
+  room.handle(h, { t: 'popCap', popCap: 999 });
+  expect(g.last('room').popCap).toBe(90);
+  room.handle(h, { t: 'start' });
+  for (const c of [h,g]) expect(c.last('start').popCap).toBe(90);
+  room.handle(h, { t: 'popCap', popCap: 40 });
+  const restored = Room.restore(room.snapshot());
+  const token = g.last('joined').token;
+  restored.handle(g, { t: 'rejoin', token, popCap: 60 });
+  expect(g.last('error').fatal).toBe(true);
+  restored.handle(g, { t: 'rejoin', token, popCap: 90 });
+  expect(g.last('room').popCap).toBe(90);
+});

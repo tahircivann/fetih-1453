@@ -56,6 +56,7 @@ export const DIFFICULTIES: Record<Difficulty, { incomeMul: number; label: string
 export interface MatchConfig {
   wins?: Side[];
   arrival?: boolean;
+  popCap?: number;
   balance?: Balance;
   faction: number;
   difficulty: Difficulty;
