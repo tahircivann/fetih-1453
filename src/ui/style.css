@@ -995,3 +995,22 @@ body.arrived > :is(#hud,#menu) { animation: depart .38s ease-out; }
 
 #pop-limit { color:var(--text); background:#392d20; border:1px solid var(--gold-dim); border-radius:4px; padding:7px; font:inherit; }
 #pop-limit:disabled { opacity:1; color:var(--gold); }
+
+body.title > #fullscreen {
+  position:fixed; z-index:30; right:max(10px,env(safe-area-inset-right)); top:max(10px,env(safe-area-inset-top));
+  display:flex; align-items:center; gap:9px; min-height:44px; padding:0 12px;
+  color:#ffe3a2; font:600 15px var(--serif); cursor:pointer; pointer-events:auto;
+}
+body.arriving > #fullscreen { visibility:hidden; }
+#hud .watch #fullscreen {
+  position:static; color:#ffe3a2; min-width:36px; min-height:28px; padding:3px 7px; justify-content:center;
+}
+#hud .watch #fullscreen span { display:none; }
+#fullscreen-note:not(:empty) {
+  position:fixed; z-index:1050; left:50%; top:20%; transform:translateX(-50%); width:min(88vw,420px);
+  background:#211b16; border:1px solid var(--gold); padding:14px; text-align:center; pointer-events:none;
+}
+@media (pointer:coarse), (max-width:900px) {
+  #hud .watch #fullscreen { min-height:34px; min-width:38px; }
+  body.title > #fullscreen span, #hud .watch [data-toggle] kbd { display:none; }
+}

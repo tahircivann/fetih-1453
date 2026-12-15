@@ -35,6 +35,7 @@ import { ICONS } from './ui/icons';
 import { SquadLabels } from './ui/labels';
 import { Minimap } from './ui/minimap';
 import { isPopCap } from './sim/content/population';
+import { fullscreenButton } from './ui/fullscreen';
 import { Arrival } from './ui/arrival';
 import { Menu } from './ui/menu';
 import { HASH_EVERY, NetCommandQueue, type NetClient, type OnlineEvent, type PauseState } from './net/online';
@@ -276,6 +277,11 @@ if (net) net.onBalance = applyBalance;
 const watch = document.createElement('div');
 watch.className = 'panel watch';
 hudRoot.appendChild(watch);
+const fullscreen = fullscreenButton();
+if (titleMode) document.body.append(fullscreen);
+function placeFullscreen() {
+  if (!titleMode) watch.querySelector('[data-pause]')?.after(fullscreen);
+}
 const pauseButton = '<button data-pause title="Duraklat (P)" aria-label="Duraklat">Ⅱ</button>';
 function renderWatch() {
   if (onlineCfg) return renderOnlineStatus();
@@ -286,6 +292,7 @@ function renderWatch() {
         .map((s) => `<button data-speed="${s}" class="${s === speed ? 'on' : ''}">${s}×</button>`)
         .join('')}</span><button data-toggle>Kumandayı al <kbd>İ</kbd></button>`
     : `${pauseButton}<button data-toggle>${ICONS.goz} Yapay zekâya bırak, izle <kbd>İ</kbd></button>${balanceButton()}`;
+  placeFullscreen();
 }
 function balanceButton() {
   const hint = balanceSummary(sim.balance);
@@ -294,6 +301,7 @@ function balanceButton() {
 watch.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('button');
   if (!b) return;
+  if (b === fullscreen) return;
   if (b.hasAttribute('data-pause')) return requestPause();
   if (b.hasAttribute('data-balance')) {
     const save = onlineClient ? (balance: Balance) => onlineClient.send({ t: 'balance', balance }) : applyBalance;
@@ -319,7 +327,10 @@ function renderOnlineStatus() {
             ? `<span class="warn">Diğer oyuncu bekleniyor…</span>`
             : '';
   const html = `${pauseButton}<span class="dot ${c.connected && onlineState.clock ? 'on' : ''}"></span><b>Çevrim içi</b><span class="muted">oda ${onlineCfg!.room} · ${c.isHost ? 'kurucu' : c.connected ? `${c.ping} ms` : '—'}</span>${balanceButton()}${warn}`;
-  if (html !== lastOnlineStatus) watch.innerHTML = lastOnlineStatus = html;
+  if (html !== lastOnlineStatus) {
+    watch.innerHTML = lastOnlineStatus = html;
+    placeFullscreen();
+  }
 }
 function toggleSpectate() {
   if (titleMode || onlineCfg) return;
