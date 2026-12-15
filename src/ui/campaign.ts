@@ -1,7 +1,7 @@
 import { fronts, type Front } from '../sim/campaign';
 import { ICONS } from './icons';
 
-const relief = {
+export const relief = {
   field:
     'M1 30 Q14 20 33 26 T75 27 M8 33 Q30 22 70 33 M29 29 L32 14 L38 9 L44 14 L47 29 M38 15 L26 2 M38 15 L52 3 M38 15 L24 25 M38 15 L50 27 M36 28 V23 Q38 20 40 23 V28 M55 28 L59 13 L63 28',
   valley:

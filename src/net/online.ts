@@ -73,7 +73,14 @@ function sanitize(c: Command, p: number, factionOf: (id: number) => number): Com
   return copy;
 }
 
+export interface PauseState {
+  by: number;
+  tick: number;
+  ready: number[];
+}
+
 export type OnlineEvent =
+  | { t: 'pause'; state: PauseState | null }
   | { t: 'joined'; room: string; token: string; faction: number; host: boolean }
   | { t: 'room'; balance: Balance; room: string; players: { faction: number; connected: boolean }[]; started: boolean }
   | { t: 'start'; balance: Balance }

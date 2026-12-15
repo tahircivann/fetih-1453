@@ -6,6 +6,7 @@ import { LAST_STAND_GAP, LAST_STAND_SECONDS, LAST_STAND_THRESHOLD, SCORE_STEP } 
 export const CONTROLS_HTML = `
   <div><b>Sancaklar</b> · Yeşil çadır asker, altın sandığı akçe, turuncu fıçı barut sağlar. Mavi simgeli zafer noktaları ayrıca asker ve akçe getirir.</div>
   <div><b>Dokunmatik</b> · Birliğe, ardından hedefe dokun. Soldaki birlik simgeleriyle seçime ekle veya çıkar. Haritayı sürükle, iki parmakla yakınlaştır.</div>
+  <div><kbd>P</kbd> Duraklat · Çevrim içi savaş iki oyuncu da hazır olunca devam eder.</div>
   <div><kbd>Sol tık</kbd> / <kbd>sürükle</kbd> takım seç · <kbd>Shift</kbd> ekle · <kbd>çift tık</kbd> ekrandaki aynı türün hepsi</div>
   <div><kbd>Sağ tık</kbd> hareket · <kbd>sağ sürükle</kbd> bakış yönüyle hareket</div>
   <div><kbd>Sağ tık</kbd> düşmana: saldır · <span class="good">yeşil</span>/<span class="warn">sarı</span> kare: ağır/hafif örtü</div>

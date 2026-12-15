@@ -55,6 +55,7 @@ export const DIFFICULTIES: Record<Difficulty, { incomeMul: number; label: string
 /** Ana menüden seçilen maç: sayfa yeniden yüklenince bununla başlar. */
 export interface MatchConfig {
   wins?: Side[];
+  arrival?: boolean;
   balance?: Balance;
   faction: number;
   difficulty: Difficulty;

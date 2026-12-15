@@ -34,8 +34,9 @@ import { Hud } from './ui/hud';
 import { ICONS } from './ui/icons';
 import { SquadLabels } from './ui/labels';
 import { Minimap } from './ui/minimap';
+import { Arrival } from './ui/arrival';
 import { Menu } from './ui/menu';
-import { HASH_EVERY, NetCommandQueue, type NetClient, type OnlineEvent } from './net/online';
+import { HASH_EVERY, NetCommandQueue, type NetClient, type OnlineEvent, type PauseState } from './net/online';
 import { PeerGuest, PeerHost } from './net/peer';
 import { setSfxVolume, setMusicVolume, setMuted } from './audio/engine';
 import { DIFFICULTIES, QUALITY_PRESETS, SettingsStore, loadMatch, saveMatch, type MatchConfig } from './ui/settings';
@@ -62,6 +63,20 @@ const PLAYER = match?.faction ?? 0;
 const AI_FACTION = 1 - PLAYER;
 /** Çevrim içi maç: iki taraf da insan; emirler sunucudan turlar hâlinde gelir. */
 const onlineCfg = match?.online ?? null;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let entering = !reduceMotion && !duelCfg && !params.has('ses') && (!onlineCfg || !!match?.arrival);
+let arrival: Arrival | undefined;
+let onlinePause: PauseState | null = null;
+// Geçiş yalnız yeni turda oynar. Yeniden bağlanan oyuncu doğrudan maça yetişir.
+if (onlineCfg && match?.arrival) saveMatch({ ...match, arrival: false });
+
+function depart(replace = true) {
+  if (document.body.classList.contains('departing')) return;
+  document.body.classList.add('departing');
+  // Oda sahibi ayrılmadan önce karşı uç geçiş iletisini alabilsin.
+  const delay = !reduceMotion || onlineCfg?.host ? 360 : 0;
+  window.setTimeout(() => replace ? location.replace(location.pathname) : location.assign(location.pathname), delay);
+}
 
 // --- Domain ---
 const wins = match?.wins ?? [];
@@ -87,20 +102,22 @@ let speed = match?.watch ? 2 : 1;
 let paused = false;
 /** Oyuncu emirleri: izlerken (yapay zekâyla çakışmasın) ve duraklatılmışken yutulur. */
 const playerIssue = (cmd: Parameters<typeof queue.push>[0]) => {
-  if (sim.winner >= 0) return;
+  if (entering || onlinePause || sim.winner >= 0 || (onlineCfg && !onlineState.clock)) return;
   if (onlineCfg) onlineClient?.send({ t: 'cmd', c: cmd });
   else if (!spectating && !paused) queue.push(cmd, sim.tick + 1);
 };
 
 // --- Çevrim içi bağlantı ---
-const onlineState = { clock: false, peerConnected: true, desync: -1, error: '' };
+const onlineState = { started: false, clock: false, peerConnected: true, desync: -1, error: '' };
 const onlineClient: NetClient | null = onlineCfg
   ? onlineCfg.host
     ? new PeerHost({ resumeCode: onlineCfg.room })
     : new PeerGuest(onlineCfg.room, true)
   : null;
 if (onlineClient && onlineCfg && net) {
-  onlineClient.onOpen = () => onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, round: wins.length, balance: onlineCfg.balance });
+  onlineClient.onOpen = () => {
+    if (!entering) onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, round: wins.length, balance: onlineCfg.balance });
+  };
   onlineClient.onEvent = (e: OnlineEvent) => {
     if (e.t === 'next' && match) {
       if (!isActiveSeries(e.wins) || e.wins.length <= wins.length) {
@@ -108,9 +125,8 @@ if (onlineClient && onlineCfg && net) {
         renderWatch();
         return;
       }
-      saveMatch({ ...match, wins: e.wins, online: { ...onlineCfg, balance: e.balance } });
-      // Oda sahibi ayrılmadan önce karşı uç geçiş iletisini alabilsin.
-      window.setTimeout(() => location.replace(location.pathname), onlineCfg.host ? 350 : 0);
+      saveMatch({ ...match, arrival: true, wins: e.wins, online: { ...onlineCfg, balance: e.balance } });
+      depart();
       return;
     }
     if (e.t === 'waiting' && e.faction === PLAYER) hud.waitForOpponent();
@@ -119,7 +135,11 @@ if (onlineClient && onlineCfg && net) {
       for (const turn of e.history) net.receive(turn);
     }
     else if (e.t === 'turn') net.receive(e);
-    else if (e.t === 'clock') onlineState.clock = e.running;
+    else if (e.t === 'pause') onlinePause = e.state;
+    else if (e.t === 'clock') {
+      onlineState.clock = e.running;
+      if (e.running) onlineState.started = true;
+    }
     else if (e.t === 'room') onlineState.peerConnected = e.players.length === 2 && e.players.every((p) => p.connected);
     else if (e.t === 'desync') onlineState.desync = e.tick;
     else if (e.t === 'error') {
@@ -130,6 +150,7 @@ if (onlineClient && onlineCfg && net) {
       hud.retryNext('Bağlantı bekleniyor');
     }
     renderWatch();
+    renderPause();
   };
 }
 
@@ -253,15 +274,16 @@ if (net) net.onBalance = applyBalance;
 const watch = document.createElement('div');
 watch.className = 'panel watch';
 hudRoot.appendChild(watch);
+const pauseButton = '<button data-pause title="Duraklat (P)" aria-label="Duraklat">Ⅱ</button>';
 function renderWatch() {
   if (onlineCfg) return renderOnlineStatus();
   hud.spectating = spectating;
   document.body.classList.toggle('spectating', spectating);
   watch.innerHTML = spectating
-    ? `${ICONS.goz}<b>İzleme modu</b><span class="muted">iki taraf da yapay zekâ</span><span class="speeds">${[1, 2, 4, 8]
+    ? `${pauseButton}${ICONS.goz}<b>İzleme modu</b><span class="muted">iki taraf da yapay zekâ</span><span class="speeds">${[1, 2, 4, 8]
         .map((s) => `<button data-speed="${s}" class="${s === speed ? 'on' : ''}">${s}×</button>`)
         .join('')}</span><button data-toggle>Kumandayı al <kbd>İ</kbd></button>`
-    : `<button data-toggle>${ICONS.goz} Yapay zekâya bırak, izle <kbd>İ</kbd></button>${balanceButton()}`;
+    : `${pauseButton}<button data-toggle>${ICONS.goz} Yapay zekâya bırak, izle <kbd>İ</kbd></button>${balanceButton()}`;
 }
 function balanceButton() {
   const hint = balanceSummary(sim.balance);
@@ -270,6 +292,7 @@ function balanceButton() {
 watch.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('button');
   if (!b) return;
+  if (b.hasAttribute('data-pause')) return requestPause();
   if (b.hasAttribute('data-balance')) {
     const save = onlineClient ? (balance: Balance) => onlineClient.send({ t: 'balance', balance }) : applyBalance;
     return openBalance(sim.balance, true, onlineClient && !onlineClient.isHost ? undefined : save);
@@ -288,12 +311,12 @@ function renderOnlineStatus() {
       ? `<span class="bad">Senkron kaybı (${Math.floor(onlineState.desync / 20)}. sn): iki ekrandaki maç farklılaştı</span>`
       : !c.connected
         ? `<span class="warn">${c.isHost ? 'Eşleştirme servisine bağlanılıyor…' : 'Odayı kurana bağlanılıyor…'}</span>`
-        : !onlineState.peerConnected
+        : onlineState.started && !onlineState.peerConnected
           ? `<span class="warn">Rakibin bağlantısı koptu — bekleniyor</span>`
           : !onlineState.clock
-            ? `<span class="warn">Maç başlıyor…</span>`
+            ? `<span class="warn">Diğer oyuncu bekleniyor…</span>`
             : '';
-  const html = `<span class="dot ${c.connected && onlineState.clock ? 'on' : ''}"></span><b>Çevrim içi</b><span class="muted">oda ${onlineCfg!.room} · ${c.isHost ? 'kurucu' : c.connected ? `${c.ping} ms` : '—'}</span>${balanceButton()}${warn}`;
+  const html = `${pauseButton}<span class="dot ${c.connected && onlineState.clock ? 'on' : ''}"></span><b>Çevrim içi</b><span class="muted">oda ${onlineCfg!.room} · ${c.isHost ? 'kurucu' : c.connected ? `${c.ping} ms` : '—'}</span>${balanceButton()}${warn}`;
   if (html !== lastOnlineStatus) watch.innerHTML = lastOnlineStatus = html;
 }
 function toggleSpectate() {
@@ -457,8 +480,8 @@ const goMainMenu = () => {
 };
 const menu = new Menu(document.body, titleMode ? 'title' : 'pause', settings, {
   onStart: (m) => {
-    saveMatch(m);
-    location.href = location.pathname;
+    saveMatch({ ...m, arrival: true });
+    depart(false);
   },
   onResume: () => setPaused(false),
   onRestart: () => location.reload(),
@@ -480,16 +503,17 @@ if (match) {
     if (onlineClient) onlineClient.send({ t:'continue', round:wins.length, winner:sim.winner });
     else {
       saveMatch({ ...match!, wins:results, balance:sim.balance });
-      location.replace(location.pathname);
+      depart();
     }
   };
   hud.onNewMatch = onlineCfg ? null : () => {
     saveMatch({ ...match!, wins:[], balance:sim.balance });
-    location.replace(location.pathname);
+    depart();
   };
   listeners.push(e => {
     if (e.kind !== 'MacBitti') return;
     closeBalance();
+    ceasefire.close();
     if (menu.isOpen) menu.hide();
   });
 }
@@ -497,10 +521,79 @@ if (titleMode) {
   document.body.classList.add('title');
   menu.show('main');
 }
+if (entering) {
+  rts.enabled = false;
+  arrival = new Arrival(rts, compact || settings.get().quality === 'dusuk', titleMode, wins, () => {
+    entering = false;
+    arrival = undefined;
+    rts.enabled = !titleMode;
+    document.body.classList.add('arrived');
+    if (onlineClient?.connected) onlineClient.onOpen();
+  });
+}
+
+const ceasefire = document.createElement('dialog');
+ceasefire.id = 'ceasefire';
+ceasefire.setAttribute('aria-labelledby', 'ceasefire-title');
+ceasefire.innerHTML = `<h2 id="ceasefire-title">Savaş duraklatıldı</h2>
+  <p aria-live="polite"></p>
+  <button data-ready>Devam etmeye hazırım</button>
+  <button data-leave>Ana menüye dön</button>`;
+document.body.appendChild(ceasefire);
+ceasefire.oncancel = e => e.preventDefault();
+ceasefire.querySelector<HTMLButtonElement>('[data-leave]')!.onclick = goMainMenu;
+const ready = ceasefire.querySelector<HTMLButtonElement>('[data-ready]')!;
+ready.onclick = () => {
+  if (onlinePause) onlineClient?.send({ t: 'resume', round: wins.length, tick: onlinePause.tick });
+};
+function requestPause() {
+  if (titleMode || sim.winner >= 0 || entering || onlinePause) return;
+  if (!onlineClient) setPaused(!paused);
+  else if (onlineState.clock) onlineClient.send({ t: 'pause', round: wins.length });
+}
+function renderPause() {
+  if (!onlinePause || sim.winner >= 0) {
+    if (ceasefire.open) {
+      ceasefire.close();
+      rts.enabled = true;
+    }
+    return;
+  }
+  if (!ceasefire.open) {
+    closeBalance();
+    if (menu.isOpen) setPaused(false);
+    rts.enabled = false;
+    ceasefire.showModal();
+  }
+  const waiting = onlinePause.ready.includes(PLAYER);
+  const connected = onlineClient?.connected && onlineState.peerConnected;
+  ready.disabled = waiting || !connected;
+  ready.textContent = !connected ? 'Bağlantı bekleniyor…' : waiting ? 'Rakibin bekleniyor…' : 'Devam etmeye hazırım';
+  const by = onlinePause.by === PLAYER ? 'Oyunu duraklattın.' : 'Rakibin oyunu duraklattı.';
+  ceasefire.querySelector('p')!.textContent = by + (onlinePause.ready.includes(1 - PLAYER)
+    ? ' Rakibin hazır.' : ' İkiniz de hazır olunca savaş sürecek.');
+}
+
 // Esc: menü açıksa geri / devam; seçim yoksa duraklat (seçim varsa önce seçim temizlenir)
 window.addEventListener(
   'keydown',
   (e) => {
+    if (entering) {
+      e.stopImmediatePropagation();
+      if (['Escape', 'Space', 'Enter'].includes(e.code)) {
+        e.preventDefault();
+        if (!e.repeat) arrival?.finish();
+      }
+      return;
+    }
+    if (ceasefire.open) {
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]')) {
+      if (!e.repeat && (!menu.isOpen || !onlineCfg)) requestPause();
+      return;
+    }
     if (e.code !== 'Escape' && e.code !== 'F10') return;
     if (document.querySelector('.balance-dialog[open]')) return;
     if (menu.isOpen) {
@@ -534,6 +627,7 @@ if (duel) document.body.classList.add('duelmode');
 
 // --- Oyun döngüsü: sabit 20 Hz sim, değişken FPS render ---
 const STEP_MS = TICK_DT * 1000;
+let curtain = document.getElementById('curtain');
 let last = performance.now();
 let acc = 0;
 let fps = 60;
@@ -546,7 +640,7 @@ function frame(now: number) {
   last = now;
   acc += dtMs;
   let steps = 0;
-  if (sim.winner >= 0) acc = 0;
+  if (entering || sim.winner >= 0 || (onlinePause && sim.tick >= onlinePause.tick)) acc = 0;
   else if (net) {
     // Çevrim içi: yalnız turu gelmiş adımlar oynanır. Geride kalınca (sekme arka plandaydı,
     // sayfa yenilendi) birikmiş adımlar hızla oynanıp yetişilir; tur gelmezse beklenir.
@@ -579,11 +673,14 @@ function frame(now: number) {
     if (steps === maxSteps) acc = 0;
   }
   const alpha = acc / STEP_MS;
-  const dt = dtMs / 1000;
+  const dt = (onlinePause && sim.tick >= onlinePause.tick) || (paused && !net) ? 0 : dtMs / 1000;
 
   // Açılış ekranı: kamera vadinin üstünde ağır ağır döner
-  if (titleMode) rts.yaw += dt * 0.035;
-  rts.update(dt);
+  if (arrival) arrival.move(now);
+  else {
+    if (titleMode) rts.yaw += dt * 0.035;
+    rts.update(dt);
+  }
   updateHaze(rts.height);
   selection.prune();
   effects.setBudget(settings.get().quality, fps);
@@ -602,13 +699,20 @@ function frame(now: number) {
   hqRenderer.updateRally(map, PLAYER, selection.hqSelected && selection.selected.size === 0, envTime);
   markers.update(dt);
   ranges.update(selection.selected);
-  labels.update(selection.selected);
+  if (!entering) labels.update(selection.selected);
   if (pointer.moved || selection.selected.size === 0) {
     pointer.moved = false;
     const g = selection.selected.size ? selection.pickGround(pointer.x, pointer.y) : null;
     coverOverlay.show(g?.x ?? 0, g?.z ?? 0, !!g);
   }
   renderer.render(scene, rts.camera);
+  arrival?.draw(renderer);
+  if (curtain) {
+    curtain.style.opacity = '0';
+    const loading = curtain;
+    curtain = null;
+    setTimeout(() => loading.remove(), 500);
+  }
 
   fps = fps * 0.95 + (1000 / Math.max(1, dtMs)) * 0.05;
   hudTimer += dt;

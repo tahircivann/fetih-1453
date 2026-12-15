@@ -137,7 +137,7 @@ export class Menu {
     if (this.online)
       return `<nav class="panel mnav pausebox">
         <h3>Menü</h3>
-        <p class="muted mnote">Çevrim içi maçta oyun durmaz.</p>
+        <p class="muted mnote">Menü açıkken savaş sürer. İkiniz için de duraklatmak istersen oyun ekranındaki Ⅱ düğmesini kullan.</p>
         <button data-act="resume" class="primary">Oyuna dön <kbd>Esc</kbd></button>
         <button data-go="settings">${ICONS.ayar} Ayarlar</button>
         <button data-go="controls">Kontroller</button>

@@ -221,3 +221,47 @@ describe('çevrim içi sefer', () => {
     expect(room.snapshot().wins).toEqual([1]);
   });
 });
+
+describe('ortak duraklatma', () => {
+  it.each([0, 1])('oyuncu %i tek başına durdurur, iki onaydan sonra saat kaldığı yerden işler', (by) => {
+    const { room, h, g } = setupRoom();
+    room.advance(4 * TURN_MS);
+    const tick = 4 * TICKS_PER_TURN;
+    room.handle([h, g][by], { t: 'pause', round: 0 }, 4 * TURN_MS);
+    const later = TURN_MS * 600;
+    room.advance(later);
+    for (const conn of [h, g]) {
+      expect(conn.last('pause').state).toEqual({ tick, by, ready: [] });
+      expect(conn.last('clock').running).toBe(false);
+      expect(conn.all('turn')).toHaveLength(4);
+    }
+    const resume = { t: 'resume', tick, round: 0 };
+    room.handle(h, resume, later);
+    room.handle(h, resume, later);
+    room.handle(g, { ...resume, tick: 0 }, later);
+    room.handle(g, { ...resume, round: 1 }, later);
+    expect(room.isRunning).toBe(false);
+    expect(g.last('pause').state.ready).toEqual([0]);
+    room.handle(g, resume, later);
+    expect(h.last('pause').state).toBeNull();
+    expect(room.isRunning).toBe(true);
+    room.advance(later + TURN_MS);
+    expect(g.all('turn')).toHaveLength(5);
+  });
+
+  it('bağlantı kopması ve oda geri yüklemesi oyunu başlatmaz', () => {
+    const { room, h, g, jh, jg } = setupRoom();
+    room.handle(g, { t: 'pause', round: 0 }, 0);
+    room.handle(g, { t: 'resume', round: 0, tick: 0 }, 1);
+    room.detach(g, 2);
+    expect(h.last('pause').state.ready).toEqual([]);
+    const restored = Room.restore(room.snapshot());
+    for (const [conn, token] of [[h, jh.token], [g, jg.token]] as const) {
+      restored.handle(conn, { t: 'rejoin', token }, 3);
+      expect(conn.last('pause').state).toEqual({ tick: 0, by: 1, ready: [] });
+    }
+    restored.advance(1000);
+    expect(restored.isRunning).toBe(false);
+    expect(g.all('turn')).toHaveLength(0);
+  });
+});

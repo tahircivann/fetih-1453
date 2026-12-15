@@ -1,7 +1,7 @@
 import { afterBattle, type Side } from '../sim/campaign';
 import { validateBalance, type Balance } from '../sim/content/balance';
 import type { Command } from '../sim/commands';
-import { TICKS_PER_TURN, type TurnMsg } from './online';
+import { TICKS_PER_TURN, type PauseState, type TurnMsg } from './online';
 
 /**
  * Çevrim içi oda: emirleri toplar, sabit aralıklarla "tur" olarak iki oyuncuya aynı sırayla yollar (lockstep).
@@ -29,6 +29,7 @@ interface Player {
 
 export interface RoomSnapshot {
   wins?: Side[];
+  pause?: PauseState | null;
   balance?: Balance;
   changes?: [number, Balance][];
   pendingBalance?: Balance;
@@ -51,6 +52,7 @@ export class Room {
   started = false;
   turns: TurnMsg[] = [];
   private wins: Side[] = [];
+  private pause: PauseState | null = null;
   private votes = new Map<number, Side>();
   private balance: Balance = {};
   private pendingBalance?: Balance;
@@ -95,8 +97,25 @@ export class Room {
         this.onChange();
         return;
       }
+      case 'pause':
+      case 'resume': {
+        if (!this.started || !me?.ready || msg.round !== this.wins.length) return;
+        if (msg.t === 'pause') {
+          if (!this.running || this.pause) return;
+          // Gönderilmiş son turun son adımı. İki tarayıcı da tam burada durur.
+          this.pause = { by: me.faction, tick: this.turns.length * TICKS_PER_TURN, ready: [] };
+        } else {
+          if (!this.pause || this.pause.tick !== msg.tick || this.pause.ready.includes(me.faction)) return;
+          const ready = [...this.pause.ready, me.faction];
+          this.pause = ready.length === 2 ? null : { ...this.pause, ready };
+        }
+        this.broadcast({ t: 'pause', state: this.pause });
+        this.updateClock(now);
+        this.onChange();
+        return;
+      }
       case 'balance': {
-        if (me !== this.host || (this.started && !me.ready)) return;
+        if (this.pause || me !== this.host || (this.started && !me.ready)) return;
         let balance: Balance;
         try { balance = validateBalance(msg.balance); }
         catch { return conn.send({ t: 'error', reason: 'Birim ayarları geçersiz.' }); }
@@ -130,6 +149,7 @@ export class Room {
         }
         // İki oyuncu da aynı sonucu doğruladı. Oda kodu ve oturumlar korunur.
         for (const turn of this.turns) if (turn.balance) this.balance = turn.balance;
+        this.pause = null;
         this.wins = result.results;
         this.votes.clear();
         this.hashes.clear();
@@ -154,12 +174,13 @@ export class Room {
         p.conn = conn;
         p.ready = true;
         conn.send({ t: 'welcome', faction: p.faction, ticksPerTurn: TICKS_PER_TURN, history: this.turns });
+        conn.send({ t: 'pause', state: this.pause });
         this.broadcastInfo();
         this.updateClock(now);
         return;
       }
       case 'cmd': {
-        if (!this.started || !me?.ready || !msg.c || typeof msg.c !== 'object') return;
+        if (this.pause || !this.started || !me?.ready || !msg.c || typeof msg.c !== 'object') return;
         this.pending.push({ p: me.faction, c: msg.c as Command });
         return;
       }
@@ -187,6 +208,10 @@ export class Room {
     if (!p) return;
     p.conn = null;
     this.votes.delete(p.faction);
+    if (this.pause?.ready.includes(p.faction)) {
+      this.pause = { ...this.pause, ready: [] };
+      this.broadcast({ t: 'pause', state: this.pause });
+    }
     if (!this.started && p !== this.host) this.players.splice(this.players.indexOf(p), 1);
     this.broadcastInfo();
     this.updateClock(now);
@@ -221,7 +246,7 @@ export class Room {
   }
 
   private updateClock(now: number) {
-    const run = this.started && this.players.length === 2 && this.players.every((p) => p.ready && p.conn?.open);
+    const run = !this.pause && this.started && this.players.length === 2 && this.players.every((p) => p.ready && p.conn?.open);
     if (run && !this.running) {
       this.running = true;
       this.clockStart = now;
@@ -260,6 +285,7 @@ export class Room {
     return {
       balance: this.balance,
       wins: this.wins,
+      pause: this.pause,
       pendingBalance: this.pendingBalance,
       changes: this.turns.flatMap(t => t.balance ? [[t.n, t.balance] as [number, Balance]] : []),
       code: this.code,
@@ -275,6 +301,7 @@ export class Room {
     for (const p of s.players.slice(1)) r.players.push({ token: p.token, faction: p.faction, conn: null, ready: false });
     r.started = s.started;
     r.wins = s.wins ?? [];
+    if (s.pause) r.pause = { ...s.pause, ready: [] };
     r.balance = validateBalance(s.balance ?? {});
     if (s.pendingBalance) r.pendingBalance = validateBalance(s.pendingBalance);
     const filled = new Map(s.turns);
