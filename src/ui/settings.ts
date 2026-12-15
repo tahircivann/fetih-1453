@@ -1,3 +1,4 @@
+import type { Balance } from '../sim/content/balance';
 /**
  * Oyuncu ayarları: tarayıcıda (localStorage) saklanır, değişince dinleyicilere bildirilir.
  * Simülasyonu etkilemez; yalnız görüntü, kamera ve arayüz.
@@ -57,7 +58,7 @@ export interface MatchConfig {
   /** İzleme: iki taraf da yapay zekâ. */
   watch?: boolean;
   /** Çevrim içi maç: sunucudaki oda ve bu oyuncunun anahtarı (yeniden bağlanmak için). */
-  online?: { room: string; token: string; host: boolean };
+  online?: { room: string; token: string; host: boolean; balance?: Balance };
 }
 
 const SETTINGS_KEY = 'fetih.settings';

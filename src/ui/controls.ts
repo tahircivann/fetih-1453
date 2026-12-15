@@ -10,7 +10,9 @@ export const CONTROLS_HTML = `
   <div>Top seçiliyken <kbd>Sağ tık</kbd> sura: suru döv (gedik açar)</div>
   <div>Piyade seçiliyken <kbd>Sağ tık</kbd> sura: dışarıdan merdiven dayar (yakın dövüş), içeriden mevziye çıkar</div>
   <div>Yakın dövüş piyadesiyle <kbd>Sağ tık</kbd> kapıya: kapıyı zorla · <kbd>K</kbd> tüm kapıları aç / kapat · üretim panelindeki <b>Kapılar</b> düğmeleri: tek kapı (kapının sahibi)</div>
-  <div><kbd>H</kbd> dur · <kbd>R</kbd> geri çekil · <kbd>T</kbd> kayıp tamamla · <kbd>Ctrl+1–9</kbd> grup ata · <kbd>1–9</kbd> grup seç</div>
+  <div><kbd>H</kbd> dur · <kbd>R</kbd> geri çekil · <kbd>T</kbd> kayıp tamamla</div>
+  <div><b>Gruplar</b> · Boş numaraya tıkla veya <kbd>Shift + 1–9</kbd> ile seçimi kaydet. <kbd>1–9</kbd> ile grubu seç, iki kez basarak kamerayı gruba götür.</div>
+  <div>Grup düğmesine <kbd>Shift + tık</kbd> seçimi o gruba kaydeder. <kbd>Sağ tık</kbd> grubu siler. Sol listedeki takımları <kbd>Shift + tık</kbd> ile seçime ekle veya çıkar.</div>
   <div><kbd>WASD</kbd> / kenar kaydır · <kbd>Q</kbd><kbd>E</kbd> / orta tuş döndür · tekerlek zoom</div>
   <div><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd><kbd>B</kbd><kbd>N</kbd> birim üret · minimapa tıkla: kameraya git · seçim kartına çift tık: takıma git</div>
   <div><kbd>Esc</kbd> menü / duraklat · <kbd>İ</kbd> izleme modu · <kbd>F2</kbd> teknoloji · <kbd>F3</kbd> performans bilgisi · <kbd>F4</kbd> düello tablosu</div>

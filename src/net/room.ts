@@ -1,3 +1,4 @@
+import { validateBalance, type Balance } from '../sim/content/balance';
 import type { Command } from '../sim/commands';
 import { TICKS_PER_TURN, type TurnMsg } from './online';
 
@@ -26,6 +27,9 @@ interface Player {
 }
 
 export interface RoomSnapshot {
+  balance?: Balance;
+  changes?: [number, Balance][];
+  pendingBalance?: Balance;
   code: string;
   started: boolean;
   players: { token: string; faction: number }[];
@@ -44,6 +48,8 @@ export class Room {
   readonly players: Player[] = [];
   started = false;
   turns: TurnMsg[] = [];
+  private balance: Balance = {};
+  private pendingBalance?: Balance;
   private pending: TurnMsg['cmds'] = [];
   private hashes = new Map<number, number>();
   private running = false;
@@ -85,16 +91,31 @@ export class Room {
         this.onChange();
         return;
       }
+      case 'balance': {
+        if (me !== this.host) return;
+        let balance: Balance;
+        try { balance = validateBalance(msg.balance); }
+        catch { return conn.send({ t: 'error', reason: 'Birim ayarları geçersiz.' }); }
+        if (this.started) this.pendingBalance = balance;
+        else {
+          this.balance = balance;
+          this.broadcastInfo();
+        }
+        this.onChange();
+        return;
+      }
       case 'start': {
         if (me !== this.host || this.players.length < 2 || this.started) return;
         this.started = true;
-        this.broadcast({ t: 'start' });
+        this.broadcast({ t: 'start', balance: this.balance });
         this.onChange();
         return;
       }
       case 'rejoin': {
         const p = this.players.find((x) => x.token === msg.token);
         if (!p) return conn.send({ t: 'error', reason: 'Maç bulunamadı.', fatal: true });
+        if (JSON.stringify(msg.balance ?? {}) !== JSON.stringify(this.balance))
+          return conn.send({ t: 'error', reason: 'Başlangıç ayarları odayla eşleşmiyor.', fatal: true });
         if (p.conn && p.conn !== conn) p.conn.close?.();
         p.conn = conn;
         p.ready = true;
@@ -148,6 +169,10 @@ export class Room {
     let made = 0;
     while (this.turns.length < target && made < MAX_TURNS_PER_ADVANCE) {
       const turn: TurnMsg = { t: 'turn', n: this.turns.length, cmds: this.pending };
+      if (this.pendingBalance) {
+        turn.balance = this.pendingBalance;
+        this.pendingBalance = undefined;
+      }
       this.pending = [];
       this.turns.push(turn);
       this.broadcast(turn);
@@ -180,6 +205,7 @@ export class Room {
   private info() {
     return {
       t: 'room',
+      balance: this.balance,
       room: this.code,
       players: this.players.map((p) => ({ faction: p.faction, connected: !!p.conn?.open })),
       started: this.started,
@@ -197,6 +223,9 @@ export class Room {
   /** Kurucu sayfayı yenileyince oda buradan geri kurulur. */
   snapshot(): RoomSnapshot {
     return {
+      balance: this.balance,
+      pendingBalance: this.pendingBalance,
+      changes: this.turns.flatMap(t => t.balance ? [[t.n, t.balance] as [number, Balance]] : []),
       code: this.code,
       started: this.started,
       players: this.players.map((p) => ({ token: p.token, faction: p.faction })),
@@ -209,8 +238,11 @@ export class Room {
     const r = new Room(s.code, s.players[0].faction, s.players[0].token);
     for (const p of s.players.slice(1)) r.players.push({ token: p.token, faction: p.faction, conn: null, ready: false });
     r.started = s.started;
+    r.balance = validateBalance(s.balance ?? {});
+    if (s.pendingBalance) r.pendingBalance = validateBalance(s.pendingBalance);
     const filled = new Map(s.turns);
     for (let n = 0; n < s.turnCount; n++) r.turns.push({ t: 'turn', n, cmds: filled.get(n) ?? [] });
+    for (const [n, balance] of s.changes ?? []) r.turns[n].balance = validateBalance(balance);
     return r;
   }
 }

@@ -1,4 +1,4 @@
-import { popCost, squadPop, UNIT_TYPES, type Cost, type UnitTypeId } from '../content/units';
+import { popCost, squadPop, UNIT_TYPES, type Cost, type UnitType, type UnitTypeId } from '../content/units';
 import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import type { GameMap, PointKind } from '../map';
@@ -52,6 +52,7 @@ export const TRADE_PRICE_STEP = 1.15;
 export const TRADE_PRICE_DECAY = 0.01;
 
 export interface QueueItem {
+  type: UnitType;
   unitType: UnitTypeId;
   remaining: number;
 }
@@ -77,6 +78,7 @@ export interface FactionState {
  * ve üs başına üretim kuyruğu.
  */
 export class EconomySystem {
+  unitTypes: Record<UnitTypeId, UnitType> = UNIT_TYPES;
   /** Teknoloji üretim hızı çarpanı (simülasyon bağlar). */
   buildMul: (faction: number) => number = () => 1;
   readonly factions: FactionState[] = [0, 1].map(() => ({
@@ -101,7 +103,7 @@ export class EconomySystem {
       for (const e of s.members) if (world.alive[e]) alive++;
       n += squadPop(s.type, alive);
     }
-    for (const q of this.factions[faction].queue) n += popCost(UNIT_TYPES[q.unitType]);
+    for (const q of this.factions[faction].queue) n += popCost(q.type);
     return n;
   }
 
@@ -126,7 +128,7 @@ export class EconomySystem {
 
   /** Üretim talebi; reddedilirse nedenini döndürür. */
   produce(world: World, squads: Squad[], faction: number, unitType: string): string | null {
-    const type = (UNIT_TYPES as Record<string, (typeof UNIT_TYPES)[UnitTypeId]>)[unitType];
+    const type = this.unitTypes[unitType as UnitTypeId];
     if (!type || type.faction !== faction) return 'geçersiz birim';
     const f = this.factions[faction];
     if (f.queue.length >= MAX_QUEUE) return 'kuyruk dolu';
@@ -138,7 +140,7 @@ export class EconomySystem {
     r.asker -= type.cost.asker;
     r.akce -= type.cost.akce;
     r.barut -= type.cost.barut;
-    f.queue.push({ unitType: unitType as UnitTypeId, remaining: type.buildTicks });
+    f.queue.push({ type, unitType: unitType as UnitTypeId, remaining: type.buildTicks });
     return null;
   }
 
@@ -151,7 +153,7 @@ export class EconomySystem {
     if (!f) return false;
     for (let i = f.queue.length - 1; i >= 0; i--) {
       if (f.queue[i].unitType !== unitType) continue;
-      const cost = UNIT_TYPES[f.queue[i].unitType].cost;
+      const cost = f.queue[i].type.cost;
       f.queue.splice(i, 1);
       f.resources.asker += cost.asker;
       f.resources.akce += cost.akce;
@@ -168,7 +170,7 @@ export class EconomySystem {
     hq: HeadquartersSystem,
     tick: number,
     events: DomainEvent[],
-    spawn: (faction: number, unitType: UnitTypeId) => Squad,
+    spawn: (faction: number, unitType: UnitTypeId, type: UnitType) => Squad,
   ) {
     if (tick % 20 === 0) this.collectIncome(world, squads, territory, hq);
     for (let faction = 0; faction < 2; faction++) {
@@ -178,7 +180,7 @@ export class EconomySystem {
       q[0].remaining -= (1 + this.buildBonus(f)) * this.buildMul(faction);
       if (q[0].remaining <= 0) {
         const item = q.shift()!;
-        const squad = spawn(faction, item.unitType);
+        const squad = spawn(faction, item.unitType, item.type);
         events.push({ kind: 'UretimTamamlandi', tick, faction, squadId: squad.id });
       }
     }

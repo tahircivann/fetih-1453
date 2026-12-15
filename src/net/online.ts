@@ -1,3 +1,4 @@
+import type { Balance } from '../sim/content/balance';
 import type { Command } from '../sim/commands';
 import type { CommandSource } from '../sim/ports';
 
@@ -8,6 +9,7 @@ export const HASH_EVERY = 100;
 
 export interface TurnMsg {
   t: 'turn';
+  balance?: Balance;
   n: number;
   cmds: { p: number; c: Command }[];
 }
@@ -18,12 +20,13 @@ export interface TurnMsg {
  * Emirler gönderen oyuncunun tarafına göre süzülür: kimse rakibin takımına emir veremez.
  */
 export class NetCommandQueue implements CommandSource {
-  private turns: TurnMsg['cmds'][] = [];
+  private turns: TurnMsg[] = [];
+  onBalance: (balance: Balance) => void = () => {};
 
   constructor(private factionOf: (squadId: number) => number) {}
 
   receive(turn: TurnMsg) {
-    this.turns[turn.n] = turn.cmds;
+    this.turns[turn.n] = turn;
   }
 
   /** Alınmış ardışık tur sayısı. */
@@ -45,8 +48,10 @@ export class NetCommandQueue implements CommandSource {
 
   drain(tick: number): Command[] {
     if ((tick - 1) % TICKS_PER_TURN !== 0) return [];
-    const cmds = this.turns[(tick - 1) / TICKS_PER_TURN];
-    if (!cmds) return [];
+    const turn = this.turns[(tick - 1) / TICKS_PER_TURN];
+    if (!turn) return [];
+    if (turn.balance) this.onBalance(turn.balance);
+    const cmds = turn.cmds;
     const out: Command[] = [];
     for (const { p, c } of cmds) {
       const s = sanitize(c, p, this.factionOf);
@@ -69,8 +74,8 @@ function sanitize(c: Command, p: number, factionOf: (id: number) => number): Com
 
 export type OnlineEvent =
   | { t: 'joined'; room: string; token: string; faction: number; host: boolean }
-  | { t: 'room'; room: string; players: { faction: number; connected: boolean }[]; started: boolean }
-  | { t: 'start' }
+  | { t: 'room'; balance: Balance; room: string; players: { faction: number; connected: boolean }[]; started: boolean }
+  | { t: 'start'; balance: Balance }
   | { t: 'welcome'; faction: number; ticksPerTurn: number; history: TurnMsg[] }
   | TurnMsg
   | { t: 'clock'; running: boolean }

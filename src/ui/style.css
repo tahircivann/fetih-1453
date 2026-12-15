@@ -908,3 +908,34 @@ body.duelmode #hud .logbtn { display: none; }
 .rank:empty { display: none; }
 .abtn { position: relative; }
 .abtn .rank { position: absolute; top: -4px; background: #281e10; padding: 1px 2px; border-radius: 3px; }
+
+/* Takım grupları, ordu listesinin yanında. */
+#hud .groups {
+  display: flex; align-items: center; gap: 4px; padding: 5px;
+  left: 74px; bottom: calc((var(--dock-h) + 24px) * var(--ui));
+  scale: var(--ui); transform-origin: bottom left; pointer-events: auto;
+  color: var(--gold); font: 600 14px var(--serif); text-align: center;
+}
+.groups span { padding: 0 6px; }
+.groups small { display: block; font: 600 11px/1.2 system-ui, sans-serif; color: var(--muted); }
+.groups button {
+  cursor: pointer; border: 1px dashed #826941; border-radius: 3px;
+  background: #160f09a6; color: var(--text); font: 600 16px var(--serif);
+  width: 36px; height: 38px; padding: 0;
+}
+.groups button.saved { border: 1px solid var(--gold-dim); background: #49351f; }
+.groups .saved small { color: var(--gold); }
+.groups button[aria-pressed="true"] { border-color: #ffe09a; background: var(--gold); color: var(--ink); }
+.groups button[aria-pressed="true"] small { color: inherit; }
+.groups button:disabled { opacity: 0.45; cursor: default; }
+.groups button:enabled:hover, .groups button:focus-visible { outline: 1px solid var(--gold); outline-offset: 1px; }
+body.spectating #hud .groups { display: none; }
+#hud .help { max-height: 90vh; overflow-y: auto; }
+@media (max-width: 900px) {
+  #hud .army {
+    top: calc(76px * var(--ui)); transform: none;
+    max-height: max(48px, calc(100vh - 110px - 305px * var(--ui)));
+  }
+  #hud .groups { top: calc(76px * var(--ui)); bottom: auto; transform-origin: top left; gap: 2px; }
+  .groups button { width: 30px; }
+}

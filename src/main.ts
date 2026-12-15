@@ -1,3 +1,5 @@
+import { balanceSummary, openBalance, syncBalance } from './ui/balancePanel';
+import type { Balance } from './sim/content/balance';
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
 import * as THREE from 'three';
@@ -68,6 +70,7 @@ const sim: Simulation = duelCfg
   : new Simulation(sourceMap, net ?? queue, { publish: (e) => listeners.forEach((l) => l(e)) });
 
 const duel = duelCfg ? setupDuel(sim, queue, duelCfg) : null;
+if (onlineCfg?.balance) sim.setBalance(onlineCfg.balance);
 if (!duel) setupStandardMatch(sim);
 if (match && !match.watch && !onlineCfg) sim.economy.factions[AI_FACTION].incomeMul = DIFFICULTIES[match.difficulty].incomeMul;
 const ai = new SimpleAi(sim, AI_FACTION, (cmd) => queue.push(cmd, sim.tick + 1));
@@ -90,7 +93,7 @@ const onlineClient: NetClient | null = onlineCfg
     : new PeerGuest(onlineCfg.room, true)
   : null;
 if (onlineClient && onlineCfg && net) {
-  onlineClient.onOpen = () => onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token });
+  onlineClient.onOpen = () => onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, balance: onlineCfg.balance });
   onlineClient.onEvent = (e: OnlineEvent) => {
     if (e.t === 'welcome') e.history.forEach((t) => net.receive(t));
     else if (e.t === 'turn') net.receive(e);
@@ -207,6 +210,14 @@ const hud = new Hud(
   (good) => playerIssue({ kind: 'trade', faction: PLAYER, good }),
   (unitType) => playerIssue({ kind: 'cancelProduce', faction: PLAYER, unitType }),
 );
+function applyBalance(balance: Balance) {
+  sim.setBalance(balance);
+  hud.refreshBalance();
+  syncBalance(sim.balance);
+  renderWatch();
+}
+if (net) net.onBalance = applyBalance;
+
 // İzleme paneli: kumandayı yapay zekâya bırak / geri al, hız
 const watch = document.createElement('div');
 watch.className = 'panel watch';
@@ -219,16 +230,25 @@ function renderWatch() {
     ? `${ICONS.goz}<b>İzleme modu</b><span class="muted">iki taraf da yapay zekâ</span><span class="speeds">${[1, 2, 4, 8]
         .map((s) => `<button data-speed="${s}" class="${s === speed ? 'on' : ''}">${s}×</button>`)
         .join('')}</span><button data-toggle>Kumandayı al <kbd>İ</kbd></button>`
-    : `<button data-toggle>${ICONS.goz} Yapay zekâya bırak, izle <kbd>İ</kbd></button>`;
+    : `<button data-toggle>${ICONS.goz} Yapay zekâya bırak, izle <kbd>İ</kbd></button>${balanceButton()}`;
+}
+function balanceButton() {
+  const hint = balanceSummary(sim.balance);
+  return `<button data-balance title="${hint}">Birim dengesi${Object.keys(sim.balance).length ? ' ◆' : ''}</button>`;
 }
 watch.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('button');
   if (!b) return;
+  if (b.hasAttribute('data-balance')) {
+    const save = onlineClient ? (balance: Balance) => onlineClient.send({ t: 'balance', balance }) : applyBalance;
+    return openBalance(sim.balance, true, onlineClient && !onlineClient.isHost ? undefined : save);
+  }
   if (b.dataset.speed) speed = Number(b.dataset.speed);
   if (b.hasAttribute('data-toggle')) toggleSpectate();
   renderWatch();
 });
 /** Çevrim içi durum paneli: oda, ping, rakibin bağlantısı, senkron uyarısı. */
+let lastOnlineStatus = '';
 function renderOnlineStatus() {
   const c = onlineClient!;
   const warn = onlineState.error
@@ -242,7 +262,8 @@ function renderOnlineStatus() {
           : !onlineState.clock
             ? `<span class="warn">Maç başlıyor…</span>`
             : '';
-  watch.innerHTML = `<span class="dot ${c.connected && onlineState.clock ? 'on' : ''}"></span><b>Çevrim içi</b><span class="muted">oda ${onlineCfg!.room} · ${c.isHost ? 'kurucu' : c.connected ? `${c.ping} ms` : '—'}</span>${warn}`;
+  const html = `<span class="dot ${c.connected && onlineState.clock ? 'on' : ''}"></span><b>Çevrim içi</b><span class="muted">oda ${onlineCfg!.room} · ${c.isHost ? 'kurucu' : c.connected ? `${c.ping} ms` : '—'}</span>${balanceButton()}${warn}`;
+  if (html !== lastOnlineStatus) watch.innerHTML = lastOnlineStatus = html;
 }
 function toggleSpectate() {
   if (titleMode || onlineCfg) return;
@@ -318,30 +339,30 @@ const selection: SelectionController = new SelectionController(
       markers.spawn((f.minX + f.maxX) / 2, f.minZ - 0.5, 0, 0, '#e2463a');
     },
     onRally: (x, z) => markers.spawn(x, z, 0, 0, '#f2c867'),
-    onSelectionChanged: (): void => hud.updateSelection(selection.selected, selection.hqSelected),
+    onSelectionChanged: refreshSelection,
+    canUseGroups: () => !spectating && !paused && sim.winner < 0,
+    onGroupFocus: focusSquads,
   },
   PLAYER,
   walls.pickables,
   hqRenderer.building(PLAYER),
 );
 hud.onRallyClear = () => playerIssue({ kind: 'rally', faction: PLAYER, x: 0, z: 0, clear: true });
-hud.onSelect = (id, remove) => {
-  selection.hqSelected = false;
-  if (remove) selection.selected.delete(id);
-  else {
-    selection.selected.clear();
-    selection.selected.add(id);
-  }
-  hud.updateSelection(selection.selected);
-};
-hud.onFocus = (id) => {
-  const alive = sim.squads[id].members.filter((e) => sim.world.alive[e]);
+function refreshSelection() {
+  hud.updateSelection(selection.selected, selection.hqSelected);
+  hud.updateGroups(selection.selected, selection.controlGroups);
+}
+function focusSquads(ids: readonly number[]) {
+  const alive = ids.flatMap(id => sim.squads[id].members.filter(e => sim.world.alive[e]));
   if (!alive.length) return;
   const x = alive.reduce((a, e) => a + sim.world.posX[e], 0) / alive.length;
   const z = alive.reduce((a, e) => a + sim.world.posZ[e], 0) / alive.length;
   rts.lookAt(x, z);
-};
-hud.updateSelection(selection.selected);
+}
+hud.onSelect = (id, toggle) => selection.selectCard(id, toggle);
+hud.onGroup = (slot, action) => selection.useGroup(slot, action);
+hud.onFocus = id => focusSquads([id]);
+refreshSelection();
 const ranges = new RangeIndicator(sim, units);
 scene.add(ranges.group);
 const labels = new SquadLabels(document.getElementById('labels')!, sim, units, rts.camera);
@@ -411,6 +432,7 @@ window.addEventListener(
   'keydown',
   (e) => {
     if (e.code !== 'Escape' && e.code !== 'F10') return;
+    if (document.querySelector('.balance-dialog[open]')) return;
     if (menu.isOpen) {
       menu.back();
       e.stopImmediatePropagation();

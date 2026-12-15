@@ -1,3 +1,5 @@
+import { balanceSummary, openBalance, closeBalance, syncBalance } from './balancePanel';
+import { validateBalance, type Balance } from '../sim/content/balance';
 import type { NetClient, OnlineEvent } from '../net/online';
 import { PeerGuest, PeerHost } from '../net/peer';
 import { CONTROLS_HTML } from './controls';
@@ -38,6 +40,8 @@ export class Menu {
   /** Çevrim içi lobi: menüde açılan bağlantı ve oda durumu. */
   private client: NetClient | null = null;
   private busy = false;
+  private preset: Balance = {};
+  private roomBalance: Balance = {};
   private lobby: {
     room?: string;
     token?: string;
@@ -210,6 +214,7 @@ export class Menu {
         ${offline}${err}
         <h4>Oda kur</h4>
         <div class="field"><label>Senin tarafın</label><span class="seg">${sides}</span><button data-act="create" class="primary">Oda kur</button></div>
+        <div class="field"><label>Birim dengesi</label><span>${balanceSummary(this.preset)}</span><button data-act="balance" ${this.busy ? 'disabled' : ''}>Ayarla</button></div>
         <h4>Arkadaşının odasına katıl</h4>
         <div class="field"><label>Oda kodu</label><input class="code" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false"><button data-act="join" class="primary">Katıl</button></div>
         <p class="muted mnote">Odayı kuran, oyunun adresini ve oda kodunu arkadaşına gönderir; arkadaşı adresi açıp kodla katılır.
@@ -230,9 +235,11 @@ export class Menu {
         <div class="roomcode">${L.room}</div>
         ${
           L.host
-            ? `<p class="center">Abine bu adresi ve kodu gönder:<br><span class="link">${location.origin}</span> <button data-act="copy">Kopyala</button></p>`
+            ? `<p class="center">Abine bu adresi ve kodu gönder:<br><span class="link">${location.origin}${location.pathname}</span> <button data-act="copy">Kopyala</button></p>`
             : ''
         }
+        <div class="field"><label>Birim dengesi</label><span>${balanceSummary(this.roomBalance)}</span><button data-act="balance">${L.host ? 'Ayarla' : 'İncele'}</button></div>
+        <p class="muted">Kurucu maç sırasında yeni üretimlerin ayarlarını değiştirebilir. İki taraf da değişiklikleri görür.</p>
         <div class="pslots">${slot(0)}${slot(1)}</div>
         <div class="actions"><button data-act="leave">Odadan çık</button>${
           L.host
@@ -253,8 +260,14 @@ export class Menu {
       if (e.t === 'joined') {
         Object.assign(L, { room: e.room, token: e.token, faction: e.faction, host: e.host, error: '' });
         this.busy = false;
-      } else if (e.t === 'room') L.players = e.players;
-      else if (e.t === 'error') {
+        if (e.host) c.send({ t: 'balance', balance: this.preset });
+      } else if (e.t === 'room') {
+        L.players = e.players;
+        try {
+          this.roomBalance = validateBalance(e.balance);
+          syncBalance(this.roomBalance);
+        } catch { L.error = 'Oda ayarları geçersiz. İkiniz de oyunu yenileyin.'; }
+      } else if (e.t === 'error') {
         L.error = e.reason;
         this.busy = false;
         if (!L.room) {
@@ -262,6 +275,7 @@ export class Menu {
           this.client = null;
         }
       } else if (e.t === 'closed' && L.room) {
+        if (!L.host) closeBalance();
         L.error = L.host ? 'Rakibin bağlantısı koptu.' : 'Odayı kuranla bağlantı koptu.';
         if (!L.host) {
           c.close();
@@ -269,8 +283,12 @@ export class Menu {
           Object.assign(L, { room: undefined, token: undefined, players: [] });
         }
       } else if (e.t === 'start' && L.room && L.token && L.faction !== undefined) {
-        this.actions.onStart({ faction: L.faction, difficulty: 'normal', online: { room: L.room, token: L.token, host: !!L.host } });
-        return;
+        closeBalance();
+        try {
+          const balance = validateBalance(e.balance);
+          this.actions.onStart({ faction: L.faction, difficulty: 'normal', online: { room: L.room, token: L.token, host: !!L.host, balance } });
+          return;
+        } catch { L.error = 'Oda ayarları yüklenemedi. İkiniz de oyunu yenileyin.'; }
       }
       if (this.open && this.screen === 'online') this.render();
     };
@@ -322,6 +340,14 @@ export class Menu {
         return this.actions.onRestart();
       case 'mainmenu':
         return this.actions.onMainMenu();
+      case 'balance': {
+        const room = this.lobby.room;
+        return openBalance(room ? this.roomBalance : this.preset, false, room && !this.lobby.host ? undefined : balance => {
+          this.preset = balance;
+          if (room) this.client?.send({ t: 'balance', balance });
+          else this.render();
+        });
+      }
       case 'create':
         this.lobby.error = '';
         return this.attach(new PeerHost({ faction: this.faction }));
@@ -339,7 +365,7 @@ export class Menu {
       case 'begin':
         return this.client?.send({ t: 'start' });
       case 'copy':
-        void navigator.clipboard?.writeText(`${location.origin}  (oda kodu: ${this.lobby.room})`);
+        void navigator.clipboard?.writeText(`${location.origin}${location.pathname}  (oda kodu: ${this.lobby.room})`);
         b.textContent = 'Kopyalandı';
         return;
       case 'leave':

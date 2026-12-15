@@ -14,6 +14,8 @@ export interface InputCallbacks {
   /** Toplanma noktası kondu (işaretçi için). */
   onRally?(x: number, z: number): void;
   onSelectionChanged(): void;
+  canUseGroups?(): boolean;
+  onGroupFocus?(ids: readonly number[]): void;
 }
 
 const DRAG_PIXELS = 6;
@@ -27,7 +29,13 @@ const SQUAD_SPACING = 8;
  */
 export class SelectionController {
   readonly selected = new Set<number>();
-  private groups = new Map<number, number[]>();
+  private groups = new Map<number, Set<number>>();
+  private lastRecall: { slot: number; t: number } | null = null;
+
+  get controlGroups(): ReadonlyMap<number, ReadonlySet<number>> {
+    return this.groups;
+  }
+
   private raycaster = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
   private v = new THREE.Vector3();
@@ -166,6 +174,7 @@ export class SelectionController {
 
   private onUp(e: PointerEvent) {
     if (e.button === 0 && this.leftStart) {
+      this.lastRecall = null;
       if (!e.shiftKey) this.selected.clear();
       if (this.dragging) {
         this.selectInBox(this.leftStart.x, this.leftStart.y, e.clientX, e.clientY);
@@ -177,11 +186,11 @@ export class SelectionController {
         this.hqSelected = hit < 0 && this.selected.size === 0 && this.hqAt(e.clientX, e.clientY);
         const now = performance.now();
         const prev = this.lastClick;
-        if (hit >= 0 && prev && now - prev.t < DOUBLE_CLICK_MS && this.sim.squads[prev.id].type.id === this.sim.squads[hit].type.id) {
+        if (!e.shiftKey && hit >= 0 && prev && now - prev.t < DOUBLE_CLICK_MS && this.sim.squads[prev.id].type.id === this.sim.squads[hit].type.id) {
           this.selectSameTypeOnScreen(this.sim.squads[hit].type.id);
           this.lastClick = null;
         } else {
-          this.lastClick = hit >= 0 ? { id: hit, t: now } : null;
+          this.lastClick = !e.shiftKey && hit >= 0 ? { id: hit, t: now } : null;
         }
       }
       this.box.style.display = 'none';
@@ -246,14 +255,61 @@ export class SelectionController {
     return best;
   }
 
-  /** Seçimden yok olmuş takımları çıkarır. */
+  selectCard(id: number, toggle: boolean) {
+    if (!this.ownSquad(id)) return;
+    this.hqSelected = false;
+    if (!toggle) this.selected.clear();
+    if (this.selected.has(id)) this.selected.delete(id);
+    else this.selected.add(id);
+    this.lastRecall = null;
+    this.cb.onSelectionChanged();
+  }
+
+  /** Gruplar o anki seçimin bağımsız kopyalarıdır. Bir takım birden çok grupta olabilir. */
+  useGroup(slot: number, action: 'save' | 'recall' | 'clear') {
+    if (this.cb.canUseGroups?.() === false) return;
+    if (!Number.isInteger(slot) || slot < 1 || slot > 9) return;
+    const previous = this.lastRecall;
+    this.lastRecall = null;
+    if (action === 'clear') {
+      if (!this.groups.delete(slot)) return;
+    } else if (action === 'save') {
+      const members = new Set([...this.selected].filter(id => this.ownSquad(id)));
+      if (!members.size) return;
+      this.groups.set(slot, members);
+    } else {
+      const members = this.groups.get(slot);
+      if (!members) return;
+      const ids = [...members].filter(id => this.ownSquad(id));
+      if (!ids.length) return;
+      this.hqSelected = false;
+      this.lastClick = null;
+      this.selected.clear();
+      for (const id of ids) this.selected.add(id);
+      const t = performance.now();
+      if (previous?.slot === slot && t - previous.t < DOUBLE_CLICK_MS) this.cb.onGroupFocus?.(ids);
+      else this.lastRecall = { slot, t };
+    }
+    this.cb.onSelectionChanged();
+  }
+
+  /** Kaybedilen takımları seçimden ve kayıtlı gruplardan çıkarır. */
   prune() {
     let changed = false;
     for (const id of this.selected) {
-      if (this.sim.squads[id].destroyed) {
+      if (!this.ownSquad(id)) {
         this.selected.delete(id);
         changed = true;
       }
+    }
+    for (const [slot, members] of this.groups) {
+      for (const id of members) {
+        if (!this.ownSquad(id)) {
+          members.delete(id);
+          changed = true;
+        }
+      }
+      if (!members.size) this.groups.delete(slot);
     }
     if (changed) this.cb.onSelectionChanged();
   }
@@ -349,18 +405,13 @@ export class SelectionController {
   }
 
   private onKey(e: KeyboardEvent) {
-    const digit = /^Digit([1-9])$/.exec(e.code);
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (digit) {
-      const n = Number(digit[1]);
-      if (e.ctrlKey || e.metaKey) {
-        this.groups.set(n, [...this.selected]);
-        e.preventDefault();
-      } else if (this.groups.has(n)) {
-        this.selected.clear();
-        for (const id of this.groups.get(n)!) this.selected.add(id);
-        this.hqSelected = false;
-      }
-      this.cb.onSelectionChanged();
+      if (e.defaultPrevented || e.altKey || e.repeat || e.isComposing) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.isContentEditable || target?.matches?.('input, textarea, select')) return;
+      e.preventDefault();
+      this.useGroup(Number(digit[1]), e.shiftKey || e.ctrlKey || e.metaKey ? 'save' : 'recall');
     } else if (e.code === 'KeyK') {
       // Kapıyı aç / kapat (ana kapı ve poterneler birlikte; yalnızca sahibi)
       const gate = this.sim.rampart.standingGates(this.playerFaction)[0];
@@ -370,6 +421,7 @@ export class SelectionController {
     } else if (e.code === 'KeyH' && this.selected.size) {
       this.cb.issue({ kind: 'stop', squadIds: [...this.selected] });
     } else if (e.code === 'Escape') {
+      this.lastRecall = null;
       this.selected.clear();
       this.hqSelected = false;
       this.cb.onSelectionChanged();

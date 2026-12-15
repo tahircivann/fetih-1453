@@ -52,6 +52,7 @@ export class Hud {
   private toasts: HTMLDivElement;
   private sel: HTMLDivElement;
   private army: HTMLDivElement;
+  private groupBar: HTMLDivElement;
   private log: HTMLDivElement;
   private prod: HTMLDivElement;
   private techPanel: HTMLDivElement;
@@ -81,8 +82,9 @@ export class Hud {
   onGate: (wallId: number, open: boolean) => void = () => {};
   /** Kapı düğmeleri (batıdan doğuya). */
   private gateBtns: { id: number; el: HTMLButtonElement }[] = [];
-  /** Seçim kartına tıklama: yalnız o takımı seç (shift: seçimden çıkar). */
-  onSelect: (squadId: number, remove: boolean) => void = () => {};
+  /** Shift ile tıklama takımı seçime ekler veya seçimden çıkarır. */
+  onSelect: (squadId: number, toggle: boolean) => void = () => {};
+  onGroup: (slot: number, action: 'save' | 'recall' | 'clear') => void = () => {};
   /** Merkez kartındaki "Noktayı kaldır". */
   onRallyClear: () => void = () => {};
   /** Seçim kartına çift tıklama: kamerayı takıma götür. */
@@ -112,23 +114,22 @@ export class Hud {
       <div class="toasts"></div>
       <div class="panel log hidden"><h3>Olaylar<button class="logx" title="Kapat (L)">×</button></h3><div class="lines"></div></div>
       <div class="panel army"></div>
+      <div class="panel groups hidden" role="group" aria-label="Takım grupları">
+        <span>Gruplar<small>+ Kaydet</small></span>
+        ${Array.from({ length: 9 }, (_, i) => `<button type="button" data-slot="${i+1}">${i+1}<small>+</small></button>`).join('')}
+      </div>
       <div class="panel sel none"></div>
       <div class="panel prod${this.playerUnits.length > 5 ? ' wide' : ''}">
         <h3>Üretim<button class="techbtn" title="Teknoloji (F2)">Teknoloji<span class="tstate"></span><kbd>F2</kbd></button><button class="techbtn mbtn" title="Düello tablosu (F4)">Anti<kbd>F4</kbd></button><span class="helpkey" title="Kontroller"><kbd>F1</kbd></span></h3>
         <div class="cards" style="grid-template-columns: repeat(${this.playerUnits.length}, 1fr)">${this.playerUnits
           .map((id, i) => {
-            const u = UNIT_TYPES[id];
-            const costs =
-              RES.filter((k) => u.cost[k] > 0)
-                .map((k) => `<span class="c" data-res="${k}" title="${RES_NAMES[k]}">${ICONS[k]}${u.cost[k]}</span>`)
-                .join('') +
-              // Topçu nüfusta askerinden fazla yer tutar: kartta ayrıca gösterilir
-              (popCost(u) !== u.size ? `<span class="c npop" title="Nüfusta kapladığı yer">${ICONS.nufus}${popCost(u)}</span>` : '');
+            const u = this.sim.unitTypes[id];
+            const costs = this.costsHtml(id);
             return `<button class="card" data-unit="${id}">
               <kbd>${HOTKEYS[i]}</kbd><span class="qn" title="İptal et, kaynaklar geri gelir (ya da kartta sağ tık)"></span><span class="qbar"><i></i></span>${unitIcon(id)}<span class="nm">${u.name}</span><span class="costs">${costs}</span></button>`;
           })
           .join('')}</div>
-        ${this.playerUnits.map((id) => `<div class="utip" data-unit="${id}">${unitInfoHtml(id)}</div>`).join('')}
+        ${this.playerUnits.map((id) => `<div class="utip" data-unit="${id}">${unitInfoHtml(id, this.sim.unitTypes[id], !!Object.keys(this.sim.balance).length)}</div>`).join('')}
         <style>${this.playerUnits.map((id) => `.prod:has(.card[data-unit="${id}"]:hover) .utip[data-unit="${id}"]`).join(',')} { display: block; }</style>
         <div class="market" title="Pazar: ${TRADE_LOT} akçe ver, asker ya da barut al. Her alım o malın fiyatını artırır; fiyat zamanla düşer.">
           <span class="mlabel">Pazar</span>
@@ -142,7 +143,7 @@ export class Hud {
       </div>
       <div class="panel matchups hidden">
         <h3>Düello tablosu<button class="mclose" title="Kapat (F4)">×</button></h3>
-        <div class="duelboard"></div>
+        <p class="bal-note warn ${Object.keys(this.sim.balance).length ? '' : 'hidden'}">Bu tablo standart birim değerlerine göre hesaplandı.</p><div class="duelboard"></div>
       </div>
       <div class="panel tech hidden">
         <h3>Teknoloji<button class="tclose" title="Kapat (F2)">×</button></h3>
@@ -165,6 +166,18 @@ export class Hud {
     this.toasts = root.querySelector('.toasts')!;
     this.sel = root.querySelector('.sel')!;
     this.army = root.querySelector('.army')!;
+    this.groupBar = root.querySelector('.groups')!;
+    this.groupBar.querySelectorAll('button').forEach(button => {
+      const slot = Number(button.dataset.slot);
+      button.addEventListener('click', e => {
+        const save = e.shiftKey || !button.classList.contains('saved');
+        this.onGroup(slot, save ? 'save' : 'recall');
+      });
+      button.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        this.onGroup(slot, 'clear');
+      });
+    });
     this.log = root.querySelector('.log .lines')!;
     this.prod = root.querySelector('.prod')!;
     this.techPanel = root.querySelector('.tech')!;
@@ -294,6 +307,23 @@ export class Hud {
 
   private squadName(id: number) {
     return this.sim.squads[id]?.name ?? '?';
+  }
+
+  private costsHtml(id: UnitTypeId) {
+    const u = this.sim.unitTypes[id];
+    return RES.filter(k => u.cost[k] > 0)
+      .map(k => `<span class="c" data-res="${k}" title="${RES_NAMES[k]}">${ICONS[k]}${u.cost[k]}</span>`).join('')
+      + (popCost(u) !== u.size ? `<span class="c npop" title="Nüfusta kapladığı yer">${ICONS.nufus}${popCost(u)}</span>` : '');
+  }
+
+  refreshBalance() {
+    const custom = !!Object.keys(this.sim.balance).length;
+    this.matchups.querySelector('.bal-note')!.classList.toggle('hidden', !custom);
+    for (const id of this.playerUnits) {
+      this.prod.querySelector(`.card[data-unit="${id}"] .costs`)!.innerHTML = this.costsHtml(id);
+      this.prod.querySelector(`.utip[data-unit="${id}"]`)!.innerHTML = unitInfoHtml(id, this.sim.unitTypes[id], custom);
+    }
+    this.toast('<span>Yeni üretimler için birim dengesi güncellendi.</span>', 'tech');
   }
 
   /** Ekranın üst ortasında birkaç saniyelik duyuru. */
@@ -481,7 +511,7 @@ export class Hud {
    */
   private showNeed(card: HTMLElement, id: UnitTypeId) {
     const f = this.sim.economy.factions[this.player];
-    const u = UNIT_TYPES[id];
+    const u = this.sim.unitTypes[id];
     const rows = RES.filter((k) => f.resources[k] < u.cost[k]).map((k) => {
       const miss = Math.ceil(u.cost[k] - f.resources[k]);
       const inc = f.income[k];
@@ -637,13 +667,13 @@ export class Hud {
       const nTxt = n > 0 ? String(n) : '';
       if (qn.textContent !== nTxt) qn.textContent = nTxt;
       const building = head?.unitType === id;
-      const pct = building ? (1 - head.remaining / UNIT_TYPES[id].buildTicks) * 100 : 0;
+      const pct = building ? (1 - head.remaining / head.type.buildTicks) * 100 : 0;
       (b.querySelector('.qbar i') as HTMLElement).style.width = `${pct}%`;
       b.classList.toggle('queued', n > 0);
       b.classList.toggle('building', building);
     });
     this.prod.querySelectorAll('.card').forEach((b) => {
-      const u = UNIT_TYPES[(b as HTMLButtonElement).dataset.unit as UnitTypeId];
+      const u = this.sim.unitTypes[(b as HTMLButtonElement).dataset.unit as UnitTypeId];
       let ok = true;
       b.querySelectorAll('.c').forEach((c) => {
         const k = (c as HTMLElement).dataset.res as (typeof RES)[number];
@@ -877,6 +907,24 @@ export class Hud {
       clearTimeout(this.freshTimer);
       this.freshTimer = window.setTimeout(() => this.sel.classList.remove('fresh'), 500);
     }
+  }
+
+  updateGroups(selected: ReadonlySet<number>, groups: ReadonlyMap<number, ReadonlySet<number>>) {
+    this.groupBar.classList.toggle('hidden', !selected.size && !groups.size);
+    this.groupBar.querySelectorAll('button').forEach(button => {
+      const slot = Number(button.dataset.slot);
+      const members = groups.get(slot);
+      const active = !!members && members.size === selected.size && [...members].every(id => selected.has(id));
+      button.disabled = !members && !selected.size;
+      button.classList.toggle('saved', !!members);
+      button.setAttribute('aria-pressed', String(active));
+      button.querySelector('small')!.textContent = members ? `×${members.size}` : '+';
+      button.title = members
+        ? `Grup ${slot} · ${members.size} takım · ${[...members].map(id => this.sim.squads[id].name).join(', ')}
+Tıkla ve seç · Çift tıkla ve odaklan · Shift + tıkla ve güncelle · Sağ tıkla ve grubu sil`
+        : `Grup ${slot} · ${selected.size ? 'Seçimi kaydet' : 'Önce takım seç'} (Shift + ${slot})`;
+      button.setAttribute('aria-label', button.title);
+    });
   }
 
   updateArmy(selected: ReadonlySet<number>) {

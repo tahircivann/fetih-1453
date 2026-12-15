@@ -1,5 +1,6 @@
+import { rosterFor, validateBalance, type Balance } from './content/balance';
 import type { Command, StampedCommand } from './commands';
-import { isMeleeUnit, isSiegeUnit, UNIT_TYPES, type UnitTypeId } from './content/units';
+import { isMeleeUnit, isSiegeUnit, type UnitType, type UnitTypeId } from './content/units';
 import { World } from './ecs/world';
 import type { DomainEvent } from './events';
 import { cloneMapState, Cover, coverAgainst, type GameMap } from './map';
@@ -134,13 +135,21 @@ export class Simulation {
     return this.map.points.find((p) => p.baseOf === faction)!;
   }
 
+  balance: Balance = {};
+  get unitTypes() { return this.economy.unitTypes; }
+
+  setBalance(raw: Balance) {
+    this.balance = validateBalance(raw);
+    this.economy.unitTypes = rosterFor(this.balance);
+  }
+
   /** Üretilen takım üssün önünde doğar ve biraz ileri yürür. */
-  private spawnProduced = (faction: number, typeId: UnitTypeId): Squad => {
+  private spawnProduced = (faction: number, typeId: UnitTypeId, type: UnitType): Squad => {
     const base = this.base(faction);
     const dirZ = faction === 0 ? 1 : -1;
     const count = this.squads.filter((s) => s.faction === faction).length;
     const sameType = this.squads.filter((s) => s.faction === faction && s.type.id === typeId).length;
-    const name = `${sameType + 1}. ${UNIT_TYPES[typeId].name}`;
+    const name = `${sameType + 1}. ${type.name}`;
     // Vadide Osmanlı'nın çıkış alanı daha ileride. Alan ya da merkez tehdit altındaysa takım üsse yakın çıkar.
     const exit = base.forwardExit;
     const forward = exit && !this.squads.some((s) =>
@@ -149,7 +158,7 @@ export class Simulation {
          Math.hypot(this.world.posX[e] - base.x, this.world.posZ[e] - base.z) < 20)));
     const x = forward ? exit.x : base.x;
     const z = forward ? exit.z : base.z + dirZ * 3;
-    const squad = this.addSquad(typeId, name, x, z, 0, dirZ);
+    const squad = this.addSquad(typeId, name, x, z, 0, dirZ, type);
     squad.homeX = base.x;
     squad.homeZ = base.z;
     const side = ((count % 3) - 1) * 7;
@@ -168,8 +177,7 @@ export class Simulation {
     return squad;
   };
 
-  addSquad(typeId: UnitTypeId, name: string, rawX: number, rawZ: number, faceX = 0, faceZ = 1): Squad {
-    const type = UNIT_TYPES[typeId];
+  addSquad(typeId: UnitTypeId, name: string, rawX: number, rawZ: number, faceX = 0, faceZ = 1, type = this.unitTypes[typeId]): Squad {
     const [x, z] = nearestWalkable(this.map, rawX, rawZ);
     const len = Math.hypot(faceX, faceZ) || 1;
     const squad: Squad = {
@@ -494,7 +502,7 @@ export class Simulation {
       const hasSquads = this.squads.some((s) => s.faction === side && !s.destroyed);
       const f = this.economy.factions[side];
       // İmha: sahada takımı, kuyrukta üretimi ve yeni birime parası olmayan taraf IMHA_GRACE_TICKS boyunca toparlanamazsa kaybeder
-      const cheapest = Math.min(...Object.values(UNIT_TYPES).filter((u) => u.faction === side).map((u) => u.cost.asker));
+      const cheapest = Math.min(...Object.values(this.unitTypes).filter((u) => u.faction === side).map((u) => u.cost.asker));
       if (hasSquads || f.queue.length || f.resources.asker >= cheapest) this.lastAlive[side] = tick;
       if (tick - this.lastAlive[side] > IMHA_GRACE_TICKS) {
         this.winner = other;
@@ -802,6 +810,7 @@ export class Simulation {
   stateHash(): number {
     const w = this.world;
     let h = 0x811c9dc5;
+    for (const c of JSON.stringify(this.balance)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
     for (const wall of this.siege.walls) {
       h ^= Math.round(wall.hp) + (wall.feature.open ? 1 << 20 : 0);
       h = Math.imul(h, 0x01000193) >>> 0;

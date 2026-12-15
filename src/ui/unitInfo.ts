@@ -119,13 +119,15 @@ function detailRows(u: UnitType): [string, string][] {
 }
 
 /** Kartın bilgi kutusu (HTML). Sayılar birim tanımından gelir, böylece denge değişince metin eskimez. */
-export function unitInfoHtml(id: UnitTypeId): string {
-  const u: UnitType = UNIT_TYPES[id];
+export function unitInfoHtml(id: UnitTypeId, u: UnitType = UNIT_TYPES[id], custom = false): string {
   const info = INFO[id];
   const duel = preyCounterLines(id);
   const rows = detailRows(u)
     .map(([k, v]) => `<div class="utip-r"><span>${k}</span><span>${v}</span></div>`)
     .join('');
+  if (custom) return `<div class="utip-h"><b>${u.name}</b><span>${sec(u.buildTicks)}</span></div>
+    <p>Özel denge · Yeni üretim</p><div class="utip-d">${rows}</div>
+    <div class="utip-more">Ayrıntılar için <kbd>Shift</kbd> basılı tut</div>`;
   return `<div class="utip-h"><b>${u.name}</b><span>${Math.round(u.buildTicks / 20)} sn</span></div>
     <p>${info.role}</p>
     <div class="utip-d">${rows}</div>

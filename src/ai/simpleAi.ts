@@ -1,5 +1,5 @@
 import type { Command } from '../sim/commands';
-import { isMeleeUnit, isSiegeUnit, popCost, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
+import { isMeleeUnit, isSiegeUnit, popCost, type UnitTypeId } from '../sim/content/units';
 import { isReachable, nearestWalkable } from '../sim/nav/flowfield';
 import type { PointKind, StrategicPoint } from '../sim/map';
 import type { Simulation } from '../sim/simulation';
@@ -204,6 +204,7 @@ export class SimpleAi {
   }
 
   private produce() {
+    const UNIT_TYPES = this.sim.unitTypes;
     const f = this.sim.economy.factions[this.faction];
     if (f.queue.length >= 2 || this.ownSquads().length >= MAX_SQUADS) return;
     // Nüfus: sahadaki asker + kuyruktakiler
