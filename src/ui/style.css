@@ -1014,3 +1014,6 @@ body.arriving > #fullscreen { visibility:hidden; }
   #hud .watch #fullscreen { min-height:34px; min-width:38px; }
   body.title > #fullscreen span, #hud .watch [data-toggle] kbd { display:none; }
 }
+
+/* Harita öyküsü (menüde, tek maçlık haritalar) */
+.mbox .mapstory { margin: 6px 0 10px; color: #d9c8a4; font: 13px/1.5 var(--serif); }
