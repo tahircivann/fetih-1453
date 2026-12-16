@@ -396,7 +396,7 @@ export class Simulation {
         squad.holdGround = false;
         this.pending.push({ kind: 'TakimSaldiriyor', tick, squadId: id, targetId: target.id });
         // Sur üstündeki menzilli takım yerinden ateş eder
-        if (squad.post < 0) this.approach(squad, target);
+        if (squad.post < 0) this.approach(squad, target, true);
       }
     }
   }
@@ -535,6 +535,17 @@ export class Simulation {
         if (s.moving) this.orderStop(s, target);
         continue;
       }
+      // Topçu atışı merkezden merkeze ölçülür. Menzildeki emri yürüyüşe çevirmek kurulumu sıfırlar.
+      if (isSiegeUnit(s.type)) {
+        const [x, z] = this.centroid(s);
+        const [tx, tz] = this.centroid(target);
+        if (Math.hypot(tx - x, tz - z) <= this.stopRange(s)) {
+          if (s.moving) this.orderStop(s, target);
+        } else if (!s.moving || (tick + s.id) % APPROACH_REPATH_TICKS === 0) {
+          this.approach(s, target);
+        }
+        continue;
+      }
       const d = squadDistance(this.world, s, target);
       // Yakın dövüş takımı hedefe yaklaşınca askerler tek tek dövüşe girer; takım emri yenilenmez
       if (isMeleeUnit(s.type)) {
@@ -596,11 +607,17 @@ export class Simulation {
     this.orderStop(squad);
   }
 
-  private approach(squad: Squad, target: Squad) {
+  // Yeni emirde tam menzili kullan. Takipte diziliş kaymalarına karşı küçük bir pay bırak.
+  private stopRange(squad: Squad, force = false) {
+    return this.siege.effectiveRange(squad) * (squad.moving && !force ? 0.96 : 1);
+  }
+
+  private approach(squad: Squad, target: Squad, force = false) {
     const [cx, cz] = this.centroid(squad);
     const [tx, tz] = this.centroid(target);
     const d = Math.hypot(tx - cx, tz - cz);
-    if (d <= squad.type.range * holdFraction(squad.type)) {
+    const inRange = isSiegeUnit(squad.type) ? this.stopRange(squad, force) : squad.type.range * holdFraction(squad.type);
+    if (d <= inRange) {
       this.orderStop(squad, target);
       return;
     }

@@ -1,3 +1,7 @@
+import { cameraMix } from './audio/spatial';
+import { sampleHeight } from './sim/map';
+import type { Effect } from './audio/foley';
+import { mountSoundTestPanel } from './ui/soundTest';
 import { balanceSummary, closeBalance, openBalance, syncBalance } from './ui/balancePanel';
 import type { Balance } from './sim/content/balance';
 import '@fontsource/cinzel/600.css';
@@ -31,7 +35,7 @@ import { createMap, MAPS, type MapId } from './sim/map';
 import { setupStandardMatch } from './sim/scenario';
 import { LocalCommandQueue, Simulation, TICK_DT } from './sim/simulation';
 import { versionText } from './version';
-import { initAudio, playCannonFire, playCatapultLaunch, playRifleShot, playWallCollapse, playWallHit, startMusic, isMusicPlaying } from './audio/engine';
+import { initAudio, notify, stopMusic, playEffect, updateVoices, startMusic, isMusicPlaying } from './audio/engine';
 import { Hud } from './ui/hud';
 import { ICONS } from './ui/icons';
 import { SquadLabels } from './ui/labels';
@@ -45,11 +49,6 @@ import { PeerGuest, PeerHost } from './net/peer';
 import { setSfxVolume, setMusicVolume, setMuted } from './audio/engine';
 import { DIFFICULTIES, QUALITY_PRESETS, SettingsStore, loadMatch, saveMatch, type MatchConfig } from './ui/settings';
 import { mountDuelPanel, parseDuel, setupDuel } from './dev/duelPanel';
-
-// --- Ses test paneli: ?ses parametresiyle açılır ---
-if (new URLSearchParams(location.search).has('ses')) {
-  import('./ui/soundTest').then((m) => m.mountSoundTestPanel());
-}
 
 // --- Maç kurulumu: ana menüden seçilen (oturumda saklı) ya da adres satırından (?basla, ?izle, ?taraf=1) ---
 const params = new URLSearchParams(location.search);
@@ -354,42 +353,45 @@ listeners.push((e) => hud.onEvent(e));
 
 // --- Ses sistemi: domain event'leri sese çevirir ---
 initAudio();
-{
-  const lastPlayed: Record<string, number> = {};
-  const throttle = (key: string, minGap: number): boolean => {
-    const now = performance.now();
-    if (now - (lastPlayed[key] ?? 0) < minGap) return false;
-    lastPlayed[key] = now;
-    return true;
-  };
-  listeners.push((e) => {
-    switch (e.kind) {
-      case 'TopAtesi': if (throttle('cannon', 200)) {
-        const s = sim.squads[e.squadId];
-        if (s?.type.projectile === 'gulle') playCannonFire();
-        else if (s?.type.projectile === 'tas') playCatapultLaunch();
-      } break;
-      case 'MenzilliAtes':
-        if (e.projectile === 'kursun' && throttle('rifle', 150)) playRifleShot();
-        break;
-      case 'SurDovuluyor': if (throttle('wallhit', 300)) playWallHit(); break;
-      case 'SurYikildi': playWallCollapse(); break;
-      // --- Şimdilik kapalı ---
-      // case 'TakimEmirAldi': if (sim.squads[e.squadId]?.faction === PLAYER) playOrderGiven(); break;
-      // case 'TakimSaldiriyor': if (throttle('sword', 150)) playSwordClash(); break;
-      // case 'TakimHucumEtti': if (throttle('charge', 400)) playCharge(); break;
-      // case 'AskerOldu': if (throttle('death', 80)) playDeath(); break;
-      // case 'TakimBozgunaUgradi': if (throttle('rout', 500)) playRouted(); break;
-      // case 'NoktaElegecti': playPointCaptured(); break;
-      // case 'MacBitti': if (e.winner === PLAYER) playVictory(); else playDefeat(); break;
-    }
-  });
+let musicStarted = false;
+function playAt(effect: Effect, x: number, z: number, offset = 1) {
+  const y = sampleHeight(map, x, z) + offset;
+  const audible = playEffect(effect, () => cameraMix(rts.camera, x, y, z));
+  if (audible && !musicStarted && effect !== 'earth' && effect !== 'masonry') {
+    musicStarted = true;
+    if (!isMusicPlaying()) startMusic();
+  }
 }
-
-// Müzik: ilk savaş etkileşiminde başlar
-listeners.push((e) => {
-  if (!isMusicPlaying() && (e.kind === 'TakimSaldiriyor' || e.kind === 'TopAtesi' || e.kind === 'TakimHucumEtti')) {
-    startMusic();
+listeners.push(e => {
+  if (titleMode || entering || document.hidden || (net && net.backlog(sim.tick) > 6)) return;
+  switch (e.kind) {
+    case 'TakimHucumEtti':
+    case 'TakimBozgunaUgradi': {
+      const member = sim.squads[e.squadId].members.find(id => sim.world.alive[id]);
+      if (member !== undefined) playAt(e.kind === 'TakimHucumEtti' ? 'charge' : 'rout', sim.world.posX[member], sim.world.posZ[member]);
+      break;
+    }
+    case 'AskerOldu': playAt('death', sim.world.posX[e.entity], sim.world.posZ[e.entity]); break;
+    case 'TakimEmirAldi':
+      if (!spectating && sim.squads[e.squadId].faction === PLAYER) notify('order');
+      break;
+    case 'NoktaElegecti':
+      if (e.faction === PLAYER) notify('capture');
+      break;
+    case 'MacBitti':
+      stopMusic();
+      notify(e.winner === PLAYER ? 'victory' : 'defeat');
+      break;
+    case 'TopAtesi': {
+      const type = sim.squads[e.squadId].type;
+      playAt(type.projectile === 'tas' ? 'sling' : type.id === 'sahi' ? 'cannon' : 'light', e.x, e.z);
+      break;
+    }
+    case 'MermiDustu': playAt(e.wall ? 'masonry' : 'earth', e.x, e.z, e.wall ? 3 : 0.1); break;
+    case 'MenzilliAtes': playAt(e.projectile === 'kursun' ? 'rifle' : e.projectile === 'civata' ? 'bolt' : 'bow', e.x, e.z); break;
+    case 'KilicTemasi': playAt('steel', e.x, e.z); break;
+    case 'OkIsabeti': playAt('strike', e.x, e.z); break;
+    case 'SurYikildi': playAt('collapse', e.x, e.z, 2); break;
   }
 });
 
@@ -500,6 +502,7 @@ const goMainMenu = () => {
   location.href = location.pathname;
 };
 const menu = new Menu(document.body, titleMode ? 'title' : 'pause', settings, {
+  onSoundTest: onClose => mountSoundTestPanel(settings, onClose),
   onStart: (m) => {
     saveMatch({ ...m, arrival: true });
     depart(false);
@@ -584,6 +587,7 @@ function renderPause() {
     closeBalance();
     if (menu.isOpen) setPaused(false);
     rts.enabled = false;
+    document.querySelector<HTMLButtonElement>('#sound-test .close-btn')?.click();
     ceasefire.showModal();
   }
   const waiting = onlinePause.ready.includes(PLAYER);
@@ -594,6 +598,8 @@ function renderPause() {
   ceasefire.querySelector('p')!.textContent = by + (onlinePause.ready.includes(1 - PLAYER)
     ? ' Rakibin hazır.' : ' İkiniz de hazır olunca savaş sürecek.');
 }
+
+if (params.has('ses')) mountSoundTestPanel(settings);
 
 // Esc: menü açıksa geri / devam; seçim yoksa duraklat (seçim varsa önce seçim temizlenir)
 window.addEventListener(
@@ -609,6 +615,20 @@ window.addEventListener(
     }
     if (ceasefire.open) {
       e.stopImmediatePropagation();
+      return;
+    }
+    const lab = document.getElementById('sound-test');
+    if (lab) {
+      e.stopImmediatePropagation();
+      if (e.code === 'Escape' || e.code === 'F8') {
+        e.preventDefault();
+        if (!e.repeat) lab.querySelector<HTMLButtonElement>('.close-btn')?.click();
+      }
+      return;
+    }
+    if (e.code === 'F8' && !e.repeat && !document.querySelector('dialog[open]')) {
+      e.preventDefault();
+      mountSoundTestPanel(settings);
       return;
     }
     if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]')) {
@@ -702,6 +722,8 @@ function frame(now: number) {
     if (titleMode) rts.yaw += dt * 0.035;
     rts.update(dt);
   }
+  rts.camera.updateMatrixWorld();
+  updateVoices();
   updateHaze(rts.height);
   selection.prune();
   effects.setBudget(settings.get().quality, fps);

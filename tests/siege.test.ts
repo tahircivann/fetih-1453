@@ -60,6 +60,10 @@ describe('kuşatma', () => {
     expect(events.some((e) => e.kind === 'SurHasarAldi')).toBe(true);
     expect(events.some((e) => e.kind === 'SurYikildi' && e.wallId === wall.id)).toBe(true);
     expect(events.filter((e) => e.kind === 'TopAtesi').length).toBeGreaterThanOrEqual(4);
+    const launch = events.find(e => e.kind === 'TopAtesi')!;
+    const impact = events.find(e => e.kind === 'MermiDustu')!;
+    expect(impact.tick).toBeGreaterThan(launch.tick);
+    expect(impact.z).toBeGreaterThan(launch.z + 20);
     // Gedikten geçilir, yol kısalır
     const cell = 101 * sim.map.width + Math.floor(cx);
     expect(sim.map.blocked[cell]).toBe(0);
@@ -160,4 +164,37 @@ it('ordugâh geçidi açık kalır, yıkılan ahşap kulenin muhafızı devreden
     expect(sim.defense.isActive(guard)).toBe(false);
     expect(sim.map.blocked[cell]).toBe(0);
   }
+});
+
+describe('topçuya doğrudan hedef emri', () => {
+  it('Şahi çok yakın hedefe ateş edemediğini bildirir', () => {
+    const { sim, queue } = newSim();
+    const gun = sim.addSquad('sahi', 'Top', 64, 35);
+    for (let i = 0; i < 141; i++) sim.step();
+    const target = sim.addSquad('milis', 'Hedef', 64, 48, 0, -1);
+    queue.push({ kind: 'attack', squadIds: [gun.id], targetId: target.id }, 142);
+    sim.step();
+    expect(sim.siege.blockedShot.get(gun.id)).toBe('near');
+    expect(sim.siege.lastFire.has(gun.id)).toBe(false);
+  });
+
+  it.each([
+    ['sahi', 'milis', 57],
+    ['sakaloz', 'milis', 48],
+    ['hafifTop', 'azap', 48],
+  ] as const)('%s hazır ve menzildeyse aynı adımda yerinden ateş eder', (type, enemy, distance) => {
+    const { sim, queue, events } = newSim();
+    const gun = sim.addSquad(type, 'Top', 64, 35);
+    for (let i = 0; i < 141; i++) sim.step();
+    const target = sim.addSquad(enemy, 'Hedef', 64, 35 + distance, 0, -1);
+    const order = { kind: 'attack' as const, squadIds: [gun.id], targetId: target.id };
+    queue.push(order, 142);
+    sim.step();
+    expect(gun.moving).toBe(false);
+    expect(gun.currentTarget).toBe(target.id);
+    expect(events.some(e => e.kind === 'TopAtesi' && e.squadId === gun.id)).toBe(true);
+    queue.push(order, 143);
+    for (let i = 0; i < 30; i++) sim.step();
+    expect(events.filter(e => e.kind === 'TopAtesi' && e.squadId === gun.id)).toHaveLength(1);
+  });
 });

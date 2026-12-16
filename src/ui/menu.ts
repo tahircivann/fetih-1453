@@ -15,6 +15,7 @@ export type MenuMode = 'title' | 'pause';
 type Screen = 'main' | 'setup' | 'settings' | 'controls' | 'online';
 
 export interface MenuActions {
+  onSoundTest: (onClose: () => void) => void;
   onStart: (m: MatchConfig) => void;
   onResume: () => void;
   onRestart: () => void;
@@ -207,6 +208,7 @@ export class Menu {
         <div class="field"><label>Kenar kaydırma</label>${toggle('edgeScroll', s.edgeScroll)}<span class="muted note">fare ekran kenarına gidince kamera kayar</span></div>
         <div class="field"><label>Döndürmeyi ters çevir</label>${toggle('invertRotate', s.invertRotate)}<span class="muted note">Q/E ve orta tuş</span></div>
         <h4>Ses</h4>
+        <div class="field"><button data-act="sound">Geliştirici · Ses testi <kbd>F8</kbd></button></div>
         <div class="field"><label>Sessiz</label>${toggle('muted', s.muted)}</div>
         <div class="field"><label>Efekt sesi</label>${slider('sfxVolume', s.sfxVolume, 0, 1, 0.05, (x) => `%${Math.round(x * 100)}`)}</div>
         <div class="field"><label>Müzik</label>${slider('musicVolume', s.musicVolume, 0, 1, 0.05, (x) => `%${Math.round(x * 100)}`)}</div>
@@ -354,6 +356,7 @@ export class Menu {
       return this.render();
     }
     switch (d.act) {
+      case 'sound': return this.actions.onSoundTest(() => this.render());
       case 'start':
         return this.actions.onStart({ popCap: this.popCap, faction: this.faction, difficulty: this.difficulty, map: this.mapId });
       case 'watch':

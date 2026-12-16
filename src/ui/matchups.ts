@@ -3,7 +3,7 @@ import { DUEL_DATA } from './duelData';
 import { unitIcon } from './icons';
 
 /**
- * Düello tablosu: sur önünde teke tek, 8 düello, yakın (25 m) ve uzak (50 m) başlangıç.
+ * Düello tablosu: sur önünde teke tek, 40 düello, yakın (25 m) ve uzak (50 m) başlangıç.
  * Veri src/ui/duelData.ts'te; denge değişince `WRITE_DUELS=1 npx vitest run tests/duelData.test.ts` ile yeniden üretilir.
  */
 export const DUEL_GAMES = 40;
@@ -15,8 +15,8 @@ export type DuelDist = '25' | '50';
 export const DUEL_DISTS: readonly DuelDist[] = ['25', '50'];
 export const DIST_LABEL: Record<DuelDist, string> = { '25': 'Yakın · 25 m', '50': 'Uzak · 50 m' };
 
-/** Osmanlı bakışıyla [galibiyet/40, galibin kalan canı %, süre sn]. */
-export type DuelCell = [number, number, number];
+/** Osmanlı bakışıyla [puan/40, galibin kalan canı %, süre sn, beraberlik]. */
+export type DuelCell = [number, number, number, number];
 export type DuelTable = Record<string, Record<string, DuelCell>>;
 
 /** İki mesafenin ortalaması: Osmanlı biriminin 8 maçta kazandığı. */
@@ -38,8 +38,8 @@ const MIRROR: Partial<Record<UnitTypeId, UnitTypeId>> = { okcu: 'toksotes', toks
 export function duelCell(a: UnitTypeId, b: UnitTypeId, dist: DuelDist, table: DuelTable = DUEL_DATA[dist]): DuelCell | null {
   if (a in table && b in table[a]) return table[a][b];
   if (b in table && a in table[b]) {
-    const [w, hp, sec] = table[b][a];
-    return [DUEL_GAMES - w, hp, sec];
+    const [w, hp, sec, draws] = table[b][a];
+    return [DUEL_GAMES - w, hp, sec, draws];
   }
   return null;
 }
@@ -122,12 +122,13 @@ export function duelBoardHtml(player: number, o: DuelBoardOptions): string {
         .map((e) => {
           const c = duelCell(id, e, o.dist, o.table);
           if (!c) return '<td class="e">…</td>';
-          const [w, hp, sec] = c;
+          const [w, hp, sec, draws] = c;
           const t = duelTier(w, hp);
-          const who = w >= DUEL_GAMES / 2 ? UNIT_TYPES[id].name : UNIT_TYPES[e].name;
-          const tip = `${UNIT_TYPES[id].name} × ${UNIT_TYPES[e].name} (${DIST_LABEL[o.dist]}): ${DUEL_GAMES} düellonun ${w}'ini kazanır; galip (çoğunlukla ${who}) ortalama %${hp} canla kalır, ${sec} sn sürer${o.clickable ? ' · tıkla: izle' : ''}`;
+          const victories = w - draws / 2;
+          const record = draws === DUEL_GAMES ? `${draws} beraberlik` : `${victories}G ${draws}B ${DUEL_GAMES - victories - draws}M`;
+          const tip = `${UNIT_TYPES[id].name} × ${UNIT_TYPES[e].name} (${DIST_LABEL[o.dist]}) · ${record} · ${sec} sn${draws < DUEL_GAMES ? ` · Galibin kalan canı %${hp}` : ''}`;
           const data = o.clickable ? ` data-a="${player === 0 ? id : e}" data-b="${player === 0 ? e : id}" data-dist="${o.dist}"` : '';
-          return `<td class="${t.cls}${o.clickable ? ' click' : ''}"${data} title="${tip}"><b>${t.label}</b><span>${w}/${DUEL_GAMES} · %${hp} · ${sec} sn</span></td>`;
+          return `<td class="${t.cls}${o.clickable ? ' click' : ''}"${data} title="${tip}"><b>${t.label}</b><span>${record} · ${sec} sn</span></td>`;
         })
         .join('');
       return `<tr><th class="rowh${id === focus ? ' on' : ''}" data-focus="${id}">${unitIcon(id)}<span>${UNIT_TYPES[id].name}</span></th>${cells}</tr>`;
@@ -154,7 +155,7 @@ export function duelBoardHtml(player: number, o: DuelBoardOptions): string {
       <div class="chead">${unitIcon(focus)}<b>${t.name}</b><span class="good">Avı: ${names(p.beats)}</span><span class="bad">Antisi: ${names(p.losesTo)}</span></div>
       <div class="cgrid">${bars}</div>
     </div>
-    <p class="muted">Sur önünde teke tek, ${DUEL_GAMES} düello. Hücrede: kazanma, galibin kalan canı, süre. Çubuk sağa (yeşil) üstünlük, sola (kırmızı) dezavantaj; galip ne kadar hırpalanırsa çubuk o kadar kısa: kısa çubuk, iyi oynayanın döndürebileceği düellodur. Satırdaki birime tıkla: kartı açılır.</p>`;
+    <p class="muted">Sur önünde teke tek, ${DUEL_GAMES} düello. G galibiyet, B beraberlik, M mağlubiyet. Süreler ortalamadır. Çubuk sağa (yeşil) üstünlük, sola (kırmızı) dezavantaj; galip ne kadar hırpalanırsa çubuk o kadar kısa: kısa çubuk, iyi oynayanın döndürebileceği düellodur. Satırdaki birime tıkla: kartı açılır.</p>`;
 }
 
 /** Panoyu bir kaba bağlar: mesafe sekmeleri ve birim kartı kendi içinde değişir. */

@@ -1,0 +1,17 @@
+Fetih 1453 — Ses kaynakları
+Kaynak örneklerin lisansı CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+Efektler için örnekler kırpıldı, katmanlandı, hızları değiştirildi, süzüldü ve yankı eklendi.
+Valley, galibiyet ve yenilgi için enstrüman örneklerinden özgün düzenlemeler yapıldı.
+
+Cannon Fire — Thimras
+https://opengameart.org/content/cannon-fire
+Battle Sound Effects — artisticdude, submitted by ogrebane (CC0 seçeneği)
+https://opengameart.org/content/battle-sound-effects
+RPG Sound Pack — artisticdude
+https://opengameart.org/content/rpg-sound-pack
+100 CC0 SFX — rubberduck
+https://opengameart.org/content/100-cc0-sfx
+Versilian Studios Chamber Orchestra 2 Community Edition — Versilian Studios, Sam Gossner
+https://github.com/sgossner/VSCO-2-CE
+MOHorn_sus_C3_v3_1, MOHorn_stac_C3_v3_rr2, BDrumNewhit_v5_rr1_Sum, susvib_D2_v1_1,
+LDFlute_expvib_A4_v1_1, KSHarp_A4_mf, tamb2_1

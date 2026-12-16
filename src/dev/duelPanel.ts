@@ -92,6 +92,7 @@ function hpFrac(sim: Simulation, s: Squad): number {
 /** Görüntüsüz, aynı kurulumla tohum 1..n düello: Osmanlı galibiyeti (berabere yarım). */
 export function runHeadless(map: GameMap, a: UnitTypeId, b: UnitTypeId, dist: number, n = DUEL_GAMES) {
   let wins = 0;
+  let draws = 0;
   /** Galibin maç sonunda kalan canı (ortalama): antinin ne kadar 'sert' olduğunu gösterir. */
   let winnerHp = 0;
   let decided = 0;
@@ -103,6 +104,7 @@ export function runHeadless(map: GameMap, a: UnitTypeId, b: UnitTypeId, dist: nu
     const d = setupDuel(sim, q, { a, b, dist, seed });
     let r = -1;
     while ((r = duelResult(sim, d)) < 0) sim.step();
+    if (r === 2) draws++;
     wins += r === 0 ? 1 : r === 2 ? 0.5 : 0;
     secs += sim.tick / 20;
     if (r === 0 || r === 1) {
@@ -111,7 +113,7 @@ export function runHeadless(map: GameMap, a: UnitTypeId, b: UnitTypeId, dist: nu
     }
     rows.push(`${seed}: ${r === 0 ? 'Osmanlı' : r === 1 ? 'Bizans' : 'berabere'} · can %${Math.round(hpFrac(sim, d.a) * 100)}/%${Math.round(hpFrac(sim, d.b) * 100)} · ${(sim.tick / 20).toFixed(0)} sn`);
   }
-  return { wins, rows, winnerHp: decided ? winnerHp / decided : 0, sec: secs / n };
+  return { wins, draws, rows, winnerHp: decided ? winnerHp / decided : 0, sec: secs / n };
 }
 
 const MORALE_TR: Record<string, string> = { normal: 'sağlam', sarsilmis: 'sarsılmış', bozgun: 'bozgun' };
@@ -158,7 +160,7 @@ export function mountDuelPanel(map: GameMap, sim: Simulation, d: Duel, setSpeed:
       calc.textContent = 'Hesaplanıyor…';
       setTimeout(() => {
         const r = runHeadless(map, c.a, c.b, c.dist);
-        calc.innerHTML = `<b>${UNIT_TYPES[c.a].name} × ${UNIT_TYPES[c.b].name} @${c.dist} m: Osmanlı ${r.wins}/${DUEL_GAMES}</b><br>${r.rows.join('<br>')}`;
+        calc.innerHTML = `<b>${UNIT_TYPES[c.a].name} × ${UNIT_TYPES[c.b].name} @${c.dist} m: Osmanlı ${r.wins - r.draws / 2} · Bizans ${DUEL_GAMES - r.wins - r.draws / 2} · Berabere ${r.draws}</b><br>${r.rows.join('<br>')}`;
       }, 20);
     } else if (act === 'board') wrap.classList.toggle('hidden');
   });
@@ -197,7 +199,7 @@ export function mountDuelPanel(map: GameMap, sim: Simulation, d: Duel, setSpeed:
       }
       const [a, b] = pairs[i++];
       const r = runHeadless(map, a, b, Number(dist));
-      (table[a] ??= {})[b] = [r.wins, Math.round(r.winnerHp * 100), Math.round(r.sec)];
+      (table[a] ??= {})[b] = [r.wins, Math.round(r.winnerHp * 100), Math.round(r.sec), r.draws];
       board.showTable(dist, table);
       prog.textContent = `ölçülüyor… ${i}/${pairs.length}`;
       setTimeout(step, 0);

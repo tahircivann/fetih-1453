@@ -123,6 +123,7 @@ export class MeleeSystem {
           // Moral yalnızca isabette düşer
           if (target.type.salvo && s.type.armor === 'agir') morale *= VOLLEY_LINE_MORALE;
           if (!target.retreating) loseMorale(target, morale);
+          events.push({ kind: 'KilicTemasi', tick, x: world.posX[v], z: world.posZ[v] });
           const dealt = damage * (target.retreating ? RETREAT_DAMAGE_MUL : 1);
           world.stats.damage(s.faction, s.type.id, target.faction, target.type.id, dealt, world.hp[v]);
           world.hp[v] -= dealt;

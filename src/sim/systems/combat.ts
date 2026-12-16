@@ -106,6 +106,11 @@ export class CombatSystem {
         continue;
       }
       if (s.attackTarget >= 0 && squads[s.attackTarget].destroyed) s.attackTarget = -1;
+      // Topçunun elle verilen emri otomatik hedef taramasını beklemez.
+      if (s.attackTarget >= 0 && isSiegeUnit(s.type)) {
+        s.currentTarget = s.attackTarget;
+        continue;
+      }
       if ((tick + s.id) % RETARGET_INTERVAL !== 0) continue;
       const melee = isMeleeUnit(s.type);
       // Yakın dövüş takımı saldırı emrindeyse hedefini mesafeden bağımsız izler
@@ -137,7 +142,7 @@ export class CombatSystem {
       if (t.salvo) {
         for (const e of s.members) if (world.alive[e] && world.cooldown[e] > 0) salvoReady = false;
       }
-      let firedThisSquad = false;
+      let shooter = -1;
       for (const e of s.members) {
         if (!world.alive[e]) continue;
         if (world.cooldown[e] > 0) {
@@ -151,7 +156,7 @@ export class CombatSystem {
           if (!t.salvo || mt < 0 || !world.alive[mt]) continue;
           this.shoot(world, s, e, squads[world.squad[mt]], mt, tick, true);
           world.cooldown[e] = t.cooldown;
-          firedThisSquad = true;
+          shooter = e;
           continue;
         }
         if (!target) continue;
@@ -160,10 +165,10 @@ export class CombatSystem {
         this.shoot(world, s, e, target, victim, tick);
         const jitter = t.salvo ? 0 : this.rng.int(-Math.floor(t.cooldown * 0.2), Math.floor(t.cooldown * 0.2) + 1);
         world.cooldown[e] = t.cooldown + jitter;
-        firedThisSquad = true;
+        shooter = e;
       }
-      if (firedThisSquad) {
-        events.push({ kind: 'MenzilliAtes', tick, squadId: s.id, projectile: t.projectile });
+      if (shooter >= 0) {
+        events.push({ kind: 'MenzilliAtes', x: world.posX[shooter], z: world.posZ[shooter], tick, squadId: s.id, projectile: t.projectile });
       }
     }
   }
@@ -306,6 +311,7 @@ export class CombatSystem {
         target.lastSuppressedTick = tick;
       }
       if (p.hit && world.alive[p.target]) {
+        if (p.kind !== 'kursun') events.push({ kind: 'OkIsabeti', tick, x: p.toX, z: p.toZ });
         const dmg = p.damage * (target.retreating ? RETREAT_DAMAGE_MUL : 1);
         world.stats.damage(p.srcFaction, p.srcKey, target.faction, target.type.id, dmg, world.hp[p.target]);
         world.hp[p.target] -= dmg;

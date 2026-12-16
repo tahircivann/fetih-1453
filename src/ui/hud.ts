@@ -4,7 +4,7 @@ import { veteranRank, VETERAN_XP, type Squad } from '../sim/squad';
 import { CONTROLS_HTML } from './controls';
 import { isSiegeUnit, popCost, UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
 import type { DomainEvent } from '../sim/events';
-import type { Simulation } from '../sim/simulation';
+import { TICK_RATE, type Simulation } from '../sim/simulation';
 import { RESOURCE_CAP, TRADE_LOT, type TradeGood } from '../sim/systems/economy';
 import { VICTORY_START, OPENING_SECONDS, DRAIN_PER_POINT } from '../sim/systems/territory';
 import { HQ_MAX_HP } from '../sim/systems/headquarters';
@@ -371,6 +371,9 @@ export class Hud {
       case 'TakimEmirAldi':
       case 'TakimHedefeUlasti':
       case 'TakimDurdu':
+      case 'MermiDustu':
+      case 'OkIsabeti':
+      case 'KilicTemasi':
       case 'MenzilliAtes':
         return; // günlüğü kalabalıklaştırmasın
       case 'TakimSaldiriyor': text = `${this.squadName(e.squadId)} → ${this.squadName(e.targetId)} saldırısı`; break;
@@ -848,11 +851,24 @@ export class Hud {
     if (s.retreating) return 'geri çekiliyor';
     if (s.reinforcing) return 'tamamlanıyor';
     if (s.post >= 0) return s.postPhase === 'held' ? 'surda' : s.postMode === 'ladder' ? (s.postPhase === 'climb' ? 'tırmanıyor' : 'merdiven') : 'sura çıkıyor';
+    if (isSiegeUnit(s.type) && !fighting) {
+      if (s.moving) return 'ilerliyor';
+      if (s.members.filter(e => w.alive[e]).length < s.type.siege.crew) return 'eksik ekip';
+      const wait = this.sim.siege.readyInTicks(id);
+      if (wait > 0) {
+        const state = this.sim.siege.isSettingUp(id) ? 'kuruluyor' : this.sim.siege.lastFire.has(id) ? 'doluyor' : 'hazırlanıyor';
+        return `${state} · ${Math.ceil(wait / TICK_RATE)} sn`;
+      }
+      const blocked = this.sim.siege.blockedShot.get(id);
+      if (blocked === 'near') return 'hedef çok yakın';
+      if (blocked === 'far') return 'menzil dışı';
+      if (blocked === 'blocked') return 'görüş kapalı';
+      return 'hazır';
+    }
     if (s.siegeWall >= 0) return this.isGate(s.siegeWall) && !isSiegeUnit(s.type) ? 'kapıyı zorluyor' : 'sur dövüyor';
     if (fighting) return 'göğüs göğüse';
     if (s.attackTarget >= 0) return 'saldırıyor';
     if (s.moving) return 'yürüyor';
-    if (isSiegeUnit(s.type) && this.sim.siege.isSettingUp(s.id)) return 'kuruluyor';
     if (s.currentTarget >= 0) return 'ateş ediyor';
     return 'bekliyor';
   }

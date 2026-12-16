@@ -1,10 +1,18 @@
+import { effects, notifications, type Effect } from '../audio/foley';
+import { screenMix } from '../audio/spatial';
+import type { SettingsStore } from './settings';
 import {
-  initAudio, playSwordClash, playArrowShoot, playArrowHit,
-  playCannonFire, playCatapultLaunch, playRifleShot, playWallHit, playWallCollapse,
-  playDeath, playOrderGiven, playCharge, playRouted,
-  playPointCaptured, playVictory, playDefeat, playUIClick,
-  startMusic, stopMusic, isMusicPlaying,
-  setSfxVolume, setMusicVolume, setMuted, getSfxVolume, getMusicVolume, isMuted,
+  playEffect,
+  silenceBattle,
+  startMusic,
+  stopMusic,
+  isMusicPlaying,
+  setSfxVolume,
+  setMusicVolume,
+  setMuted,
+  getSfxVolume,
+  getMusicVolume,
+  isMuted,
 } from '../audio/engine';
 
 interface SoundEntry {
@@ -14,39 +22,24 @@ interface SoundEntry {
   group: string;
 }
 
-const SOUNDS: SoundEntry[] = [
-  { label: 'Kılıç Çarpışması', icon: '⚔️', fn: playSwordClash, group: 'Savaş' },
-  { label: 'Ok Atışı', icon: '🏹', fn: playArrowShoot, group: 'Savaş' },
-  { label: 'Ok İsabeti', icon: '🎯', fn: playArrowHit, group: 'Savaş' },
-  { label: 'Top Ateşi', icon: '💥', fn: playCannonFire, group: 'Savaş' },
-  { label: 'Mancınık', icon: '🪨', fn: playCatapultLaunch, group: 'Savaş' },
-  { label: 'Tüfek Atışı', icon: '🔫', fn: playRifleShot, group: 'Savaş' },
-  { label: 'Hücum', icon: '⚡', fn: playCharge, group: 'Savaş' },
-  { label: 'Asker Düşüşü', icon: '💀', fn: playDeath, group: 'Savaş' },
-  { label: 'Bozgun', icon: '🏃', fn: playRouted, group: 'Savaş' },
-  { label: 'Sur Darbesi', icon: '🧱', fn: playWallHit, group: 'Kuşatma' },
-  { label: 'Sur Yıkılması', icon: '🏚️', fn: playWallCollapse, group: 'Kuşatma' },
-  { label: 'Emir Verildi', icon: '📯', fn: playOrderGiven, group: 'Bildirim' },
-  { label: 'Nokta Ele Geçti', icon: '🚩', fn: playPointCaptured, group: 'Bildirim' },
-  { label: 'Zafer', icon: '🏆', fn: playVictory, group: 'Bildirim' },
-  { label: 'Yenilgi', icon: '😞', fn: playDefeat, group: 'Bildirim' },
-  { label: 'UI Tıklama', icon: '🔘', fn: playUIClick, group: 'Bildirim' },
-];
+export function mountSoundTestPanel(settings: SettingsStore, onClose?: () => void): void {
+  if (document.getElementById('sound-test')) return;
+  silenceBattle();
 
-export function mountSoundTestPanel(): void {
-  initAudio();
-
-  const overlay = document.createElement('div');
+  const overlay = document.createElement('dialog');
   overlay.id = 'sound-test';
   overlay.innerHTML = `
 <style>
   #sound-test {
-    position: fixed; inset: 0; z-index: 9999;
+    position: fixed; inset: 0; z-index: 9999; border:none; width:100%; height:100%; max-width:none; max-height:none; box-sizing:border-box;
     background: rgba(10,12,16,.92);
     display: flex; flex-direction: column; align-items: center;
     overflow-y: auto; padding: 24px 16px 48px;
     font-family: system-ui, sans-serif; color: #e0d8c8;
   }
+  #sound-test > * { flex-shrink:0; }
+  #sound-test .controls { max-width:640px; }
+  #sound-test output { font-size:13px; color:#f1d082; }
   #sound-test h1 {
     font-size: 22px; margin: 0 0 4px; letter-spacing: 1px;
     color: #c8a44e;
@@ -110,16 +103,25 @@ export function mountSoundTestPanel(): void {
 </style>
 <button class="close-btn" title="Kapat">✕</button>
 <h1>Ses Test Paneli</h1>
-<div class="sub">Her efekti tek tek dinle, ayarla</div>
+<div class="sub">F8 ile aç veya kapat · Maç sırasında F8 oyunu durdurmaz</div>
 <div class="controls">
   <label>Efekt <input type="range" min="0" max="100" id="st-sfx"><span class="val" id="st-sfx-val"></span></label>
   <label>Müzik <input type="range" min="0" max="100" id="st-mus"><span class="val" id="st-mus-val"></span></label>
   <button id="st-mute">Sessiz</button>
   <button id="st-music">Müzik Başlat</button>
 </div>
-<div id="st-sounds"></div>
+<div class="controls">
+  <label>Kamera yüksekliği <input type="range" min="20" max="120" value="35" id="st-height"></label>
+  <label>Sol / sağ <input type="range" min="-100" max="100" value="0" id="st-pan"></label>
+  <output id="st-level"></output>
+  <button id="st-both">Atış ve isabet</button>
+  <button id="st-only">Top ekran dışında</button>
+</div>
+<div class="sub">Kamera ayarları savaş seslerini etkiler. Bildirimler sabit kalır.</div>
+<div id="st-sounds" style="width:100%;max-width:640px"></div>
   `;
   document.body.appendChild(overlay);
+  overlay.showModal();
 
   const sfxSlider = overlay.querySelector('#st-sfx') as HTMLInputElement;
   const sfxVal = overlay.querySelector('#st-sfx-val')!;
@@ -128,6 +130,10 @@ export function mountSoundTestPanel(): void {
   const muteBtn = overlay.querySelector('#st-mute') as HTMLButtonElement;
   const musicBtn = overlay.querySelector('#st-music') as HTMLButtonElement;
   const closeBtn = overlay.querySelector('.close-btn') as HTMLButtonElement;
+  overlay.oncancel = (e) => {
+    e.preventDefault();
+    closeBtn.click();
+  };
   const container = overlay.querySelector('#st-sounds')!;
 
   sfxSlider.value = String(Math.round(getSfxVolume() * 100));
@@ -143,18 +149,58 @@ export function mountSoundTestPanel(): void {
   }
   syncUI();
 
-  sfxSlider.addEventListener('input', () => { setSfxVolume(Number(sfxSlider.value) / 100); syncUI(); });
-  musSlider.addEventListener('input', () => { setMusicVolume(Number(musSlider.value) / 100); syncUI(); });
-  muteBtn.addEventListener('click', () => { setMuted(!isMuted()); syncUI(); });
-  musicBtn.addEventListener('click', () => {
-    if (isMusicPlaying()) stopMusic(); else startMusic();
+  sfxSlider.addEventListener('input', () => {
+    setSfxVolume(Number(sfxSlider.value) / 100);
     syncUI();
   });
-  closeBtn.addEventListener('click', () => overlay.remove());
+  musSlider.addEventListener('input', () => {
+    setMusicVolume(Number(musSlider.value) / 100);
+    syncUI();
+  });
+  muteBtn.addEventListener('click', () => {
+    setMuted(!isMuted());
+    syncUI();
+  });
+  musicBtn.addEventListener('click', () => {
+    if (isMusicPlaying()) stopMusic();
+    else startMusic();
+    syncUI();
+  });
+  const height = overlay.querySelector<HTMLInputElement>('#st-height')!;
+  const pan = overlay.querySelector<HTMLInputElement>('#st-pan')!;
+  const mix = () => screenMix(pan.valueAsNumber / 100, 0, height.valueAsNumber);
+  function meter() {
+    overlay.querySelector('output')!.textContent = height.value + ' m · Kazanç %' + Math.round((mix()?.gain ?? 0) * 100);
+  }
+  height.oninput = pan.oninput = meter;
+  meter();
+  let timer = 0;
+  function demo(hidden: boolean) {
+    silenceBattle();
+    clearTimeout(timer);
+    playEffect('cannon', () => screenMix(hidden ? -1.2 : -0.6, 0, height.valueAsNumber), true);
+    timer = window.setTimeout(() => playEffect('earth', () => screenMix(0.55, 0, height.valueAsNumber), true), 820);
+  }
+  overlay.querySelector<HTMLButtonElement>('#st-both')!.onclick = () => demo(false);
+  overlay.querySelector<HTMLButtonElement>('#st-only')!.onclick = () => demo(true);
+  closeBtn.addEventListener('click', () => {
+    clearTimeout(timer);
+    silenceBattle();
+    overlay.close();
+    overlay.remove();
+    settings.set({ sfxVolume: getSfxVolume(), musicVolume: getMusicVolume(), muted: isMuted() });
+    onClose?.();
+  });
+  const battle = (Object.keys(effects) as Effect[]).map((kind) => ({
+    label: effects[kind],
+    icon: '▶',
+    group: notifications.has(kind) ? 'Bildirim' : 'Savaş · Kamera testi',
+    fn: () => playEffect(kind, notifications.has(kind) ? () => screenMix(0, 0, 20) : mix, true),
+  }));
 
   // Grupla ve render et
   const groups = new Map<string, SoundEntry[]>();
-  for (const s of SOUNDS) {
+  for (const s of battle) {
     if (!groups.has(s.group)) groups.set(s.group, []);
     groups.get(s.group)!.push(s);
   }
@@ -170,7 +216,11 @@ export function mountSoundTestPanel(): void {
     for (const entry of entries) {
       const btn = document.createElement('button');
       btn.innerHTML = `<span class="icon">${entry.icon}</span><span class="name">${entry.label}</span>`;
-      btn.addEventListener('click', () => { entry.fn(); });
+      btn.addEventListener('click', () => {
+        clearTimeout(timer);
+        silenceBattle();
+        entry.fn();
+      });
       grid.appendChild(btn);
     }
     container.appendChild(grid);

@@ -40,6 +40,8 @@ export interface SiegeShot {
   heavyMul: number;
   /** Kuşatma silahı mürettebatına alan hasarı çarpanı. */
   siegeMul: number;
+  /** Atış anında açıkta olan Şahi. Sur gerisinden gelen atışlar bu avantajı almaz. */
+  exposedSahi: number;
   staticMul: number;
 }
 
@@ -77,6 +79,7 @@ export class SiegeSystem {
   readonly walls: WallSegment[] = [];
   readonly shots: SiegeShot[] = [];
   readonly impacts: Impact[] = [];
+  readonly blockedShot = new Map<number, 'near' | 'far' | 'blocked'>();
   /** Takımın son atış tick'i (render: geri tepme, duman). */
   readonly lastFire = new Map<number, number>();
   private cooldown = new Map<number, number>();
@@ -87,6 +90,14 @@ export class SiegeSystem {
   isSettingUp(squadId: number): boolean {
     return (this.setup.get(squadId) ?? 0) > 0;
   }
+  readyInTicks(id: number) {
+    return Math.max(this.setup.get(id) ?? 0, this.cooldown.get(id) ?? 0);
+  }
+
+  effectiveRange(s: Squad) {
+    return s.type.range + this.rangeBonus(s.faction);
+  }
+
   private nextId = 1;
 
   constructor(
@@ -131,9 +142,11 @@ export class SiegeSystem {
   }
 
   private fire(world: World, squads: Squad[], tick: number, events: DomainEvent[]) {
+    let paired: Map<number, [number, number]> | undefined;
     for (const s of squads) {
       const t = s.type;
       if (!isSiegeUnit(t) || s.destroyed) continue;
+      this.blockedShot.delete(s.id);
       // Kurulma: yürüdükten sonra setupTicks boyunca ateş edemez (bekleme süresi yine işler)
       let settling = false;
       if (t.siege.setupTicks) {
@@ -144,9 +157,9 @@ export class SiegeSystem {
       }
       let cd = this.cooldown.get(s.id);
       if (cd === undefined) {
-        // İlk nişan: süre her seferinde biraz değişir (±%25), top düellosu tek bir saniyeye bağlı kalmasın
+        // İki hafif top aynı hazırlık süresini kullanır. Diğerlerinde ilk nişan ±%25 değişir.
         const first = t.siege.firstShotTicks ?? FIRST_SHOT_DELAY;
-        cd = Math.round(first * this.rng.range(0.75, 1.25));
+        cd = t.siege.canisterRange !== undefined ? first : Math.round(first * this.rng.range(0.75, 1.25));
       }
       if (cd > 0) {
         this.cooldown.set(s.id, cd - 1);
@@ -155,7 +168,7 @@ export class SiegeSystem {
       if (s.moving || settling || isFleeing(s)) continue;
       const [cx, cz, crew] = centroid(world, s);
       if (crew < t.siege.crew) continue;
-      const range = t.range + this.rangeBonus(s.faction);
+      const range = this.effectiveRange(s);
 
       let aimX = 0;
       let aimZ = 0;
@@ -165,7 +178,10 @@ export class SiegeSystem {
         const wall = this.walls[s.siegeWall];
         const [px, pz] = this.wallPoint(wall, cx, cz);
         const d = Math.hypot(px - cx, pz - cz);
-        if (d > range || d < t.siege.minRange) continue;
+        if (d > range || d < t.siege.minRange) {
+          this.blockedShot.set(s.id, d > range ? 'far' : 'near');
+          continue;
+        }
         // Surun gövdesine nişan al (kenarın 0.6 m içi)
         const f = wall.feature;
         aimX = Math.max(f.minX + 0.6, Math.min(f.maxX - 0.6, px));
@@ -177,9 +193,15 @@ export class SiegeSystem {
         const [tx, tz, n] = centroid(world, target);
         if (!n) continue;
         const d = Math.hypot(tx - cx, tz - cz);
-        if (d > range || d < t.siege.minRange) continue;
+        if (d > range || d < t.siege.minRange) {
+          this.blockedShot.set(s.id, d > range ? 'far' : 'near');
+          continue;
+        }
         const onWall = target.members.some((e) => world.alive[e] && world.onWall[e] >= 0);
-        if (!t.siege.indirect && !hasLineOfSight(this.map, cx, cz, tx, tz, 0, onWall ? 3 : 0)) continue;
+        if (!t.siege.indirect && !hasLineOfSight(this.map, cx, cz, tx, tz, 0, onWall ? 3 : 0)) {
+          this.blockedShot.set(s.id, 'blocked');
+          continue;
+        }
         aimX = tx;
         aimZ = tz;
       } else {
@@ -190,9 +212,26 @@ export class SiegeSystem {
       const canister = t.siege.canisterRange === undefined || dist <= t.siege.canisterRange;
       const spread = dist * t.siege.scatter * (s.moraleState === 'sarsilmis' ? 1.6 : 1) * (crew < t.size ? 1.25 : 1);
       const a = this.rng.range(0, Math.PI * 2);
-      const r = spread * Math.sqrt(this.rng.next());
-      let toX = aimX + Math.cos(a) * r;
-      let toZ = aimZ + Math.sin(a) * r;
+      const r = Math.sqrt(this.rng.next());
+      let dx = Math.cos(a) * r;
+      let dz = Math.sin(a) * r;
+      // Aynı adımda birbirine ateş eden hafif toplar için sapmayı orta dikmeye göre yansıt.
+      // Her ekibin kendi saçılma, moral ve kayıp çarpanları korunur.
+      const opponent = squads[s.currentTarget];
+      if (wallId < 0 && t.siege.canisterRange !== undefined &&
+          opponent?.type.siege?.canisterRange !== undefined && opponent.currentTarget === s.id && dist > 0) {
+        const mirror = paired?.get(s.id);
+        if (mirror) {
+          [dx, dz] = mirror;
+        } else {
+          const nx = (aimX - cx) / dist;
+          const nz = (aimZ - cz) / dist;
+          const twice = 2 * (nx * dx + nz * dz);
+          (paired ??= new Map()).set(opponent.id, [dx - twice * nx, dz - twice * nz]);
+        }
+      }
+      let toX = aimX + dx * spread;
+      let toZ = aimZ + dz * spread;
       let wallHit = false;
       if (wallId >= 0) {
         const f = this.walls[wallId].feature;
@@ -225,11 +264,13 @@ export class SiegeSystem {
         lightMul: canister ? (t.siege.lightMul ?? 1) : 1,
         heavyMul: canister ? (t.siege.heavyMul ?? 1) : 1,
         siegeMul: t.siege.siegeMul ?? 1,
+        exposedSahi: wallId < 0 && t.id === 'manganon' && opponent?.type.id === 'sahi' &&
+          hasLineOfSight(this.map, cx, cz, aimX, aimZ) ? opponent.id : -1,
         staticMul: canister ? (t.siege.staticMul ?? 1) : (t.siege.roundShotStaticMul ?? t.siege.staticMul ?? 1),
       });
       this.cooldown.set(s.id, t.cooldown);
       this.lastFire.set(s.id, tick);
-      events.push({ kind: 'TopAtesi', tick, squadId: s.id });
+      events.push({ kind: 'TopAtesi', tick, squadId: s.id, x: cx, z: cz });
     }
   }
 
@@ -240,6 +281,7 @@ export class SiegeSystem {
         this.shots[write++] = p;
         continue;
       }
+      events.push({ kind: 'MermiDustu', tick, x: p.toX, z: p.toZ, wall: p.wallHit && this.isStanding(p.wallId) });
       this.impacts.push({ id: p.id, x: p.toX, z: p.toZ, tick, wall: p.wallHit });
       if (p.wallHit && this.isStanding(p.wallId)) this.damageWall(this.walls[p.wallId], p.wallDamage, tick, events);
       this.splash(world, squads, p, tick, kill);
@@ -252,6 +294,7 @@ export class SiegeSystem {
     const r = p.splashRadius;
     for (const s of squads) {
       if (s.destroyed || s.faction === p.faction) continue;
+      const siegeMul = s.id === p.exposedSahi ? p.siegeMul * 2.75 : p.siegeMul;
       let near = false;
       for (const e of s.members) {
         if (!world.alive[e]) continue;
@@ -261,7 +304,7 @@ export class SiegeSystem {
         if (!p.indirect && world.onWall[e] < 0 && !hasLineOfSight(this.map, p.fromX, p.fromZ, world.posX[e], world.posZ[e])) continue;
         near = true;
         if (d > r) continue;
-        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor] * (isMeleeUnit(s.type) ? (s.type.armor === 'hafif' ? p.lightMul : p.heavyMul) : isSiegeUnit(s.type) ? 1 + (p.lightMul - 1) * CANISTER_CREW : 1) * (isSiegeUnit(s.type) ? p.siegeMul : 1) * (!s.moving && !isMeleeUnit(s.type) ? p.staticMul : 1);
+        let dmg = p.splashDamage * (1 - 0.6 * (d / r)) * ARMOR_TABLE.mermi[s.type.armor] * (isMeleeUnit(s.type) ? (s.type.armor === 'hafif' ? p.lightMul : p.heavyMul) : isSiegeUnit(s.type) ? 1 + (p.lightMul - 1) * CANISTER_CREW : 1) * (isSiegeUnit(s.type) ? siegeMul : 1) * (!s.moving && !isMeleeUnit(s.type) ? p.staticMul : 1);
         const cover = coverAgainst(this.map, world.posX[e], world.posZ[e], p.fromX, p.fromZ);
         if (p.indirect) {
           if (cover !== Cover.Yok) dmg *= INDIRECT_COVER;

@@ -194,19 +194,19 @@ export const UNIT_TYPES = {
     // Ağır kuşatma topu: sura ve karşı topçuya ağır gülle, piyadeyi az sindirir; çok yavaş, yer değiştirince kurulması gerekir
     range: 60, cooldown: 20 * 20, accuracy: 0.7, damage: 0, damageType: 'mermi', suppression: 5,
     projectile: 'gulle', projectileSpeed: 70, fireOnMove: false, salvo: false,
-    cost: { asker: 340, akce: 200, barut: 80 }, buildTicks: 20 * 40,
+    cost: { asker: 340, akce: 200, barut: 40 }, buildTicks: 20 * 40,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.5,
-    siege: { wallDamage: 500, splashRadius: 3, splashDamage: 35, minRange: 20, indirect: false, scatter: 0.04, crew: 2, setupTicks: 20 * 5, siegeMul: 5, firstShotTicks: 100 },
+    siege: { wallDamage: 500, splashRadius: 3.8, splashDamage: 35, minRange: 20, indirect: false, scatter: 0.04, crew: 2, setupTicks: 20 * 5, siegeMul: 5, firstShotTicks: 100 },
   },
   manganon: {
     id: 'manganon', name: 'Mancınık', faction: Faction.Bizans, size: 4, pop: 8, hp: 80, armor: 'hafif',
-    // Eğik atış: sur arkasından, görüş hattı olmadan döver; pavez ve siper taşa işlemez (yerinde duran atıcıya ağır gelir).
+    // Eğik atış: sur arkasından, görüş hattı olmadan döver; sabit atıcılara küçük bir hasar bonusu alır.
     // Şahi'nin menzili daha uzun ve güllesi mürettebatı ezer: topçu düellosunu Şahi kazanır.
-    range: 55, cooldown: 20 * 20, accuracy: 0.6, damage: 0, damageType: 'mermi', suppression: 10,
+    range: 58, cooldown: 20 * 20, accuracy: 0.6, damage: 0, damageType: 'mermi', suppression: 10,
     projectile: 'tas', projectileSpeed: 28, fireOnMove: false, salvo: false,
-    cost: { asker: 300, akce: 170, barut: 0 }, buildTicks: 20 * 35,
+    cost: { asker: 360, akce: 260, barut: 0 }, buildTicks: 20 * 40,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.6,
-    siege: { wallDamage: 120, splashRadius: 5, splashDamage: 34, minRange: 15, indirect: true, scatter: 0.06, crew: 2, staticMul: 2 },
+    siege: { wallDamage: 120, splashRadius: 4.2, splashDamage: 34, minRange: 15, indirect: true, scatter: 0.05, crew: 2, staticMul: 1.05 },
   },
   hafifTop: {
     id: 'hafifTop', name: 'Hafif Top', faction: Faction.Bizans, size: 3, pop: 6, hp: 80, armor: 'hafif',

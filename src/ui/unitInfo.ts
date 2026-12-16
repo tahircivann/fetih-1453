@@ -68,7 +68,7 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
   },
   manganon: {
     role: 'Eğik atışlı mancınık. Görüş hattı gerekmez; sur arkasından, sur önünde toplanan düşmanı döver. Açık arazi düellosu için değil.',
-    good: 'Sur önünde yerinde duran atıcılar (pavez ve siper taşa işlemez, 2 kat), toplu piyade, moral baskısı',
+    good: 'Sur gerisinden toplu piyadeye alan hasarı ve moral baskısı. Sabit atıcılara %5 ek hasar. Açıkta hedef aldığı Şahi’ye karşı ek hasar',
     bad: 'Şahi (daha uzun menzil, ağır gülle), yaklaşan her piyade; sura hasarı düşük, yavaş, yakına atamaz; bayrak alamaz',
   },
 };
