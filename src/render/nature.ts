@@ -171,13 +171,15 @@ export function planVegetation(map: GameMap, compact = false) {
 
   const wet = (x: number, z: number) => Math.abs(z - map.riverZ(x)) < map.riverHalfWidth + 2.2 || groundHeight(map, x, z) < 0.05;
   const inMap = (x: number, z: number) => x >= 0 && x <= W && z >= 0 && z <= D;
-  const cityBackdrop = (x: number, z: number) => z > D + 2 && x > -70 && x < W + 70;
-  const camp = (x: number, z: number) => z < -3 && z > -70 && x > 18 && x < W - 18;
+  const cityBackdrop = (x: number, z: number) => map.walledCity && z > D + 2 && x > -70 && x < W + 70;
+  // Ordugâhlar: güneyde Osmanlı; sursuz haritada kuzeyde de Bizans
+  const camp = (x: number, z: number) =>
+    x > 18 && x < W - 18 && ((z < -3 && z > -70) || (!map.walledCity && z > D + 3 && z < D + 70));
 
   /** Oyun alanında savaşı kapatmayacak yerler. */
   const inMapOk = (x: number, z: number) => {
     if (isBlocked(map, x, z)) return false;
-    if (!map.front && Math.abs(z - 101) < 4.5) return false;
+    if (!map.front && map.walledCity && Math.abs(z - 101) < 4.5) return false;
     if (map.points.some((p) => Math.hypot(p.x - x, p.z - z) < 11)) return false;
     if (bridges.some((b) => x > b.minX - 7 && x < b.maxX + 7 && z > b.minZ - 7 && z < b.maxZ + 7)) return false;
     if (fences.some((f) => x > Math.min(f.ax, f.bx) - 1 && x < Math.max(f.ax, f.bx) + 1 && Math.abs(z - f.az) < 6)) return false;
@@ -204,7 +206,7 @@ export function planVegetation(map: GameMap, compact = false) {
         if (margin < 7) p = 0.28;
         if (nearRock) p = 0.35;
         if (bank) p = Math.max(p, 0.1);
-        if (z > 104 && margin < 9) p = 0.3;
+        if (map.walledCity && z > 104 && margin < 9) p = 0.3;
         if (roll > p || !inMapOk(x, z)) continue;
         // Harita kenarından içeride yalnız çalı: askerler ağaç gövdelerinin içinden geçmesin
         if ((bank && !nearRock) || margin >= 3) push(out.bush, x, z, rng.range(0.7, 1.1));
@@ -228,6 +230,9 @@ export function planVegetation(map: GameMap, compact = false) {
       else push(out.bush, x, z, rng.range(1, 1.8));
     }
   }
+
+  // Haritanın kendi ağaçları (sursuz haritalar: zeytinlik, servi, çam; gövdeleri sim'de engel)
+  for (const t of map.trees ?? []) push(t.kind === 'olive' ? out.olive : t.kind === 'cypress' ? out.cypress : out.pine, t.x, t.z, t.s);
 
   // Çim öbekleri: yoldan, sudan, şehirden uzak
   if (map.front === 'city') return out;

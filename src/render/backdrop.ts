@@ -125,11 +125,12 @@ function church(parts: THREE.BufferGeometry[], x: number, z: number, y: number, 
   }
 }
 
-function tent(parts: THREE.BufferGeometry[], rng: Rng, x: number, z: number, y: number, big: boolean) {
+function tent(parts: THREE.BufferGeometry[], rng: Rng, x: number, z: number, y: number, big: boolean, byz = false) {
   const r = big ? rng.range(3, 4) : rng.range(1.6, 2.2);
   const h = big ? rng.range(3.5, 4.5) : rng.range(2, 2.6);
-  const cloth = new THREE.Color(big ? (rng.next() < 0.5 ? '#b23a2c' : '#e9e0cc') : rng.next() < 0.75 ? '#e6dcc4' : '#c9a777').offsetHSL(0, 0, rng.range(-0.03, 0.03));
-  const trim = new THREE.Color('#9b2c22');
+  const accent = byz ? '#5e3a86' : '#b23a2c';
+  const cloth = new THREE.Color(big ? (rng.next() < 0.5 ? accent : '#e9e0cc') : rng.next() < 0.75 ? '#e6dcc4' : '#c9a777').offsetHSL(0, 0, rng.range(-0.03, 0.03));
+  const trim = new THREE.Color(byz ? '#4a2c6e' : '#9b2c22');
   if (big) {
     parts.push(at(colored(new THREE.CylinderGeometry(r, r, 1.6, 12), cloth), x, y + 0.8, z));
     parts.push(at(colored(new THREE.ConeGeometry(r * 1.08, h - 1.6, 12), cloth), x, y + 1.6 + (h - 1.6) / 2, z));
@@ -152,9 +153,9 @@ export function createBackdrop(map: GameMap, rotors: THREE.Mesh[] = [], compact 
   if (map.front) addFrontScenery(map,parts,group,rng,rotors);
   // Şehir: kuzeyde, haritanın arkasında sık evler; ortada büyük kubbeli kilise, yanlarda küçükleri
   const churches: [number, number, number][] = [[W / 2 + 6, D + 48, 1.15], [W / 2 - 52, D + 30, 0.6], [W / 2 + 62, D + 36, 0.55]];
-  for (const [x, z, s] of churches) church(parts, x, z, groundHeight(map, x, z), s);
+  if (map.walledCity) for (const [x, z, s] of churches) church(parts, x, z, groundHeight(map, x, z), s);
   const margin = compact ? 28 : 70;
-  for (let z = D + (map.front === 'field' ? 27 : 5); z < D + (compact ? 54 : map.front ? 80 : 140); z += 7) {
+  for (let z = D + (map.front === 'field' ? 27 : 5); map.walledCity && z < D + (compact ? 54 : map.front ? 80 : 140); z += 7) {
     for (let x = -margin; x < W + margin; x += 7) {
       const hx = x + rng.range(-1.5, 1.5);
       const hz = z + rng.range(-1.5, 1.5);
@@ -165,7 +166,7 @@ export function createBackdrop(map: GameMap, rotors: THREE.Mesh[] = [], compact 
     }
   }
   // Harita içinde surun arkası: kenarlarda birkaç ev (oyun alanını kapatmadan)
-  for (let z = map.front === 'city' ? 0 : D - 8; z < D + 4; z += 6) {
+  for (let z = map.front === 'city' ? 0 : D - 8; map.walledCity && z < D + 4; z += 6) {
     for (const x of [-3, -9, W + 3, W + 9]) {
       if (rng.next() < 0.3) continue;
       const hx = x + rng.range(-1, 1);
@@ -185,6 +186,20 @@ export function createBackdrop(map: GameMap, rotors: THREE.Mesh[] = [], compact 
     }
   }
   for (const [x, z] of [[cx - 12, -16], [cx + 18, -20], [cx - 4, -34]]) tent(parts, rng, x, z, groundHeight(map, x, z), true);
+  // Sursuz harita: kuzeyde Bizans ordugâhı (Osmanlı'nınkinin aynası; mor-beyaz çadırlar)
+  if (!map.walledCity) {
+    const bx = map.points.find((p) => p.baseOf === 1)?.x ?? W / 2;
+    for (let z = D + 10; z < D + 70; z += 6) {
+      for (let x = bx - 40; x <= bx + 40; x += 5.5) {
+        if (Math.abs(x - bx + 4) < 4) continue;
+        if (rng.next() < 0.18 + (z - D) / 220) continue;
+        const tx = x + rng.range(-0.8, 0.8);
+        const tz = z + rng.range(-0.8, 0.8);
+        tent(parts, rng, tx, tz, groundHeight(map, tx, tz), false, true);
+      }
+    }
+    for (const [x, z] of [[bx + 12, D + 16], [bx - 18, D + 20], [bx + 4, D + 34]]) tent(parts, rng, x, z, groundHeight(map, x, z), true, true);
+  }
 
   const geo = mergeGeometries(parts)!;
   geo.computeVertexNormals();

@@ -19,6 +19,7 @@ import { RangeIndicator } from './render/range';
 import { createSky } from './render/sky';
 import { createNature, planVegetation } from './render/nature';
 import { createBackdrop } from './render/backdrop';
+import { createCountryside } from './render/countryside';
 import { OrderMarkers, UnitRenderer } from './render/units';
 import { HQRenderer } from './render/headquarters';
 import type { DomainEvent } from './sim/events';
@@ -26,6 +27,7 @@ import { renderMap } from './render/ground';
 import { createFront } from './sim/fronts';
 import { frontAt, isActiveSeries, type Side } from './sim/campaign';
 import './ui/fronts.css';
+import { createMap, MAPS, type MapId } from './sim/map';
 import { setupStandardMatch } from './sim/scenario';
 import { LocalCommandQueue, Simulation, TICK_DT } from './sim/simulation';
 import { versionText } from './version';
@@ -59,6 +61,9 @@ if (!duelCfg && (!match || (!match.online && params.has('cephe'))) && (params.ha
   const wins: Side[] = params.get('cephe') === 'sehir' ? [0] : params.get('cephe') === 'ova' ? [1] : [];
   match = { wins, faction: params.get('taraf') === '1' ? 1 : 0, difficulty: 'normal', watch: params.has('izle') };
 }
+// Adres satırından harita (?harita=pelekanon) kayıtlı maçın haritasını geçersiz kılar
+const urlMap = params.get('harita');
+if (match && urlMap && urlMap in MAPS) match = { ...match, map: urlMap as MapId };
 /** Açılış ekranı: maç seçilmedi → arka planda iki yapay zekâ savaşır, üstte ana menü. */
 const titleMode = !match && !duelCfg;
 const PLAYER = match?.faction ?? 0;
@@ -82,7 +87,9 @@ function depart(replace = true) {
 
 // --- Domain ---
 const wins = match?.wins ?? [];
-const sourceMap = createFront(frontAt(wins));
+// Tek maçlık harita (Pelekanon) seferin dışında kalır; varsayılan sefer cepheleri skora göre seçilir
+const skirmish = !duelCfg && !onlineCfg && match?.map && match.map !== 'lykos' ? match.map : null;
+const sourceMap = skirmish ? createMap(skirmish) : createFront(frontAt(wins));
 const map = renderMap(sourceMap);
 const queue = new LocalCommandQueue();
 const listeners: ((e: DomainEvent) => void)[] = [];
@@ -192,10 +199,11 @@ scene.add(sun, sun.target);
 const vegetation = planVegetation(map, compact);
 const terrain = createTerrain(map, vegetation);
 const sunDir = sun.position.clone().sub(sun.target.position).normalize();
-const water = map.riverHalfWidth ? new Water(map, sunDir) : null;
+const water = map.riverHalfWidth || map.seaX !== undefined ? new Water(map, sunDir) : null;
 if (water) scene.add(water.mesh);
 const rotors: THREE.Mesh[] = [];
 scene.add(createSky(HAZE, sunDir), terrain, createBackdropTerrain(map), createFeatures(map), createNature(map, vegetation), createBackdrop(map, rotors, compact));
+if (!map.walledCity) scene.add(createCountryside(map));
 const points = new PointRenderer(sim, map);
 scene.add(points.group);
 const territoryOverlay = new TerritoryOverlay(sim, map);
@@ -511,7 +519,7 @@ hud.onMenu = () => setPaused(true);
 hud.onGate = (wallId, open) => playerIssue({ kind: 'gate', faction: PLAYER, open, wallId });
 hud.onMainMenu = goMainMenu;
 if (match) {
-  hud.series = wins;
+  hud.series = skirmish ? undefined : wins;
   hud.onNext = results => {
     if (onlineClient) onlineClient.send({ t:'continue', round:wins.length, winner:sim.winner });
     else {

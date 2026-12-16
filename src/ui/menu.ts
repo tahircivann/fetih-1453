@@ -2,6 +2,7 @@ import { campaignIntro, legend } from './campaign';
 import { DEFAULT_POP_CAP, isPopCap, POP_OPTIONS } from '../sim/content/population';
 import { balanceSummary, openBalance, closeBalance, syncBalance } from './balancePanel';
 import { validateBalance, type Balance } from '../sim/content/balance';
+import { MAPS, type MapId } from '../sim/map';
 import type { NetClient, OnlineEvent } from '../net/online';
 import { PeerGuest, PeerHost } from '../net/peer';
 import { CONTROLS_HTML } from './controls';
@@ -20,18 +21,8 @@ export interface MenuActions {
   onMainMenu: () => void;
 }
 
-const SIDES = [
-  {
-    name: 'Osmanlı',
-    role: 'Kuşatan taraf',
-    text: 'Vadiyi ele geçir, Şahi Topu ile surda gedik aç, Yeniçeri ile şehre hücum et.',
-  },
-  {
-    name: 'Bizans',
-    role: 'Savunan taraf',
-    text: 'Surları ve kapıyı tut, mancınıkla kuşatma hattını dağıt, vadideki noktaları bırakma.',
-  },
-];
+/** Taraf adları; rol ve görev haritaya göre (MAPS). */
+const SIDES = [{ name: 'Osmanlı' }, { name: 'Bizans' }];
 
 export class Menu {
   private el: HTMLDivElement;
@@ -39,6 +30,7 @@ export class Menu {
   private open = false;
   private faction = 0;
   private difficulty: Difficulty = 'normal';
+  private mapId: MapId = 'lykos';
   /** Çevrim içi lobi: menüde açılan bağlantı ve oda durumu. */
   private client: NetClient | null = null;
   private busy = false;
@@ -177,7 +169,7 @@ export class Menu {
   private setupHtml() {
     const sides = SIDES.map(
       (s, i) => `<button class="side ${i === 0 ? 'osm' : 'biz'} ${this.faction === i ? 'on' : ''}" data-faction="${i}">
-        <span class="sem">${EMBLEMS[i]}</span><b>${s.name}</b><i>${s.role}</i><span class="muted">${s.text}</span></button>`,
+        <span class="sem">${EMBLEMS[i]}</span><b>${s.name}</b><i>${MAPS[this.mapId].sides[i].role}</i><span class="muted">${MAPS[this.mapId].sides[i].text}</span></button>`,
     ).join('');
     const diffs = (Object.keys(DIFFICULTIES) as Difficulty[])
       .map((d) => `<button data-diff="${d}" class="${this.difficulty === d ? 'on' : ''}">${DIFFICULTIES[d].label}</button>`)
@@ -187,8 +179,11 @@ export class Menu {
         <div class="field"><label>Taraf</label></div>
         <div class="sides">${sides}</div>
         <div class="field"><label>Zorluk</label><span class="seg">${diffs}</span><span class="muted note">${DIFFICULTIES[this.difficulty].note}</span></div>
+        <div class="field"><label>Harita</label><span class="seg">${(Object.keys(MAPS) as MapId[])
+          .map((id) => `<button data-map="${id}" class="${this.mapId === id ? 'on' : ''}">${id === 'lykos' ? 'Sefer' : MAPS[id].name}</button>`)
+          .join('')}</span><span class="muted note">${this.mapId === 'lykos' ? 'Üç cepheli sefer' : MAPS[this.mapId].note}</span></div>
         ${this.populationField()}
-        ${campaignIntro}${legend}
+        ${this.mapId === 'lykos' ? campaignIntro + legend : `<p class="mapstory">${MAPS[this.mapId].story}</p>`}
         <p class="touch-tip">Birliğe, ardından hedefe dokun. Haritayı sürükle, iki parmakla yakınlaştır.</p>
         <div class="actions"><button data-go="main">Geri</button><button data-act="start" class="primary">Başla</button></div>
       </div>`;
@@ -340,6 +335,10 @@ export class Menu {
     if (!b) return;
     const d = b.dataset;
     if (d.go) return this.show(d.go as Screen);
+    if (d.map) {
+      this.mapId = d.map as MapId;
+      return this.render();
+    }
     if (d.faction) {
       this.faction = Number(d.faction);
       return this.render();
@@ -356,7 +355,7 @@ export class Menu {
     }
     switch (d.act) {
       case 'start':
-        return this.actions.onStart({ popCap: this.popCap, faction: this.faction, difficulty: this.difficulty });
+        return this.actions.onStart({ popCap: this.popCap, faction: this.faction, difficulty: this.difficulty, map: this.mapId });
       case 'watch':
         return this.actions.onStart({ faction: 0, difficulty: 'normal', watch: true });
       case 'duel':

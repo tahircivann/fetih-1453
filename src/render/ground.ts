@@ -60,6 +60,8 @@ export function groundHeight(map: GameMap, x: number, z: number): number {
   // Şehrin arkası (kuzey) düz kalsın: dekor evler oturacak
   const flat = z > map.depth ? 0.25 : 1;
   let h = edge * (1 - t) + hills * flat * t;
+  // Deniz kıyısı: kıyının ötesinde dekor arazisi de denize iner
+  if (map.seaX !== undefined && x > map.seaX - 2) h = Math.min(h, map.waterLevel - 0.6 - Math.min(6, (x - map.seaX) * 0.08));
   const dRiver = Math.abs(z - map.riverZ(x));
   if (x < 0 || x > map.width) {
     h *= Math.min(1, 0.25 + dRiver / 30);
@@ -131,6 +133,37 @@ export function roadSegments(map: GameMap): RoadSegment[] {
     return out;
   }
 
+  if (!map.walledCity) {
+    // Kır haritası: yollar noktalar arasında hafif kıvrılır, ordugâhlar harita dışına yol açar
+    for (const p of map.points) {
+      for (const id of p.links) {
+        if (id < p.id) continue;
+        const q = map.points[id];
+        const len = Math.hypot(q.x - p.x, q.z - p.z);
+        const nx = -(q.z - p.z) / len;
+        const nz = (q.x - p.x) / len;
+        const amp = Math.min(3.2, len * 0.07) * (((p.id * 7 + id * 13) % 3) - 1 || 0.7);
+        const n = Math.max(2, Math.ceil(len / 5));
+        let px = p.x;
+        let pz = p.z;
+        for (let i = 1; i <= n; i++) {
+          const t = i / n;
+          const off = Math.sin(t * Math.PI) * amp + Math.sin(t * Math.PI * 2) * amp * 0.25;
+          const x = p.x + (q.x - p.x) * t + nx * off;
+          const z = p.z + (q.z - p.z) * t + nz * off;
+          out.push({ ax: px, az: pz, bx: x, bz: z });
+          px = x;
+          pz = z;
+        }
+      }
+    }
+    const b0 = map.points.find((p) => p.baseOf === 0);
+    const b1 = map.points.find((p) => p.baseOf === 1);
+    if (b0) out.push({ ax: b0.x, az: b0.z, bx: b0.x + 4, bz: -60 });
+    if (b1) out.push({ ax: b1.x, az: b1.z, bx: b1.x - 4, bz: map.depth + 60 });
+    return out;
+  }
+
   // Ordugâhtan iki yana ayrılan patikalar kuleden önce dışarı açılır.
   const east = path(point(0)).curve([54, 2], [24, 0], point(3))
     .curve([24, 36], [26, 42], point(6));
@@ -176,5 +209,5 @@ export function roadAmount(_map: GameMap, roads: RoadSegment[], x: number, z: nu
 /** Şehir içi (sur arkası): taş döşeli alanlar. */
 export function isCity(map: GameMap, z: number): boolean {
   if (map.front) return map.front === 'city' || z > map.depth+18;
-  return z > WALL_Z + 2 && z < map.depth + SKIRT;
+  return map.walledCity && z > WALL_Z + 2 && z < map.depth + SKIRT;
 }

@@ -72,6 +72,11 @@ export class SimpleAi {
   private buildOrder: UnitTypeId[];
   private prioritizeSiege: boolean | undefined;
 
+  /** Surlu Lykos Vadisi kuralları (sefer cepheleri ve ayna haritalar dışında). */
+  private get valley(): boolean {
+    return !this.sim.map.front && this.sim.map.walledCity;
+  }
+
   constructor(
     private sim: Simulation,
     readonly faction: number,
@@ -84,6 +89,13 @@ export class SimpleAi {
       this.buildOrder = ['milis', 'toksotes', 'milis', 'arbaletli', 'hafifTop', 'skutatos', 'toksotes', 'manganon'];
       return;
     }
+    if (!sim.map.walledCity) {
+      // Sursuz (ayna) haritada iki yapay zekâ aynı sırayla, karşılık birimleri üretir: eşit şartlar
+      const mirror: Record<string, UnitTypeId> = { azap: 'milis', okcu: 'toksotes', yeniceri: 'skutatos', sakaloz: 'hafifTop', tufekci: 'arbaletli', sahi: 'manganon' };
+      const ottoman: UnitTypeId[] = ['azap', 'okcu', 'azap', 'tufekci', 'sakaloz', 'yeniceri', 'okcu', 'sahi'];
+      this.buildOrder = faction === 0 ? ottoman : ottoman.map((id) => mirror[id]);
+      return;
+    }
     this.buildOrder = faction === 1
       ? ['milis', 'toksotes', 'skutatos', 'arbaletli', 'hafifTop', 'milis', 'toksotes', 'skutatos', 'arbaletli', 'manganon']
       : ['azap', 'okcu', 'azap', 'tufekci', 'sakaloz', 'yeniceri', 'okcu', 'sahi'];
@@ -93,14 +105,14 @@ export class SimpleAi {
     const tick = this.sim.tick;
     if (tick % THINK_INTERVAL !== 0 || this.sim.winner >= 0) return;
     // Açılışı geride tamamlayan Osmanlı, alternatif zafer yoluna öncelik verir.
-    if (!this.sim.map.front && this.faction === 0 && tick >= 3 * 60 * 20 && this.prioritizeSiege === undefined) {
+    if (this.valley && this.faction === 0 && tick >= 3 * 60 * 20 && this.prioritizeSiege === undefined) {
       const scores = this.sim.territory.victory;
       this.prioritizeSiege = scores[0] < scores[1];
     }
     this.produce();
     this.research();
     this.reinforce();
-    if (!this.sim.map.front && this.faction === 1) this.defendWalls();
+    if (this.valley && this.faction === 1) this.defendWalls();
     this.command();
   }
 
@@ -500,7 +512,7 @@ export class SimpleAi {
     const siege = this.sim.siege;
     const breaches = siege.walls.filter((w) => !w.feature.timber && w.feature.destroyed).length;
     // Suru yalnız Şahi döver: Şakaloz'un sura etkisi az, sur dibinde Bizans topçusuna yem olur; o sahada piyadeye eşlik eder
-    if (!this.sim.map.front && this.faction === 0 && s.type.id === 'sahi' && breaches < WANTED_BREACHES) {
+    if (this.valley && this.faction === 0 && s.type.id === 'sahi' && breaches < WANTED_BREACHES) {
       // Hedef: sur arkasındaki, bizim olmayan noktaların önündeki parça
       const terr = this.sim.territory;
       const targets = terr.points.filter((p) => p.z > 100 && terr.state[p.id].owner !== this.faction);
@@ -565,7 +577,7 @@ export class SimpleAi {
     }
     // Hedef yoksa: Bizans mancınığı surun arkasında, top ise en ileri dost noktanın gerisinde bekler
     if (s.moving) return;
-    if (!this.sim.map.front && this.faction === 1 && s.type.id === 'manganon') {
+    if (this.valley && this.faction === 1 && s.type.id === 'manganon') {
       const hx = 62 + ((s.id % 3) - 1) * 14;
       if (Math.hypot(cx - hx, cz - 108) > 6) this.issue({ kind: 'move', squadIds: [s.id], x: hx, z: 108, faceX: 0, faceZ: -1 });
       return;

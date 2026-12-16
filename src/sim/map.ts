@@ -25,6 +25,29 @@ export interface WallObstacle {
   open?: boolean;
   /** Surun iç (şehir) tarafı: +1 = z artan yön, −1 = z azalan yön. */
   insideDir?: number;
+  /** Kırsal yapı türü (yalnız görünüş): yıkık duvar, ev, şapel, kule, ordugâh çiti. */
+  style?: 'ruin' | 'house' | 'chapel' | 'tower' | 'palisade';
+}
+
+/** Görsel kır ögeleri (sim'i etkilemez; ağaç gövdeleri ayrıca engel ızgarasına işlenir). */
+export interface MapTree {
+  x: number;
+  z: number;
+  kind: 'olive' | 'cypress' | 'pine';
+  s: number;
+}
+export interface MapField {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  kind: 'wheat' | 'plowed' | 'fallow';
+}
+export interface MapPier {
+  /** Kıyıdaki başlangıç (x, z); iskele +x yönünde denize uzanır. */
+  x: number;
+  z: number;
+  length: number;
 }
 
 export interface RockObstacle {
@@ -79,9 +102,14 @@ export enum Cover {
 /** Görüşü kesen duvar yüksekliği (m). Daha alçak duvarlar ağır örtü verir ama üstünden ateş edilir. */
 export const LOS_WALL_HEIGHT = 3;
 
+export type MapId = 'lykos' | 'pelekanon';
+
 export interface GameMap {
   front?: 'city' | 'field';
+  id: MapId;
   name: string;
+  /** Kuzeyde surla kapanan şehir var mı (kuşatma haritası). Yoksa iki taraf da açık arazide ordugâh kurar. */
+  walledCity: boolean;
   /** Hücre sayısı (1 hücre = 1 m). */
   width: number;
   depth: number;
@@ -102,6 +130,12 @@ export interface GameMap {
   riverZ: (x: number) => number;
   riverHalfWidth: number;
   waterLevel: number;
+  /** Deniz kıyısı (x): harita dışındaki dekor arazisi bu x'in ötesinde denize iner. */
+  seaX?: number;
+  /** Kır dekoru (sursuz haritalar): ağaçlar, tarlalar, iskeleler. */
+  trees?: MapTree[];
+  fields?: MapField[];
+  piers?: MapPier[];
 }
 
 const RIVER_HALF_WIDTH = 2.6;
@@ -300,7 +334,7 @@ export function createLykosValley(seed = 1453): GameMap {
   }
 
   const map: GameMap = {
-    name: 'Lykos Vadisi', width, depth, heights, blocked, losBlocked,
+    id: 'lykos', name: 'Lykos Vadisi', walledCity: true, width, depth, heights, blocked, losBlocked,
     cover: new Uint8Array(width * depth),
     coverDirX: new Float32Array(width * depth),
     coverDirZ: new Float32Array(width * depth),
@@ -309,6 +343,269 @@ export function createLykosValley(seed = 1453): GameMap {
   };
   computeCover(map, fences);
   return map;
+}
+
+/** Haritalar: menüde seçilir; tarihçe ve taraf görevleri menüde gösterilir. */
+export interface MapInfo {
+  name: string;
+  /** Kısa alt başlık (menü). */
+  note: string;
+  /** Tarihî arka plan (menüde harita seçilince). */
+  story: string;
+  /** Taraf kartları: [Osmanlı, Bizans] rol ve görev. */
+  sides: [{ role: string; text: string }, { role: string; text: string }];
+  create: () => GameMap;
+}
+
+export const MAPS: Record<MapId, MapInfo> = {
+  lykos: {
+    name: 'Lykos Vadisi',
+    note: 'nehir, köprüler, Theodosius surları (kuşatma)',
+    story: '1453 baharı. II. Mehmed\'in ordusu Konstantinopolis\'in kara surları önünde; Lykos deresinin vadisi iki ordunun arasında.',
+    sides: [
+      { role: 'Kuşatan taraf', text: 'Vadiyi ele geçir, Şahi Topu ile surda gedik aç, Yeniçeri ile şehre hücum et.' },
+      { role: 'Savunan taraf', text: 'Surları ve kapıyı tut, mancınıkla kuşatma hattını dağıt, vadideki noktaları bırakma.' },
+    ],
+    create: () => createLykosValley(),
+  },
+  pelekanon: {
+    name: 'Pelekanon',
+    note: '1329 · tepe, köy ve sahil yolu; iki taraf için eşit meydan muharebesi',
+    story:
+      'Haziran 1329. İmparator III. Andronikos, Orhan Gazi\'nin kuşattığı İznik\'i kurtarmak için İzmit Körfezi kıyısından yürür. ' +
+      'Osmanlılar Pelekanon tepelerinde onu karşılar: tepe, köy ve sahil yolu iki ordunun ortasındadır. Surlar yok; zafer, ortadaki üç noktayı tutanındır.',
+    sides: [
+      { role: 'Orhan Gazi\'nin ordusu', text: 'Tepeyi ve köyü tut, sahil yolunu kes; ortadaki hatta Bizans ordusunu kır.' },
+      { role: 'III. Andronikos\'un ordusu', text: 'Sahil yolunu aç, köyü ve tepeyi al; İznik yolunu açmak için Osmanlı hattını yar.' },
+    ],
+    create: () => createPelekanon(),
+  },
+};
+
+export function createMap(id: MapId | undefined): GameMap {
+  return (MAPS[id ?? 'lykos'] ?? MAPS.lykos).create();
+}
+
+/**
+ * "Pelekanon" (1329): sursuz meydan muharebesi. Harita z = D/2 çizgisine göre ayna (x, z) → (x, D−z):
+ * güneyde Osmanlı, kuzeyde Bizans; yükseklik, engel, çit, kaya ve sancak noktaları iki taraf için aynı.
+ * Üç zafer noktası tam orta hatta (iki ordugâha eşit uzaklıkta): batıda tepe, ortada köy, doğuda sahil yolu.
+ * Doğu kenarı deniz (geçilmez). Her tarafın arkasında yalnız üç kaynak noktası: savaş ortadaki hatta olur.
+ */
+export function createPelekanon(seed = 1329): GameMap {
+  const width = 128;
+  const depth = 128;
+  const rng = new Rng(seed);
+  const noiseA = makeValueNoise(rng, 8);
+  const noiseB = makeValueNoise(rng, 16);
+  const mz = (z: number) => depth - z;
+  const MID = depth / 2;
+  /** Deniz kıyısı (x): ötesi su. */
+  const SHORE = 115;
+
+  const rawHeight = (x: number, z: number) => {
+    let h = noiseA((x / width) * 8, (z / depth) * 8) * 1.8 + noiseB((x / width) * 16, (z / depth) * 16) * 0.5;
+    // Pelekanon tepeleri: batıda orta hat boyunca uzanan sırt (zafer noktası tepesinde)
+    const ridge = Math.hypot((x - 14) / 26, (z - MID) / 34);
+    if (ridge < 1) h += 5.2 * smooth(1 - ridge);
+    // Ordugâh arkalarında hafif yükselti
+    const back = Math.min(z, depth - z);
+    if (back < 14) h += (1 - back / 14) * 1.2;
+    // Doğuda kıyı: sahil yolu düz, sonra kumsal ve deniz
+    if (x > 96) h *= Math.max(0.2, 1 - (x - 96) / 14);
+    if (x > SHORE - 5) h -= ((x - (SHORE - 5)) / 5) * 1.6;
+    return h;
+  };
+  const heights = new Float32Array((width + 1) * (depth + 1));
+  for (let z = 0; z <= depth; z++) {
+    for (let x = 0; x <= width; x++) {
+      heights[z * (width + 1) + x] = (rawHeight(x, z) + rawHeight(x, mz(z))) / 2;
+    }
+  }
+
+  const features: MapFeature[] = [];
+  const walls: WallObstacle[] = [];
+  type Style = NonNullable<WallObstacle['style']>;
+  /** Güney yarıya yapı koyar, aynasını kuzeye ekler. */
+  const build = (style: Style, minX: number, maxX: number, minZ: number, maxZ: number, height: number) => {
+    const w: WallObstacle = { kind: 'wall', minX, maxX, minZ, maxZ, height, style };
+    walls.push(w, { ...w, minZ: depth - maxZ, maxZ: depth - minZ });
+  };
+  const ruin = (minX: number, maxX: number, minZ: number, maxZ: number, height = 2.2) => build('ruin', minX, maxX, minZ, maxZ, height);
+  // Pelekanon köyü (orta hat, x≈60): batıda sağlam ev, doğuda çatısı çökmüş ev; meydan ve yollar açık
+  build('house', 44, 51, 50, 56, 3.6);
+  ruin(66, 73, 55, 56, 2.6);
+  ruin(72, 73, 49, 56, 2.4);
+  ruin(66, 69, 49, 50, 1.4);
+  build('house', 76, 82, 46, 51, 3.2);
+  // Köy şapeli (orta hatta, kendi aynası): tuğla bantlı Bizans şapeli, apsisi doğuda
+  walls.push({ kind: 'wall', minX: 36, maxX: 42, minZ: 60, maxZ: 68, height: 4.5, style: 'chapel' });
+  // Sahilde harap gözetleme kulesi
+  build('tower', 106, 109, 50, 53, 5);
+  // Çiftlik ambarı ve iskele evi
+  build('house', 38, 44, 14, 19, 3.4);
+  build('house', 105, 110, 11, 16, 3.2);
+  // Ordugâh çiti (alçak taş temel ve kazık): önde yol için açıklık, köşelerde geçit; savunana örtü, baskını yavaşlatır
+  build('palisade', 50, 59, 23, 24, 1.6);
+  build('palisade', 69, 78, 23, 24, 1.6);
+  build('palisade', 44, 45, 6, 16, 1.6);
+  build('palisade', 83, 84, 6, 16, 1.6);
+  features.push(...walls);
+
+  // Bağ ve bahçe çitleri: ordugâhların önünde ve orta hattın yaklaşık 18 m gerisinde (geri çekilme hattı)
+  const fenceHalf: FenceFeature[] = [
+    { kind: 'fence', ax: 20, az: 40, bx: 38, bz: 40 },
+    { kind: 'fence', ax: 76, az: 38, bx: 94, bz: 38 },
+    { kind: 'fence', ax: 44, az: 46, bx: 56, bz: 46 },
+    { kind: 'fence', ax: 82, az: 48, bx: 96, bz: 48 },
+  ];
+  const fences: FenceFeature[] = [];
+  // Çit hücreleri az−1 ve az satırlarını kaplar: aynası D−az
+  for (const f of fenceHalf) fences.push(f, { ...f, az: mz(f.az), bz: mz(f.bz) });
+  features.push(...fences);
+
+  const points = createPelekanonPoints();
+  const ROCK_POINT_CLEARANCE = 9;
+  for (let i = 0; i < 12; i++) {
+    const x = rng.range(8, SHORE - 12);
+    const z = rng.range(16, MID - 6);
+    const radius = rng.range(1, 2.2);
+    if (points.some((p) => Math.hypot(p.x - x, p.z - z) < ROCK_POINT_CLEARANCE + radius || Math.hypot(p.x - x, mz(p.z) - z) < ROCK_POINT_CLEARANCE + radius)) continue;
+    if (walls.some((w) => x > w.minX - 4 - radius && x < w.maxX + 4 + radius && z > w.minZ - 4 - radius && z < w.maxZ + 4 + radius)) continue;
+    features.push({ kind: 'rock', x, z, radius }, { kind: 'rock', x, z: mz(z), radius });
+  }
+
+  // Ağaçlar (güney yarı + aynası): tepe yamacında zeytinlik ve çam, köy ve şapel çevresinde servi, sahil arkasında zeytin.
+  // Gövde hücresi geçilmez; yol, nokta, yapı ve bağ sıralarının üstüne konmaz.
+  const trees: MapTree[] = [];
+  const nearRoad = (x: number, z: number) =>
+    points.some((p) => p.links.some((l) => {
+      const q = points[l];
+      const vx = q.x - p.x, vz = q.z - p.z;
+      const t = Math.max(0, Math.min(1, ((x - p.x) * vx + (z - p.z) * vz) / (vx * vx + vz * vz)));
+      return Math.hypot(x - (p.x + vx * t), z - (p.z + vz * t)) < 6.5;
+    }));
+  const treeOk = (x: number, z: number) =>
+    z > 3 && z < MID - 2 && x > 1 && x < SHORE - 4 &&
+    !points.some((p) => Math.hypot(p.x - x, p.z - z) < 10 || Math.hypot(p.x - x, mz(p.z) - z) < 10) &&
+    !walls.some((w) => x > w.minX - 2.5 && x < w.maxX + 2.5 && z > w.minZ - 2.5 && z < w.maxZ + 2.5) &&
+    !fenceHalf.some((f) => x > f.ax - 1 && x < f.bx + 1 && Math.abs(z - f.az) < 4.6) &&
+    !features.some((f) => f.kind === 'rock' && Math.hypot(f.x - x, f.z - z) < f.radius + 2) &&
+    !nearRoad(x, z) && !trees.some((t) => Math.hypot(t.x - x, t.z - z) < 2.6);
+  const grove = (kind: MapTree['kind'], x0: number, x1: number, z0: number, z1: number, n: number, s0: number, s1: number) => {
+    for (let i = 0; i < n * 4 && n > 0; i++) {
+      const x = rng.range(x0, x1);
+      const z = rng.range(z0, z1);
+      if (!treeOk(x, z)) continue;
+      trees.push({ x, z, kind, s: rng.range(s0, s1) });
+      n--;
+    }
+  };
+  grove('olive', 3, 16, 28, 52, 16, 0.85, 1.2);
+  grove('pine', 1, 7, 44, 61, 7, 0.9, 1.3);
+  grove('olive', 76, 96, 6, 16, 9, 0.8, 1.1);
+  grove('olive', 100, 112, 30, 44, 7, 0.8, 1.1);
+  for (const [x, z] of [[34, 56], [34, 53], [44, 58.5], [53, 50], [53, 53], [63, 52], [85, 54], [12, 20], [16, 18], [47, 14], [101, 9], [70, 30], [56, 30]] as const) {
+    if (treeOk(x, z)) trees.push({ x, z, kind: 'cypress', s: rng.range(0.9, 1.25) });
+  }
+  const allTrees = trees.flatMap((t) => [t, { ...t, z: mz(t.z) }]);
+  // Tarlalar ve iskeleler (yalnız görünüş)
+  const fieldHalf: MapField[] = [
+    { minX: 12, maxX: 36, minZ: 6, maxZ: 18, kind: 'wheat' },
+    { minX: 40, maxX: 56, minZ: 26, maxZ: 33, kind: 'wheat' },
+    { minX: 66, maxX: 80, minZ: 40, maxZ: 47, kind: 'plowed' },
+    { minX: 84, maxX: 104, minZ: 28, maxZ: 35, kind: 'fallow' },
+    { minX: 18, maxX: 34, minZ: 44, maxZ: 54, kind: 'plowed' },
+  ];
+  const fields = fieldHalf.flatMap((f) => [f, { ...f, minZ: mz(f.maxZ), maxZ: mz(f.minZ) }]);
+  const piers: MapPier[] = [{ x: SHORE - 3, z: 20, length: 13 }, { x: SHORE - 3, z: mz(20), length: 13 }];
+
+  const WATER = -0.7;
+  const blocked = new Uint8Array(width * depth);
+  const losBlocked = new Uint8Array(width * depth);
+  // Deniz: hücre köşelerinin ortalaması su seviyesinin altındaysa geçilmez
+  for (let z = 0; z < depth; z++) {
+    for (let x = 0; x < width; x++) {
+      const i = (zz: number, xx: number) => heights[zz * (width + 1) + xx];
+      const avg = (i(z, x) + i(z, x + 1) + i(z + 1, x) + i(z + 1, x + 1)) / 4;
+      if (avg < WATER + 0.15) blocked[z * width + x] = 1;
+    }
+  }
+  for (const w of walls) {
+    for (let z = w.minZ; z < w.maxZ; z++) {
+      for (let x = w.minX; x < w.maxX; x++) {
+        blocked[z * width + x] = 1;
+        if (w.height >= LOS_WALL_HEIGHT) losBlocked[z * width + x] = 1;
+      }
+    }
+  }
+  for (const f of features) {
+    if (f.kind !== 'rock') continue;
+    const r = Math.ceil(f.radius);
+    for (let gz = Math.floor(f.z) - r; gz <= Math.floor(f.z) + r; gz++) {
+      for (let gx = Math.floor(f.x) - r; gx <= Math.floor(f.x) + r; gx++) {
+        if (gx < 0 || gz < 0 || gx >= width || gz >= depth) continue;
+        const dx = gx + 0.5 - f.x;
+        const dz = gz + 0.5 - f.z;
+        if (dx * dx + dz * dz <= f.radius * f.radius) blocked[gz * width + gx] = 1;
+      }
+    }
+  }
+
+  // Gövde hücresi: güney ağacının hücresi ve onun ayna hücresi (tam sayı konumda da birebir ayna)
+  for (const t of trees) {
+    const gx = Math.floor(t.x);
+    const gz = Math.floor(t.z);
+    blocked[gz * width + gx] = 1;
+    blocked[(depth - 1 - gz) * width + gx] = 1;
+  }
+
+  const map: GameMap = {
+    id: 'pelekanon', name: 'Pelekanon', walledCity: false, width, depth, heights, blocked, losBlocked,
+    cover: new Uint8Array(width * depth),
+    coverDirX: new Float32Array(width * depth),
+    coverDirZ: new Float32Array(width * depth),
+    // Dere yok; doğuda deniz (su seviyesinin altındaki zemin)
+    features, riverZ: () => -1000, riverHalfWidth: 0, waterLevel: WATER, seaX: SHORE,
+    points, trees: allTrees, fields, piers,
+  };
+  computeCover(map, fences);
+  return map;
+}
+
+/** Pelekanon sancak noktaları: orta hatta üç zafer noktası, her tarafın arkasında üç kaynak noktası. */
+function createPelekanonPoints(): StrategicPoint[] {
+  const D = 128;
+  const MID = D / 2;
+  const defs: [string, PointKind, number, number][] = [
+    ['Osmanlı Ordugâhı', 'us', 64, 6], // 0
+    ['Bizans Ordugâhı', 'us', 64, D - 6], // 1
+    // Orta hat: iki ordugâha eşit uzaklıkta
+    ['Pelekanon Tepesi', 'zafer', 20, MID], // 2
+    ['Pelekanon Köyü', 'zafer', 60, MID], // 3
+    ['Sahil Yolu', 'zafer', 102, MID], // 4
+    // Osmanlı arkası
+    ['Dakibyza Çiftliği', 'asker', 30, 26], // 5
+    ['Kireç Ocağı', 'barut', 62, 36], // 6
+    ['Eskihisar İskelesi', 'akce', 100, 26], // 7
+    // Bizans arkası (aynası)
+    ['Rhitzion Çiftliği', 'asker', 30, D - 26], // 8
+    ['Manastır Atölyesi', 'barut', 62, D - 36], // 9
+    ['Philokrene İskelesi', 'akce', 100, D - 26], // 10
+  ];
+  const links: [number, number][] = [
+    [0, 5], [0, 6], [0, 7], [5, 2], [6, 3], [7, 4],
+    [1, 8], [1, 9], [1, 10], [8, 2], [9, 3], [10, 4],
+    [2, 3], [3, 4],
+  ];
+  const points: StrategicPoint[] = defs.map(([name, kind, x, z], id) => ({ id, name, kind, x, z, links: [] }));
+  for (const [a, b] of links) {
+    points[a].links.push(b);
+    points[b].links.push(a);
+  }
+  points[0].baseOf = 0;
+  points[1].baseOf = 1;
+  return points;
 }
 
 /** Lykos Vadisi sancak noktaları ve ikmal ağı. */

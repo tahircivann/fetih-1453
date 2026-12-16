@@ -19,6 +19,13 @@ export const BASE_INCOME: Cost[] = [
   { asker: 4.5, akce: 1.3, barut: 0.3 },
   { asker: 4.5, akce: 1.3, barut: 0.3 },
 ];
+/** Sursuz (ayna) haritada iki tarafın taban geliri eşit: sur yokken farklı gelir dengesizlik yaratır. */
+export const BASE_INCOME_EVEN: Cost = { asker: 4.5, akce: 1.3, barut: 0.4 };
+
+/** Haritaya göre taban gelir (surlu haritada taraflara göre, sursuzda eşit). */
+export function baseIncome(map: GameMap, faction: number): Cost {
+  return map.walledCity ? BASE_INCOME[faction] : BASE_INCOME_EVEN;
+}
 /**
  * Seferberlik: rakipten az nokta tutan taraf, eksik nokta başına ek gelir alır (tavanlı).
  * Geride kalan taraf ordusunu yeniden kurabilsin; önde olan yine daha zengin kalır.
@@ -196,7 +203,7 @@ export class EconomySystem {
   private collectIncome(world: World, squads: Squad[], territory: TerritorySystem, hq: HeadquartersSystem) {
     const held = [0, 1].map((f) => this.map.points.filter((p) => p.baseOf === undefined && territory.state[p.id].owner === f && territory.state[p.id].connected).length);
     for (let faction = 0; faction < 2; faction++) {
-      const inc: Cost = { ...BASE_INCOME[faction] };
+      const inc: Cost = { ...baseIncome(this.map, faction) };
       for (const p of this.map.points) {
         const st = territory.state[p.id];
         if (st.owner !== faction || !st.connected) continue;

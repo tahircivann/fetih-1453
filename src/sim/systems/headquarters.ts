@@ -18,6 +18,8 @@ const DEFENSE_RANGE = 10;
 const DEFENSE_COOLDOWN = 40;
 const DEFENSE_DAMAGE = 10;
 const DEFENSE_ARROWS = 3;
+const OPEN_DEFENSE_RANGE = 16;
+const OPEN_DEFENSE_ARROWS = 6;
 
 export class HeadquartersSystem {
   readonly hp: number[];
@@ -26,9 +28,14 @@ export class HeadquartersSystem {
   readonly z: number[];
   private meleeCd = [0, 0];
   private defenseCd = [0, 0];
+  /** Ordugâh savunması: sursuz haritada daha geniş ve yoğun (ordugâhı surlar korumaz, hızlı baskınla düşmesin). */
+  private readonly defenseRange: number;
+  private readonly defenseArrows: number;
 
   constructor(map: GameMap) {
     this.hp = [HQ_MAX_HP, HQ_MAX_HP];
+    this.defenseRange = map.walledCity ? DEFENSE_RANGE : OPEN_DEFENSE_RANGE;
+    this.defenseArrows = map.walledCity ? DEFENSE_ARROWS : OPEN_DEFENSE_ARROWS;
     const bases = map.points.filter((p) => p.baseOf !== undefined).sort((a, b) => a.baseOf! - b.baseOf!);
     this.x = bases.map((b) => b.x);
     this.z = bases.map((b) => b.z);
@@ -69,13 +76,13 @@ export class HeadquartersSystem {
         if (s.destroyed || s.faction !== enemy || s.moraleState === 'bozgun') continue;
         for (const e of s.members) {
           if (!world.alive[e]) continue;
-          if (Math.hypot(world.posX[e] - this.x[faction], world.posZ[e] - this.z[faction]) <= DEFENSE_RANGE) {
+          if (Math.hypot(world.posX[e] - this.x[faction], world.posZ[e] - this.z[faction]) <= this.defenseRange) {
             targets.push(e);
           }
         }
       }
       if (targets.length > 0) {
-        for (let i = 0; i < Math.min(DEFENSE_ARROWS, targets.length); i++) {
+        for (let i = 0; i < Math.min(this.defenseArrows, targets.length); i++) {
           const e = targets[i];
           const sq = squads[world.squad[e]];
           world.stats.damage(faction, 'ordugah', sq.faction, sq.type.id, DEFENSE_DAMAGE, world.hp[e]);

@@ -18,7 +18,14 @@ export function setupStandardMatch(sim: Simulation) {
       force[3] = 64 - dir * 40;
     }
   }
-  for (const [type, name, x, z, faceZ] of forces) {
+  const map = sim.map;
+  for (const [type, name, x0, z0, faceZ] of forces) {
+    // Sursuz (ayna) haritada Bizans takımları Osmanlı'nınkilerin aynası: iki taraf eşit başlar
+    const mirrored = !map.walledCity && faceZ < 0;
+    const twin = mirrored ? forces[forces.findIndex((f) => f[0] === type) - 3] : null;
+    // Ayna z = D/2 çizgisine göre: x aynı, z ters
+    const x = twin ? twin[2] : x0;
+    const z = twin ? map.depth - twin[3] : z0;
     const s = sim.addSquad(type, name, x, z, 0, faceZ);
     const b = sim.base(s.faction);
     s.homeX = b.x;

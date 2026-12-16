@@ -1,5 +1,6 @@
 import { isActiveSeries, type Side } from '../sim/campaign';
 import type { Balance } from '../sim/content/balance';
+import type { MapId } from '../sim/map';
 /**
  * Oyuncu ayarları: tarayıcıda (localStorage) saklanır, değişince dinleyicilere bildirilir.
  * Simülasyonu etkilemez; yalnız görüntü, kamera ve arayüz.
@@ -60,6 +61,8 @@ export interface MatchConfig {
   balance?: Balance;
   faction: number;
   difficulty: Difficulty;
+  /** Harita (yoksa Lykos Vadisi). */
+  map?: MapId;
   /** İzleme: iki taraf da yapay zekâ. */
   watch?: boolean;
   /** Çevrim içi maç: sunucudaki oda ve bu oyuncunun anahtarı (yeniden bağlanmak için). */

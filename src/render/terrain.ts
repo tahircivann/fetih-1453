@@ -178,6 +178,15 @@ const C = {
   camp: new THREE.Color('#8c7a55'),
 };
 
+const FIELD = {
+  wheat: new THREE.Color('#c9ad5e'),
+  wheatDark: new THREE.Color('#a88c45'),
+  plowed: new THREE.Color('#7d6040'),
+  furrow: new THREE.Color('#5c452e'),
+  fallow: new THREE.Color('#a59b66'),
+  beach: new THREE.Color('#d3c193'),
+};
+
 function groundColor(map: GameMap, roads: RoadSegment[], x: number, z: number, h: number, c: THREE.Color): [number, number, number] {
   const dRiver = Math.abs(z - map.riverZ(x));
   c.copy(C.grass).lerp(C.dry, Math.min(1, Math.max(0, h / 5)));
@@ -192,6 +201,22 @@ function groundColor(map: GameMap, roads: RoadSegment[], x: number, z: number, h
     wet = Math.min(1, (0.15 - h) / 0.5);
     c.lerp(C.sand, Math.min(1, (0.15 - h) / 0.4));
     if (h < -0.5) c.lerp(C.mud, Math.min(1, (-0.5 - h) / 0.6));
+  }
+  // Kır: tarlalar (buğday, sürülmüş, nadas) ve kıyıda açık renk kumsal
+  if (map.fields) {
+    for (const f of map.fields) {
+      const edge = Math.min(x - f.minX, f.maxX - x, z - f.minZ, f.maxZ - z);
+      if (edge <= 0) continue;
+      const k = Math.min(1, edge / 1.4) * (0.82 + 0.18 * vnoise(x * 0.3, z * 0.3));
+      const row = 0.5 + 0.5 * Math.sin(z * 2.6 + vnoise(x * 0.05, z * 0.05) * 2);
+      if (f.kind === 'wheat') c.lerp(FIELD.wheat.clone().lerp(FIELD.wheatDark, row * 0.35 + vnoise(x * 0.12, z * 0.12) * 0.3), k);
+      else if (f.kind === 'plowed') c.lerp(FIELD.plowed.clone().lerp(FIELD.furrow, row * 0.6), k);
+      else c.lerp(FIELD.fallow.clone().lerp(C.grass, vnoise(x * 0.2, z * 0.2) * 0.5), k * 0.85);
+    }
+  }
+  if (map.seaX !== undefined) {
+    const beach = Math.min(1, Math.max(0, (x - (map.seaX - 9)) / 4)) * (h < 1.4 ? 1 : 0);
+    c.lerp(FIELD.beach, beach * (0.75 + 0.25 * vnoise(x * 0.4, z * 0.4)));
   }
   const road = h > -0.3 ? roadAmount(map, roads, x, z) : 0;
   if (x < 0 || z < 0 || x > map.width || z > map.depth) c.lerp(C.road, road);
@@ -323,6 +348,7 @@ export function createFeatures(map: GameMap): THREE.Group {
   for (const f of map.features) {
     if (f.kind === 'wall') {
       if (f.structure || f.destructible || f.timber) continue; // WallRenderer çizer (hasar / moloz)
+      if (f.style) continue; // kır yapıları: countryside.ts çizer
       const w = f.maxX - f.minX;
       const d = f.maxZ - f.minZ;
       const cx = (f.minX + f.maxX) / 2;

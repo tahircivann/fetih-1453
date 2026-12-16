@@ -17,6 +17,9 @@ export function createFront(front: Front): GameMap {
   const cells = n * n;
   const points: StrategicPoint[] = [];
   const map: GameMap = {
+    // Sefer cepheleri Lykos kurallarıyla (gelir, yapay zekâ, ordugâh savunması) oynanır; sur yoksa da "surlu" sayılır
+    id: 'lykos',
+    walledCity: true,
     front,
     name: fronts[front].name,
     width: n,
