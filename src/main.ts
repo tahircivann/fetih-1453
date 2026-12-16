@@ -46,7 +46,7 @@ import { Arrival } from './ui/arrival';
 import { Menu } from './ui/menu';
 import { HASH_EVERY, NetCommandQueue, type NetClient, type OnlineEvent, type PauseState } from './net/online';
 import { PeerGuest, PeerHost } from './net/peer';
-import { setSfxVolume, setMusicVolume, setMuted } from './audio/engine';
+import { setSfxVolume, setMusicVolume, setMuted, setMutedEffects } from './audio/engine';
 import { DIFFICULTIES, QUALITY_PRESETS, SettingsStore, loadMatch, saveMatch, type MatchConfig } from './ui/settings';
 import { mountDuelPanel, parseDuel, setupDuel } from './dev/duelPanel';
 
@@ -375,6 +375,9 @@ listeners.push(e => {
     case 'TakimEmirAldi':
       if (!spectating && sim.squads[e.squadId].faction === PLAYER) notify('order');
       break;
+    case 'TakimSaldiriyor':
+      if (!spectating && sim.squads[e.squadId].faction === PLAYER) notify('attack');
+      break;
     case 'NoktaElegecti':
       if (e.faction === PLAYER) notify('capture');
       break;
@@ -390,7 +393,8 @@ listeners.push(e => {
     case 'MermiDustu': playAt(e.wall ? 'masonry' : 'earth', e.x, e.z, e.wall ? 3 : 0.1); break;
     case 'MenzilliAtes': playAt(e.projectile === 'kursun' ? 'rifle' : e.projectile === 'civata' ? 'bolt' : 'bow', e.x, e.z, 1, e.count); break;
     case 'KilicTemasi': playAt('steel', e.x, e.z); break;
-    case 'OkIsabeti': playAt('strike', e.x, e.z); break;
+    // Ok isabet sesi şimdilik kapalı (istenirse yorumu kaldır)
+    // case 'OkIsabeti': playAt('strike', e.x, e.z); break;
     case 'SurYikildi': playAt('collapse', e.x, e.z, 2); break;
   }
 });
@@ -491,6 +495,7 @@ settings.subscribe((s) => {
   setSfxVolume(s.sfxVolume);
   setMusicVolume(s.musicVolume);
   setMuted(s.muted);
+  setMutedEffects(s.mutedEffects);
   document.documentElement.style.setProperty('--ui', String(s.uiScale));
   hud.showDev = s.perfInfo;
 });

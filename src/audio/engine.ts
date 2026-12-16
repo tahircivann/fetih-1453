@@ -8,6 +8,7 @@ let musicGain: GainNode | null = null;
 let sfxVolume = 0.6;
 let musicVolume = 0.3;
 let muted = false;
+let mutedEffects = new Set<string>();
 
 function ensureCtx(): AudioContext {
   if (!ctx) {
@@ -63,6 +64,11 @@ export function setSfxVolume(v: number) {
 export function setMusicVolume(v: number) {
   musicVolume = Math.max(0, Math.min(1, v));
   if (musicGain) musicGain.gain.value = musicVolume;
+}
+
+/** Tek tek kapatılan efektler (oyun içi ayarlar); ses testi paneli önizlemesi etkilenmez. */
+export function setMutedEffects(list: readonly string[]) {
+  mutedEffects = new Set(list);
 }
 
 export function setMuted(m: boolean) {
@@ -131,12 +137,12 @@ export function silenceBattle() {
 /** Görünmeyen olaylar ses kotasını tüketmez. Panel aynı ses yolunu kullanır. */
 export function playEffect(kind: Effect, locate: () => Mix, preview = false, count = preview ? 6 : 1) {
   const mix = locate();
-  if (!mix || muted || !sfxVolume || document.hidden) return;
+  if (!mix || muted || !sfxVolume || document.hidden || (!preview && mutedEffects.has(kind))) return;
   if (!preview && (!ctx || ctx.state !== 'running' || document.getElementById('sound-test'))) return;
   const c = ensureCtx();
   const t = c.currentTime;
   const small = ['bow', 'bolt', 'strike', 'steel', 'death'].includes(kind);
-  const gap = ['charge', 'rout', 'capture'].includes(kind) ? 0.85 : small ? 0.16 : 0.07;
+  const gap = ['charge', 'rout', 'capture'].includes(kind) ? 0.85 : kind === 'attack' ? 0.25 : small ? 0.16 : 0.07;
   const priority = kind === 'victory' || kind === 'defeat';
   if (!preview && !priority && (voices.size >= (small ? 9 : 16) || t - (lastPlayed.get(kind) ?? -1) < gap)) return;
   if (!preview) lastPlayed.set(kind, t);
@@ -166,7 +172,7 @@ function emit(c: AudioContext, kind: Effect, sample: AudioBuffer, locate: () => 
     tone = c.createBiquadFilter(),
     pan = c.createStereoPanner();
   src.buffer = sample;
-  src.playbackRate.value = ['capture', 'victory', 'defeat', 'charge', 'rout'].includes(kind) ? 1 : 0.945 + Math.random() * 0.11;
+  src.playbackRate.value = kind === 'attack' ? 0.78 : ['capture', 'victory', 'defeat', 'charge', 'rout'].includes(kind) ? 1 : 0.945 + Math.random() * 0.11;
   tone.type = 'lowpass';
   tone.Q.value = -3;
   tone.frequency.value = mix.cutoff;

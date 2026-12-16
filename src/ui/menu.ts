@@ -8,6 +8,7 @@ import { PeerGuest, PeerHost } from '../net/peer';
 import { CONTROLS_HTML } from './controls';
 import { EMBLEMS, ICONS } from './icons';
 import { versionText } from '../version';
+import { effects, type Effect } from '../audio/foley';
 import { DIFFICULTIES, QUALITY_PRESETS, type Difficulty, type MatchConfig, type Quality, type Settings, type SettingsStore } from './settings';
 
 /** Ana menü (oyun açılışı) ya da duraklatma menüsü (maç içinde Esc). */
@@ -32,6 +33,7 @@ export class Menu {
   private faction = 0;
   private difficulty: Difficulty = 'normal';
   private mapId: MapId = 'lykos';
+  private sfxOpen = false;
   /** Çevrim içi lobi: menüde açılan bağlantı ve oda durumu. */
   private client: NetClient | null = null;
   private busy = false;
@@ -212,6 +214,15 @@ export class Menu {
         <div class="field"><label>Sessiz</label>${toggle('muted', s.muted)}</div>
         <div class="field"><label>Efekt sesi</label>${slider('sfxVolume', s.sfxVolume, 0, 1, 0.05, (x) => `%${Math.round(x * 100)}`)}</div>
         <div class="field"><label>Müzik</label>${slider('musicVolume', s.musicVolume, 0, 1, 0.05, (x) => `%${Math.round(x * 100)}`)}</div>
+        <details class="sfx-list" ${this.sfxOpen ? "open" : ""}><summary>Ses efektleri (tek tek aç / kapat)</summary>
+          ${(Object.keys(effects) as Effect[])
+            .filter((k) => k !== 'strike') // ok isabet sesi geçici olarak tamamen kapalı
+            .map((k) => {
+              const on = !s.mutedEffects.includes(k);
+              return `<div class="field"><label>${effects[k]}</label><button class="toggle ${on ? 'on' : ''}" data-sfx="${k}" aria-pressed="${on}"><span></span></button></div>`;
+            })
+            .join('')}
+        </details>
         <h4>Arayüz</h4>
         <div class="field"><label>Arayüz boyutu</label>${slider('uiScale', s.uiScale, 0.8, 1.25, 0.05, (x) => `%${Math.round(x * 100)}`)}</div>
         <div class="field"><label>Takım etiketleri</label>${toggle('labels', s.labels)}</div>
@@ -347,6 +358,12 @@ export class Menu {
     }
     if (d.diff) {
       this.difficulty = d.diff as Difficulty;
+      return this.render();
+    }
+    if (d.sfx) {
+      const list = this.store.get().mutedEffects;
+      this.store.set({ mutedEffects: list.includes(d.sfx) ? list.filter((k) => k !== d.sfx) : [...list, d.sfx] });
+      this.sfxOpen = true;
       return this.render();
     }
     if (d.set) {

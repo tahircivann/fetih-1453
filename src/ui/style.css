@@ -1017,3 +1017,6 @@ body.arriving > #fullscreen { visibility:hidden; }
 
 /* Harita öyküsü (menüde, tek maçlık haritalar) */
 .mbox .mapstory { margin: 6px 0 10px; color: #d9c8a4; font: 13px/1.5 var(--serif); }
+
+.sfx-list { margin: 4px 0 8px; }
+.sfx-list summary { cursor: pointer; color: var(--gold); font: 600 13px var(--serif); padding: 4px 0; }

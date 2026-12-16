@@ -14,6 +14,7 @@ export const effects = {
   death: 'Asker düşüşü',
   rout: 'Bozgun',
   order: 'Emir alındı',
+  attack: 'Saldırı emri',
   capture: 'Sancak ele geçirildi',
   victory: 'Zafer',
   defeat: 'Yenilgi',
@@ -22,12 +23,14 @@ export const effects = {
 export type Effect = keyof typeof effects;
 
 export function clips(kind: Effect) {
+  // Geçici: saldırı emri, gerçek ses gelene kadar emir sesini daha pes çalar
+  if (kind === 'attack') return ['order'];
   return ['cannon', 'light', 'earth', 'masonry', 'rifle', 'bow', 'bolt', 'strike', 'steel', 'death'].includes(kind)
     ? [kind + '1', kind + '2']
     : [kind];
 }
 
-export const notifications = new Set<Effect>(['capture', 'order', 'victory', 'defeat', 'click']);
+export const notifications = new Set<Effect>(['capture', 'order', 'attack', 'victory', 'defeat', 'click']);
 
 // Yalnız ses saatini kullanır, çevrim içi simülasyonun rastgele dizisini etkilemez.
 export function volleyTimes(kind: Effect, count: number): number[] {

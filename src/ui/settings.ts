@@ -20,6 +20,8 @@ export interface Settings {
   sfxVolume: number; // 0–1
   musicVolume: number; // 0–1
   muted: boolean;
+  /** Tek tek kapatılan ses efektleri (Effect anahtarları). */
+  mutedEffects: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sfxVolume: 0.6,
   musicVolume: 0.3,
   muted: false,
+  mutedEffects: [],
 };
 
 /** Kalite kademesinin çözünürlük ve gölge haritası karşılığı. */
@@ -82,6 +85,7 @@ function clampSettings(s: Settings): Settings {
     sfxVolume: Math.min(1, Math.max(0, Number(s.sfxVolume) ?? 0.6)),
     musicVolume: Math.min(1, Math.max(0, Number(s.musicVolume) ?? 0.3)),
     muted: !!s.muted,
+    mutedEffects: Array.isArray(s.mutedEffects) ? s.mutedEffects.filter((k) => typeof k === 'string') : [],
   };
 }
 
