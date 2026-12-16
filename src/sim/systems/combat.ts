@@ -143,6 +143,7 @@ export class CombatSystem {
         for (const e of s.members) if (world.alive[e] && world.cooldown[e] > 0) salvoReady = false;
       }
       let shooter = -1;
+      let count = 0;
       for (const e of s.members) {
         if (!world.alive[e]) continue;
         if (world.cooldown[e] > 0) {
@@ -156,6 +157,7 @@ export class CombatSystem {
           if (!t.salvo || mt < 0 || !world.alive[mt]) continue;
           this.shoot(world, s, e, squads[world.squad[mt]], mt, tick, true);
           world.cooldown[e] = t.cooldown;
+          count++;
           shooter = e;
           continue;
         }
@@ -165,10 +167,11 @@ export class CombatSystem {
         this.shoot(world, s, e, target, victim, tick);
         const jitter = t.salvo ? 0 : this.rng.int(-Math.floor(t.cooldown * 0.2), Math.floor(t.cooldown * 0.2) + 1);
         world.cooldown[e] = t.cooldown + jitter;
+        count++;
         shooter = e;
       }
       if (shooter >= 0) {
-        events.push({ kind: 'MenzilliAtes', x: world.posX[shooter], z: world.posZ[shooter], tick, squadId: s.id, projectile: t.projectile });
+        events.push({ kind: 'MenzilliAtes', count, x: world.posX[shooter], z: world.posZ[shooter], tick, squadId: s.id, projectile: t.projectile });
       }
     }
   }

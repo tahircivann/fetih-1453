@@ -354,9 +354,9 @@ listeners.push((e) => hud.onEvent(e));
 // --- Ses sistemi: domain event'leri sese çevirir ---
 initAudio();
 let musicStarted = false;
-function playAt(effect: Effect, x: number, z: number, offset = 1) {
+function playAt(effect: Effect, x: number, z: number, offset = 1, count = 1) {
   const y = sampleHeight(map, x, z) + offset;
-  const audible = playEffect(effect, () => cameraMix(rts.camera, x, y, z));
+  const audible = playEffect(effect, () => cameraMix(rts.camera, x, y, z), false, count);
   if (audible && !musicStarted && effect !== 'earth' && effect !== 'masonry') {
     musicStarted = true;
     if (!isMusicPlaying()) startMusic();
@@ -388,7 +388,7 @@ listeners.push(e => {
       break;
     }
     case 'MermiDustu': playAt(e.wall ? 'masonry' : 'earth', e.x, e.z, e.wall ? 3 : 0.1); break;
-    case 'MenzilliAtes': playAt(e.projectile === 'kursun' ? 'rifle' : e.projectile === 'civata' ? 'bolt' : 'bow', e.x, e.z); break;
+    case 'MenzilliAtes': playAt(e.projectile === 'kursun' ? 'rifle' : e.projectile === 'civata' ? 'bolt' : 'bow', e.x, e.z, 1, e.count); break;
     case 'KilicTemasi': playAt('steel', e.x, e.z); break;
     case 'OkIsabeti': playAt('strike', e.x, e.z); break;
     case 'SurYikildi': playAt('collapse', e.x, e.z, 2); break;

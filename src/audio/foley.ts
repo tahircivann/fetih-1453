@@ -7,7 +7,7 @@ export const effects = {
   sling: 'Mancınık',
   rifle: 'Tüfek yaylımı',
   bow: 'Yay kirişi',
-  bolt: 'Arbalet',
+  bolt: 'Arbalet yaylımı',
   strike: 'Ok isabeti',
   steel: 'Kılıç çarpışması',
   charge: 'Hücum',
@@ -28,3 +28,14 @@ export function clips(kind: Effect) {
 }
 
 export const notifications = new Set<Effect>(['capture', 'order', 'victory', 'defeat', 'click']);
+
+// Yalnız ses saatini kullanır, çevrim içi simülasyonun rastgele dizisini etkilemez.
+export function volleyTimes(kind: Effect, count: number): number[] {
+  const times = [0];
+  if (kind !== 'rifle' && kind !== 'bolt') return times;
+  const scale = kind === 'rifle' ? 1 : 0.8;
+  while (times.length < Math.min(count, 6)) {
+    times.push(times[times.length - 1] + scale * (0.028 + Math.random() * 0.058));
+  }
+  return times;
+}

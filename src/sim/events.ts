@@ -17,7 +17,7 @@ export type DomainEvent =
   | { kind: 'TopAtesi'; tick: number; squadId: number; x: number; z: number }
   | { kind: 'MermiDustu'; tick: number; x: number; z: number; wall: boolean }
   | { kind: 'OkIsabeti' | 'KilicTemasi'; tick: number; x: number; z: number }
-  | { kind: 'MenzilliAtes'; x: number; z: number; tick: number; squadId: number; projectile: string }
+  | { kind: 'MenzilliAtes'; count: number; x: number; z: number; tick: number; squadId: number; projectile: string }
   | { kind: 'SurDovuluyor'; tick: number; squadId: number; wallId: number }
   | { kind: 'SurHasarAldi'; tick: number; wallId: number; hpPct: number }
   | { kind: 'SurYikildi'; tick: number; wallId: number; x: number; z: number }

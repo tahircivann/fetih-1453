@@ -36,3 +36,15 @@ it('kayıtların her çeşidi pakette bulunur ve toplam boyut 1,5 MB altında ka
   expect(Math.min(...sizes)).toBeGreaterThan(1000);
   expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThan(1500000);
 });
+
+it('yaylım kısa aralıklarla duyulur ve tek asker tek ses çıkarır', async () => {
+  const { volleyTimes } = await import('../src/audio/foley');
+  for (const kind of ['rifle', 'bolt'] as const) {
+    expect(volleyTimes(kind, 1)).toEqual([0]);
+    const times = volleyTimes(kind, 6);
+    expect(times).toHaveLength(6);
+    expect(times[5]).toBeLessThan(0.44);
+    expect(times.every((t, i) => !i || t - times[i - 1] > 0.022)).toBe(true);
+  }
+  expect(volleyTimes('bow', 6)).toEqual([0]);
+});

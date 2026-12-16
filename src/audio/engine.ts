@@ -1,4 +1,4 @@
-import { clips, effects, type Effect } from './foley';
+import { volleyTimes, clips, effects, type Effect } from './foley';
 import type { Mix } from './spatial';
 
 let ctx: AudioContext | null = null;
@@ -129,7 +129,7 @@ export function silenceBattle() {
 }
 
 /** Görünmeyen olaylar ses kotasını tüketmez. Panel aynı ses yolunu kullanır. */
-export function playEffect(kind: Effect, locate: () => Mix, preview = false) {
+export function playEffect(kind: Effect, locate: () => Mix, preview = false, count = preview ? 6 : 1) {
   const mix = locate();
   if (!mix || muted || !sfxVolume || document.hidden) return;
   if (!preview && (!ctx || ctx.state !== 'running' || document.getElementById('sound-test'))) return;
@@ -144,16 +144,23 @@ export function playEffect(kind: Effect, locate: () => Mix, preview = false) {
   const index = ((variants.get(kind) ?? -1) + 1) % files.length;
   variants.set(kind, index);
   const request = generation;
-  void load(c, files[index]).then((sample) => {
-    if (!sample || request !== generation || muted || document.hidden || (!preview && !priority && c.currentTime - t > 0.3))
-      return;
+  const times = volleyTimes(kind, count);
+  const samples = times.map((_, i) => load(c, files[(index + i) % files.length]));
+  void Promise.all(samples).then((buffers) => {
+    if (request !== generation || muted || document.hidden || (!preview && !priority && c.currentTime - t > 0.3)) return;
     const position = locate();
-    if (position) emit(c, kind, sample, locate, position);
+    if (!position) return;
+    const start = c.currentTime;
+    const level = 1 / Math.sqrt(times.length);
+    buffers.forEach((sample, i) => {
+      if (!sample || (!preview && !priority && voices.size >= 16)) return;
+      emit(c, kind, sample, locate, position, start + times[i], level);
+    });
   });
   return true;
 }
 
-function emit(c: AudioContext, kind: Effect, sample: AudioBuffer, locate: () => Mix, mix: NonNullable<Mix>) {
+function emit(c: AudioContext, kind: Effect, sample: AudioBuffer, locate: () => Mix, mix: NonNullable<Mix>, start: number, level: number) {
   const src = c.createBufferSource(),
     gain = c.createGain(),
     tone = c.createBiquadFilter(),
@@ -164,7 +171,7 @@ function emit(c: AudioContext, kind: Effect, sample: AudioBuffer, locate: () => 
   tone.Q.value = -3;
   tone.frequency.value = mix.cutoff;
   pan.pan.value = mix.pan;
-  gain.gain.value = mix.gain;
+  gain.gain.value = mix.gain * level;
   src.connect(tone).connect(pan).connect(gain).connect(sfxGain!);
   const voice = {
     update() {
@@ -174,7 +181,7 @@ function emit(c: AudioContext, kind: Effect, sample: AudioBuffer, locate: () => 
         voices.delete(voice);
         return;
       }
-      gain.gain.setTargetAtTime(next.gain, c.currentTime, 0.025);
+      gain.gain.setTargetAtTime(next.gain * level, c.currentTime, 0.025);
       tone.frequency.setTargetAtTime(next.cutoff, c.currentTime, 0.025);
       pan.pan.setTargetAtTime(next.pan, c.currentTime, 0.025);
     },
@@ -188,7 +195,7 @@ function emit(c: AudioContext, kind: Effect, sample: AudioBuffer, locate: () => 
     voices.delete(voice);
     gain.disconnect();
   };
-  src.start();
+  src.start(start);
 }
 
 let music: AudioBufferSourceNode | undefined;
