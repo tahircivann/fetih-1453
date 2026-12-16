@@ -2,6 +2,7 @@ import { DEFAULT_POP_CAP, isPopCap } from '../sim/content/population';
 import { afterBattle, type Side } from '../sim/campaign';
 import { validateBalance, type Balance } from '../sim/content/balance';
 import type { Command } from '../sim/commands';
+import { isMapId, type MapId } from '../sim/map';
 import { TICKS_PER_TURN, type PauseState, type TurnMsg } from './online';
 
 /**
@@ -32,6 +33,7 @@ export interface RoomSnapshot {
   wins?: Side[];
   pause?: PauseState | null;
   popCap?: number;
+  map?: MapId;
   balance?: Balance;
   changes?: [number, Balance][];
   pendingBalance?: Balance;
@@ -57,6 +59,7 @@ export class Room {
   private pause: PauseState | null = null;
   private votes = new Map<number, Side>();
   private popCap = DEFAULT_POP_CAP;
+  private map: MapId = 'lykos';
   private balance: Balance = {};
   private pendingBalance?: Balance;
   private pending: TurnMsg['cmds'] = [];
@@ -123,6 +126,12 @@ export class Room {
         this.broadcastInfo();
         return;
       }
+      case 'map': {
+        if (me !== this.host || this.started || !isMapId(msg.map)) return;
+        this.map = msg.map;
+        this.broadcastInfo();
+        return;
+      }
       case 'balance': {
         if (this.pause || me !== this.host || (this.started && !me.ready)) return;
         let balance: Balance;
@@ -139,12 +148,12 @@ export class Room {
       case 'start': {
         if (me !== this.host || this.players.length < 2 || this.started) return;
         this.started = true;
-        this.broadcast({ t: 'start', popCap: this.popCap, balance: this.balance });
+        this.broadcast({ t: 'start', popCap: this.popCap, map: this.map, balance: this.balance });
         this.onChange();
         return;
       }
       case 'continue': {
-        if (!this.started || !me?.ready || msg.round !== this.wins.length || (msg.winner !== 0 && msg.winner !== 1)) return;
+        if (!this.started || this.map !== 'lykos' || !me?.ready || msg.round !== this.wins.length || (msg.winner !== 0 && msg.winner !== 1)) return;
         const result = afterBattle(this.wins,msg.winner);
         if (!result.next) return;
         this.votes.set(me.faction,msg.winner);
@@ -177,7 +186,7 @@ export class Room {
         // Sayfa geçişinde son ileti kaybolduysa eski sekmeyi doğru cepheye taşı.
         if ((msg.round ?? 0) !== this.wins.length)
           return conn.send({ t:'next', wins:this.wins, balance:this.balance });
-        if ((msg.popCap ?? DEFAULT_POP_CAP) !== this.popCap || JSON.stringify(msg.balance ?? {}) !== JSON.stringify(this.balance))
+        if ((msg.popCap ?? DEFAULT_POP_CAP) !== this.popCap || (msg.map ?? 'lykos') !== this.map || JSON.stringify(msg.balance ?? {}) !== JSON.stringify(this.balance))
           return conn.send({ t: 'error', reason: 'Başlangıç ayarları odayla eşleşmiyor.', fatal: true });
         if (p.conn && p.conn !== conn) p.conn.close?.();
         p.conn = conn;
@@ -275,6 +284,7 @@ export class Room {
     return {
       t: 'room',
       popCap: this.popCap,
+      map: this.map,
       balance: this.balance,
       room: this.code,
       players: this.players.map((p) => ({ faction: p.faction, connected: !!p.conn?.open })),
@@ -294,6 +304,7 @@ export class Room {
   snapshot(): RoomSnapshot {
     return {
       popCap: this.popCap,
+      map: this.map,
       balance: this.balance,
       wins: this.wins,
       pause: this.pause,
@@ -314,6 +325,7 @@ export class Room {
     r.wins = s.wins ?? [];
     if (s.pause) r.pause = { ...s.pause, ready: [] };
     if (isPopCap(s.popCap)) r.popCap = s.popCap;
+    if (isMapId(s.map)) r.map = s.map;
     r.balance = validateBalance(s.balance ?? {});
     if (s.pendingBalance) r.pendingBalance = validateBalance(s.pendingBalance);
     const filled = new Map(s.turns);

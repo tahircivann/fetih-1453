@@ -1,5 +1,6 @@
 import type { Side } from '../sim/campaign';
 import type { Balance } from '../sim/content/balance';
+import type { MapId } from '../sim/map';
 import type { Command } from '../sim/commands';
 import type { CommandSource } from '../sim/ports';
 
@@ -82,8 +83,8 @@ export interface PauseState {
 export type OnlineEvent =
   | { t: 'pause'; state: PauseState | null }
   | { t: 'joined'; room: string; token: string; faction: number; host: boolean }
-  | { t: 'room'; popCap: number; balance: Balance; room: string; players: { faction: number; connected: boolean }[]; started: boolean }
-  | { t: 'start'; popCap: number; balance: Balance }
+  | { t: 'room'; popCap: number; map?: MapId; balance: Balance; room: string; players: { faction: number; connected: boolean }[]; started: boolean }
+  | { t: 'start'; popCap: number; map?: MapId; balance: Balance }
   | { t: 'next'; wins: Side[]; balance: Balance }
   | { t: 'waiting'; faction: number }
   | { t: 'welcome'; faction: number; ticksPerTurn: number; history: TurnMsg[] }

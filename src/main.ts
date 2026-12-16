@@ -87,7 +87,7 @@ function depart(replace = true) {
 // --- Domain ---
 const wins = match?.wins ?? [];
 // Tek maçlık harita (Pelekanon) seferin dışında kalır; varsayılan sefer cepheleri skora göre seçilir
-const skirmish = !duelCfg && !onlineCfg && match?.map && match.map !== 'lykos' ? match.map : null;
+const skirmish = !duelCfg && match?.map && match.map !== 'lykos' ? match.map : null;
 const sourceMap = skirmish ? createMap(skirmish) : createFront(frontAt(wins));
 const map = renderMap(sourceMap);
 const queue = new LocalCommandQueue();
@@ -125,7 +125,7 @@ const onlineClient: NetClient | null = onlineCfg
   : null;
 if (onlineClient && onlineCfg && net) {
   onlineClient.onOpen = () => {
-    if (!entering) onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, popCap: sim.economy.popCap, round: wins.length, balance: onlineCfg.balance });
+    if (!entering) onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, popCap: sim.economy.popCap, map: match?.map ?? 'lykos', round: wins.length, balance: onlineCfg.balance });
   };
   onlineClient.onEvent = (e: OnlineEvent) => {
     if (e.t === 'next' && match) {

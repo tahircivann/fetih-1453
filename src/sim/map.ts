@@ -382,6 +382,10 @@ export const MAPS: Record<MapId, MapInfo> = {
   },
 };
 
+export function isMapId(v: unknown): v is MapId {
+  return typeof v === 'string' && v in MAPS;
+}
+
 export function createMap(id: MapId | undefined): GameMap {
   return (MAPS[id ?? 'lykos'] ?? MAPS.lykos).create();
 }

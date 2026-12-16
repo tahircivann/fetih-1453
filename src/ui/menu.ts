@@ -2,7 +2,7 @@ import { campaignIntro, legend } from './campaign';
 import { DEFAULT_POP_CAP, isPopCap, POP_OPTIONS } from '../sim/content/population';
 import { balanceSummary, openBalance, closeBalance, syncBalance } from './balancePanel';
 import { validateBalance, type Balance } from '../sim/content/balance';
-import { MAPS, type MapId } from '../sim/map';
+import { isMapId, MAPS, type MapId } from '../sim/map';
 import type { NetClient, OnlineEvent } from '../net/online';
 import { PeerGuest, PeerHost } from '../net/peer';
 import { CONTROLS_HTML } from './controls';
@@ -39,6 +39,16 @@ export class Menu {
   private busy = false;
   private popCap = DEFAULT_POP_CAP;
   private roomCap = DEFAULT_POP_CAP;
+  private roomMap: MapId = 'lykos';
+
+  /** Harita seçimi: kuruculuk ekranında ve odada (konuk yalnız görür). */
+  private mapField(room = false) {
+    const cur = room ? this.roomMap : this.mapId;
+    const locked = room ? !this.lobby.host : this.busy;
+    return `<div class="field"><label>Harita</label><span class="seg">${(Object.keys(MAPS) as MapId[])
+      .map((id) => `<button data-${room ? 'roommap' : 'onlinemap'}="${id}" class="${cur === id ? 'on' : ''}" ${locked ? 'disabled' : ''}>${id === 'lykos' ? 'Sefer' : MAPS[id].name}</button>`)
+      .join('')}</span></div>${cur === 'lykos' ? campaignIntro : `<p class="mapstory">${MAPS[cur].story}</p>`}`;
+  }
 
   private populationField(room = false) {
     const cap = room ? this.roomCap : this.popCap;
@@ -242,9 +252,10 @@ export class Menu {
         (s, i) => `<button data-faction="${i}" class="${this.faction === i ? 'on' : ''}">${s.name}</button>`,
       ).join('');
       return `<div class="panel mbox online">
-        <h3>Çevrim içi oyna</h3>${campaignIntro}
+        <h3>Çevrim içi oyna</h3>
         ${offline}${err}
         <h4>Oda kur</h4>
+        ${this.mapField()}
         ${this.populationField()}
         <div class="field"><label>Senin tarafın</label><span class="seg">${sides}</span><button data-act="create" class="primary">Oda kur</button></div>
         <div class="field"><label>Birim dengesi</label><span>${balanceSummary(this.preset)}</span><button data-act="balance" ${this.busy ? 'disabled' : ''}>Ayarla</button></div>
@@ -265,12 +276,13 @@ export class Menu {
     return `<div class="panel mbox online">
         <h3>Oda ${L.room}</h3>
         ${err}
-        <div class="roomcode">${L.room}</div>${campaignIntro}
+        <div class="roomcode">${L.room}</div>
         ${
           L.host
             ? `<p class="center">Bu adresi ve oda kodunu rakibinle paylaş.<br><span class="link">${location.origin}${location.pathname}</span> <button data-act="copy">Kopyala</button></p>`
             : ''
         }
+        ${this.mapField(true)}
         ${this.populationField(true)}
         <div class="field"><label>Birim dengesi</label><span>${balanceSummary(this.roomBalance)}</span><button data-act="balance">${L.host ? 'Ayarla' : 'İncele'}</button></div>
         <p class="muted">Kurucu maç sırasında yeni üretimlerin ayarlarını değiştirebilir. İki taraf da değişiklikleri görür.</p>
@@ -295,9 +307,11 @@ export class Menu {
         Object.assign(L, { room: e.room, token: e.token, faction: e.faction, host: e.host, error: '' });
         this.busy = false;
         if (e.host) c.send({ t: 'popCap', popCap: this.popCap });
+        if (e.host) c.send({ t: 'map', map: this.mapId });
         if (e.host) c.send({ t: 'balance', balance: this.preset });
       } else if (e.t === 'room') {
         this.roomCap = e.popCap;
+        this.roomMap = e.map ?? 'lykos';
         L.players = e.players;
         try {
           this.roomBalance = validateBalance(e.balance);
@@ -322,7 +336,7 @@ export class Menu {
         closeBalance();
         try {
           const balance = validateBalance(e.balance);
-          this.actions.onStart({ popCap: e.popCap, faction: L.faction, difficulty: 'normal', online: { room: L.room, token: L.token, host: !!L.host, balance } });
+          this.actions.onStart({ popCap: e.popCap, map: e.map ?? 'lykos', faction: L.faction, difficulty: 'normal', online: { room: L.room, token: L.token, host: !!L.host, balance } });
           return;
         } catch { L.error = 'Oda ayarları yüklenemedi. İkiniz de oyunu yenileyin.'; }
       }
@@ -351,6 +365,14 @@ export class Menu {
     if (d.map) {
       this.mapId = d.map as MapId;
       return this.render();
+    }
+    if (d.onlinemap) {
+      this.mapId = d.onlinemap as MapId;
+      return this.render();
+    }
+    if (d.roommap) {
+      if (this.lobby.host && isMapId(d.roommap)) this.client?.send({ t: 'map', map: d.roommap });
+      return;
     }
     if (d.faction) {
       this.faction = Number(d.faction);

@@ -286,3 +286,31 @@ it('nüfus sınırını yalnız kurucu maçtan önce seçer, yeniden bağlantıd
   restored.handle(g, { t: 'rejoin', token, popCap: 90 });
   expect(g.last('room').popCap).toBe(90);
 });
+
+describe('çevrim içi harita seçimi', () => {
+  it('yalnız kurucu seçer, başlangıç iletisi haritayı taşır, anlık görüntü korur ve farklı haritayla yeniden katılım reddedilir', () => {
+    const room = new Room('ABCD', 0);
+    const h = new FakeConn();
+    const g = new FakeConn();
+    room.attachHost(h);
+    room.handle(g, { t: 'join', room: 'abcd' });
+    expect(h.last('room').map).toBe('lykos');
+    room.handle(g, { t: 'map', map: 'pelekanon' });
+    expect(h.last('room').map).toBe('lykos');
+    room.handle(h, { t: 'map', map: 'yok' });
+    expect(h.last('room').map).toBe('lykos');
+    room.handle(h, { t: 'map', map: 'pelekanon' });
+    expect(g.last('room').map).toBe('pelekanon');
+    room.handle(h, { t: 'start' });
+    expect(g.last('start').map).toBe('pelekanon');
+    room.handle(h, { t: 'map', map: 'lykos' }); // maç başladıktan sonra değişmez
+    expect(Room.restore(room.snapshot()).snapshot().map).toBe('pelekanon');
+    const token = h.last('joined').token;
+    const bad = new FakeConn();
+    room.handle(bad, { t: 'rejoin', token, round: 0 });
+    expect(bad.last('error').fatal).toBe(true);
+    const ok = new FakeConn();
+    room.handle(ok, { t: 'rejoin', token, round: 0, map: 'pelekanon' });
+    expect(ok.last('welcome')).toBeTruthy();
+  });
+});
