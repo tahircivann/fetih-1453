@@ -37,7 +37,7 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
     bad: 'Çok yavaş, 20 sn’de bir atar, yürüdükten sonra 5 sn kurulur, yakına atamaz; yaklaşan piyadeye karşı çaresiz, saçma menzilindeki Hafif Top mürettebatını biçer; bayrak alamaz',
   },
   sakaloz: {
-    role: 'Osmanlı hafif sahra topu, Hafif Top’un dengi. Hareket ettikten sonra 2 saniyede kurulur. 34 m içinde geniş bir alanı, 50 m’ye kadar daha dar bir alanı etkiler.',
+    role: 'Osmanlı hafif sahra topu, Hafif Top’un dengi. Hareket ettikten sonra 2 saniyede kurulur. 34 m içinde geniş bir alanı, 50 m’ye kadar daha dar bir alanı etkiler. Ağır kuşatma birimlerine %15 ek hasar verir.',
     good: 'Milis hücumunu biçer; Toksotes’i gülleyle döver, Mancınık’ı alt eder; Skutatoi’yi uzaktan karşılarsa çoğu zaman durdurur',
     bad: 'Skutatoi yakına sokulursa (tek top durduramaz), Arbaletli ve Hafif Top ile denk; sura az işler, bayrak alamaz',
   },
@@ -62,7 +62,7 @@ const INFO: Record<UnitTypeId, UnitInfo> = {
     bad: 'Pahalı ve yavaş; Yeniçeri (kılıçta daha usta, kalkan duvarını yarar); bayrağı normal hızda alır',
   },
   hafifTop: {
-    role: 'Hareket ettikten sonra 2 saniyede kurulur. 34 m içinde geniş bir alanı, 50 m’ye kadar daha dar bir alanı etkiler.',
+    role: 'Hareket ettikten sonra 2 saniyede kurulur. 34 m içinde geniş bir alanı, 50 m’ye kadar daha dar bir alanı etkiler. Ağır kuşatma birimlerine %15 ek hasar verir.',
     good: 'Azap hücumunu biçer; okçuyu ve uzaktaki tüfekçiyi gülleyle döver; hücumu durduramasa da Yeniçeri’yi ağır kayba uğratır',
     bad: 'Yeniçeri hücumu (tek top durduramaz), Şahi uzaktan (karşı batarya; saçma menziline girerse Hafif Top hafif üstün), Tüfekçi ile denk; sura az işler, bayrak alamaz',
   },

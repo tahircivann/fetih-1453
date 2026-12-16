@@ -18,3 +18,11 @@ it.each([0, 1])('önceden hasar alan taraf (%i) eşitlik avantajı kazanmaz', (s
   while (duelResult(sim, duel) < 0) sim.step();
   expect(duelResult(sim, duel)).toBe(1 - side);
 });
+
+it('40 metrede Hafif Topun Şahi karşısında şansı vardır, Şahi favori kalır', () => {
+  const games = 80;
+  const result = runHeadless(createLykosValley(), 'sahi', 'hafifTop', 40, games);
+  const lightWins = games - result.wins - result.draws / 2;
+  expect(lightWins).toBeGreaterThanOrEqual(12);
+  expect(lightWins).toBeLessThan(games / 2);
+}, 30000);

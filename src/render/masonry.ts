@@ -5,7 +5,7 @@ import type * as THREE from 'three';
  * (Theodosius surlarının tipik örgüsü). Doku dosyası yok; malzemenin rengiyle çarpılır,
  * böylece hasar kararması (renk lerp) aynen çalışır.
  */
-export function applyMasonry<T extends THREE.MeshStandardMaterial>(mat: T): T {
+export function applyMasonry<T extends THREE.MeshStandardMaterial>(mat: T, masked = false): T {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMPos;\nvarying vec3 vMNormal;')
@@ -63,7 +63,13 @@ vec2 courses(vec2 uv, vec2 size, float joint) {
           diffuseColor.rgb = col;
         }`,
       );
+    if (masked) {
+      sh.vertexShader = 'attribute float masonry; varying float vStone;\n' +
+        sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = masonry;');
+      sh.fragmentShader = 'varying float vStone;\n' +
+        sh.fragmentShader.replace('diffuseColor.rgb = col;', 'diffuseColor.rgb = mix(diffuseColor.rgb, col, vStone);');
+    }
   };
-  mat.customProgramCacheKey = () => 'masonry';
+  mat.customProgramCacheKey = () => masked ? 'masonry-masked' : 'masonry';
   return mat;
 }

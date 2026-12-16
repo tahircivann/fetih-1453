@@ -294,7 +294,10 @@ export class SiegeSystem {
     const r = p.splashRadius;
     for (const s of squads) {
       if (s.destroyed || s.faction === p.faction) continue;
-      const siegeMul = s.id === p.exposedSahi ? p.siegeMul * 2.75 : p.siegeMul;
+      const source = squads[p.shooterSquad]?.type.id;
+      const lightVsHeavy = (source === 'hafifTop' || source === 'sakaloz') &&
+        (s.type.id === 'sahi' || s.type.id === 'manganon');
+      const siegeMul = p.siegeMul * (lightVsHeavy ? 1.15 : s.id === p.exposedSahi ? 2.75 : 1);
       let near = false;
       for (const e of s.members) {
         if (!world.alive[e]) continue;
@@ -310,7 +313,7 @@ export class SiegeSystem {
           if (cover !== Cover.Yok) dmg *= INDIRECT_COVER;
         } else if (cover === Cover.Agir) dmg *= HEAVY_COVER_SPLASH;
         const dealt = dmg * (s.retreating ? RETREAT_DAMAGE_MUL : 1);
-        const src = squads[p.shooterSquad]?.type.id ?? 'kule';
+        const src = source ?? 'kule';
         world.stats.damage(p.faction, src, s.faction, s.type.id, dealt, world.hp[e]);
         world.hp[e] -= dealt;
         if (world.hp[e] <= 0) {
