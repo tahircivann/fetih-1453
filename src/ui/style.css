@@ -1039,3 +1039,7 @@ body.arriving > #fullscreen { visibility:hidden; }
 .command-tree span {display:block;color:#e3d3bb;font-size:12px;margin:6px 0}
 .command-tree em {font-size:12px}
 .point-label.cut.partial-income::after { content: 'İkmal kesik · %25 gelir'; }
+.point-label.cut-target[data-supply]::before {
+  color: #ffaf88;
+  border-color: #ff744c;
+}

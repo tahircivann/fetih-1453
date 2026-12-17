@@ -1,3 +1,4 @@
+import { supplyCuts } from '../src/sim/supply';
 import { describe, expect, it } from 'vitest';
 import { createMap, isMapId } from '../src/sim/map';
 import { setupStandardMatch } from '../src/sim/scenario';
@@ -39,5 +40,16 @@ describe('Haliç Kuşatması', () => {
     expect(income()).toBeCloseTo(base + 0.5);
     territory[6].owner = 0;
     expect(income()).toBeCloseTo(base + 2);
+  });
+
+  it('ikmal kesme hesabında yan yolu ve sancağın kendisini dışarıda tutar', () => {
+    const sim = new Simulation(map, new LocalCommandQueue(), { publish() {} });
+    for (const id of [5, 8, 2]) Object.assign(sim.territory.state[id], { owner: 0, progress: 100 });
+    sim.step();
+    expect(supplyCuts(sim.territory, 1).get(5)).toBe(2);
+    expect(supplyCuts(sim.territory, 1).has(2)).toBe(false);
+    for (const id of [6, 9, 3]) Object.assign(sim.territory.state[id], { owner: 0, progress: 100 });
+    sim.step();
+    expect(supplyCuts(sim.territory, 1).has(5)).toBe(false);
   });
 });

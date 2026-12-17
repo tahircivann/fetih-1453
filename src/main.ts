@@ -8,7 +8,7 @@ import type { Balance } from './sim/content/balance';
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
 import * as THREE from 'three';
-import { supplyLinks } from './ui/supply';
+import { supplyLinks, supplyCuts } from './sim/supply';
 import { SimpleAi } from './ai/simpleAi';
 import { bindTouch } from './input/touch';
 import { SelectionController } from './input/selection';
@@ -474,7 +474,9 @@ const labels = new SquadLabels(document.getElementById('labels')!, sim, units, r
 listeners.push((event) => {
   if (event.kind !== 'NoktaElegecti' && event.kind !== 'NoktaNotrlesti') return;
   const links = supplyLinks(sim.territory, PLAYER);
-  labels.showSupplyLinks(links);
+  const cuts = supplyCuts(sim.territory, PLAYER);
+  labels.showSupplyLinks(links, cuts);
+  minimap.supplyCuts = cuts;
   minimap.supplyLinks = links;
 });
 

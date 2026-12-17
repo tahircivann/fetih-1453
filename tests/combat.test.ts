@@ -115,3 +115,22 @@ describe('savaş ve moral', () => {
     expect(run()).toBe(run());
   });
 });
+
+it('çapraz ateş için iki ayrı takım, açı ve zaman koşulu gerekir', () => {
+  function morale(second: number, x: number, delay: number) {
+    const { sim } = newSim();
+    const target = sim.addSquad('arbaletli', 'Hedef', 64, 40);
+    for (const [shooterSquad, fromX, arriveTick] of [[1, 44, 1], [second, x, 1 + delay]]) {
+      sim.combat.projectiles.push({
+        id: arriveTick, shooterSquad, shooter: 0, targetSquad: target.id, target: target.members[0],
+        fromX, fromZ: 40, toX: 64, toZ: 40, fireTick: 0, arriveTick, kind: 'ok',
+        hit: false, damage: 0, suppression: 5, srcFaction: 0, srcKey: 'okcu',
+      });
+    }
+    while (sim.tick <= delay) sim.step();
+    return target.morale;
+  }
+  expect(morale(2, 84, 1)).toBeCloseTo(morale(2, 44, 1) - 1);
+  expect(morale(1, 84, 1)).toBe(morale(2, 44, 1));
+  expect(morale(2, 84, 41)).toBe(morale(2, 44, 41));
+});
