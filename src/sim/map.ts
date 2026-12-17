@@ -341,6 +341,7 @@ export function createLykosValley(seed = 1453): GameMap {
     features, riverZ, riverHalfWidth: RIVER_HALF_WIDTH, waterLevel: -0.7,
     points,
   };
+  addGroves(map);
   computeCover(map, fences);
   return map;
 }
@@ -734,6 +735,24 @@ export function recomputeCover(map: GameMap) {
  * Simülasyonun değiştirebileceği harita durumunun kopyası (engeller, örtü, sur parçaları).
  * Yükseklik ve nokta tanımları paylaşılır. Aynı haritayla birden çok simülasyon çalışabilsin diye.
  */
+export function addGroves(map: GameMap) {
+  if (map.trees?.length || map.front === 'city') return;
+  map.trees = [];
+  const centers = map.front === 'field' ? [[15, 41], [110, 53], [41, 28]] : [[15, 42], [86, 50], [44, 34]];
+  for (const [cx, cz] of centers) {
+    for (const [dx, dz] of [[-3, -2], [0, -3], [3, -1], [2, 3], [-3, 2]]) {
+      const x = cx + dx, z = cz + dz;
+      const oppositeX = map.width - x, oppositeZ = map.depth - z;
+      if (map.blocked[z * map.width + x] || map.blocked[oppositeZ * map.width + oppositeX]) continue;
+      map.trees.push({ x, z, kind: 'pine', s: .95 }, { x: oppositeX, z: oppositeZ, kind: 'pine', s: .95 });
+    }
+  }
+}
+
+export function isHouse(f: WallObstacle) {
+  return f.style === 'house' || f.structure === 'house';
+}
+
 export function cloneMapState(map: GameMap): GameMap {
   return {
     ...map,

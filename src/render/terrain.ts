@@ -9,6 +9,7 @@ import type { planVegetation } from './nature';
 import { applyMasonry } from './masonry';
 
 /** Arazi gölgelendiricisinin paylaşılan zamanı (bulut gölgeleri kayar). */
+export const fogMap = { value: null as THREE.DataTexture | null };
 export const groundUniforms = { uTime: { value: 0 } };
 
 const GLSL_NOISE = /* glsl */ `
@@ -81,6 +82,7 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
   }
   mat.onBeforeCompile = (sh) => {
     if (detail) {
+      sh.uniforms.uSight = fogMap;
       sh.uniforms.uField = { value: detail };
       sh.uniforms.uExtent = { value: new THREE.Vector2(map.width,map.depth) };
     }
@@ -89,7 +91,7 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
       .replace('#include <common>', '#include <common>\nattribute vec3 aMask;\nvarying vec3 vMask;\nvarying vec3 vGPos;\nuniform float uTime;\nvarying float vCloud;\n' + GLSL_NOISE)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvMask = aMask;\nvGPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvec2 cp = vGPos.xz + uTime * vec2(1.4, 0.6);\nvCloud = gvn(cp * 0.011) * 0.65 + gvn(cp * 0.033) * 0.35;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vCloud;\nuniform sampler2D uField;\nuniform vec2 uExtent;\nvarying vec3 vMask;\nvarying vec3 vGPos;\n' + GLSL_NOISE)
+      .replace('#include <common>', '#include <common>\nvarying float vCloud;\nuniform sampler2D uSight;\nuniform sampler2D uField;\nuniform vec2 uExtent;\nvarying vec3 vMask;\nvarying vec3 vGPos;\n' + GLSL_NOISE)
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
@@ -163,6 +165,10 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
           float shade = smoothstep(.46, .74, vCloud);
           col *= mix(vec3(1.06, 1.025, .96), vec3(.73, .81, .91), shade);
           col += grass * (1.0 - shade) * smoothstep(.58, .83, n2) * vec3(.036, .026, .006);
+          #ifdef FIELD_DETAIL
+          float sight = texture2D(uSight, clamp(p / uExtent, 0.0, 1.0)).r;
+          col = mix(col * vec3(.34, .41, .55), col, sight);
+          #endif
           diffuseColor.rgb = col;
         }`,
       );

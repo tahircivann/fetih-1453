@@ -18,7 +18,7 @@ import { PointRenderer } from './render/points';
 import { Effects } from './render/particles';
 import { CoverOverlay, ProjectileRenderer } from './render/projectiles';
 import { SiegeRenderer, WallRenderer } from './render/siege';
-import { createBackdropTerrain, createFeatures, createTerrain, groundUniforms } from './render/terrain';
+import { fogMap, createBackdropTerrain, createFeatures, createTerrain, groundUniforms } from './render/terrain';
 import { Water } from './render/water';
 import { RangeIndicator } from './render/range';
 import { createSky } from './render/sky';
@@ -197,6 +197,21 @@ sc.far = 300;
 scene.add(sun, sun.target);
 
 const vegetation = planVegetation(map, compact);
+const tactics = sim.tactics;
+const fog = new THREE.DataTexture(new Uint8Array(tactics.width * tactics.depth), tactics.width, tactics.depth, THREE.RedFormat);
+fog.magFilter = fog.minFilter = THREE.LinearFilter;
+fogMap.value = fog;
+let fogRevision = -1;
+function updateFog() {
+  const viewer = spectating ? -1 : PLAYER;
+  if (viewer === tactics.viewer && fogRevision === tactics.revision) return;
+  tactics.viewer = viewer;
+  fogRevision = tactics.revision;
+  if (viewer < 0 || !tactics.enabled || !fogRevision) fog.image.data.fill(255);
+  else fog.image.data.set(tactics.sight[viewer]);
+  fog.needsUpdate = true;
+}
+updateFog();
 const terrain = createTerrain(map, vegetation);
 const sunDir = sun.position.clone().sub(sun.target.position).normalize();
 const water = map.riverHalfWidth || map.seaX !== undefined ? new Water(map, sunDir) : null;
@@ -358,6 +373,7 @@ listeners.push((e) => hud.onEvent(e));
 initAudio();
 let musicStarted = false;
 function playAt(effect: Effect, x: number, z: number, offset = 1, count = 1) {
+  if (!tactics.lit(x, z)) return;
   const y = sampleHeight(map, x, z) + offset;
   const audible = playEffect(effect, () => cameraMix(rts.camera, x, y, z), false, count);
   if (audible && !musicStarted && effect !== 'earth' && effect !== 'masonry') {
@@ -739,6 +755,7 @@ function frame(now: number) {
   updateHaze(rts.height);
   selection.prune();
   effects.setBudget(settings.get().quality, fps);
+  updateFog();
   units.update(alpha, selection.selected, dt, rts);
   projectiles.update(alpha, dt);
   walls.update();

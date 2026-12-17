@@ -4,7 +4,7 @@ import { Faction } from '../sim/ecs/world';
 import type { Simulation } from '../sim/simulation';
 import type { UnitRenderer } from '../render/units';
 import type { UnitTypeId } from '../sim/content/units';
-import type { PointKind } from '../sim/map';
+import { isHouse, type PointKind } from '../sim/map';
 import { POINT_INCOME } from '../sim/systems/economy';
 import { ICONS, unitIcon } from './icons';
 
@@ -107,7 +107,13 @@ export class SquadLabels {
     const w = this.sim.world;
     for (const s of this.sim.squads) {
       const el = this.els[s.id];
-      if (s.destroyed) {
+      const wreck = this.sim.tactics.wrecks.get(s.id);
+      if (wreck && !wreck.taken && this.sim.tactics.lit(wreck.x, wreck.z)) {
+        el.textContent = 'Terk edilmiş · ' + (wreck.progress ? wreck.progress * 5 + '%' : '+35 akçe · +10 barut');
+        this.place(el, wreck.x, this.units.groundY(wreck.x, wreck.z) + 2, wreck.z);
+        continue;
+      }
+      if (s.destroyed || !this.sim.tactics.visible(s)) {
         el.style.display = 'none';
         continue;
       }
@@ -135,7 +141,10 @@ export class SquadLabels {
       const state = el.querySelector('.state') as HTMLDivElement;
       const crossed = !s.retreating && (s.crossfireUntil ?? -1) >= this.sim.tick;
       const warning = crossed && s.moraleState !== 'bozgun' ? 'Çapraz ateş' : '';
-      state.textContent = [STATE_TEXT[s.moraleState], warning].filter(Boolean).join(' · ');
+      const status = this.sim.tactics.hidden.has(s.id) ? 'Pusuda' :
+        this.sim.siege.isSettingUp(s.id) ? 'Kuruluyor' :
+        s.postPhase === 'held' && this.sim.siege.walls[s.post] && isHouse(this.sim.siege.walls[s.post].feature) ? 'Bina içinde' : '';
+      state.textContent = [STATE_TEXT[s.moraleState], warning, status].filter(Boolean).join(' · ');
       state.classList.toggle('bozgun', s.moraleState === 'bozgun');
     }
   }

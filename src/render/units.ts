@@ -2,7 +2,7 @@ import { DETAIL_LIMIT, SoldierLod, type ViewFocus } from './soldierLod';
 import * as THREE from 'three';
 import { UNIT_TYPES, type UnitTypeId } from '../sim/content/units';
 import type { GameMap } from '../sim/map';
-import { sampleHeight } from '../sim/map';
+import { isHouse, sampleHeight } from '../sim/map';
 import { surfaceY, wallTopY } from './height';
 import { TICK_DT, type Simulation } from '../sim/simulation';
 import type { Effects } from './particles';
@@ -124,6 +124,8 @@ export class UnitRenderer {
       this.drawY[e] = y;
       this.drawZ[e] = z;
       const sq = this.sim.squads[w.squad[e]];
+      if (!this.sim.tactics.visible(sq)) continue;
+      if (w.onWall[e] >= 0 && isHouse(this.sim.siege.walls[w.onWall[e]].feature)) continue;
       const id = sq.type.id as UnitTypeId;
       const upgrade = this.upgraded[e] ? this.upgradedModels.get(id) : undefined;
       let model = upgrade ?? this.models.get(id)!;

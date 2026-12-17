@@ -3,7 +3,9 @@ import { gateArch, GATE_SPRING, oakLeaf, parapet } from './architecture';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isSiegeUnit } from '../sim/content/units';
-import { sampleHeight, type GameMap } from '../sim/map';
+import { villageHouse } from './countryside';
+import { garrisonHouse } from './backdrop';
+import { isHouse, sampleHeight, type GameMap } from '../sim/map';
 import { Rng } from '../sim/rng';
 import type { Simulation } from '../sim/simulation';
 import type { Effects } from './particles';
@@ -42,11 +44,14 @@ export class WallRenderer {
       const cx = (f.minX + f.maxX) / 2;
       const cz = (f.minZ + f.maxZ) / 2;
       const base = wallBase(map, f);
-      const mat = f.timber ? null : applyMasonry(new THREE.MeshStandardMaterial({ color: STONE.clone(), roughness: 0.95 }));
+      const mat = f.timber || isHouse(f) ? null : applyMasonry(new THREE.MeshStandardMaterial({ color: STONE.clone(), roughness: 0.95 }));
       const body = new THREE.Group();
       body.position.set(cx, base, cz);
-      const trim = f.timber ? watchtower() : parapet(f);
+      const trim = isHouse(f)
+        ? new THREE.Mesh(f.style === 'house' ? villageHouse(map, f, wall.id + 1453) : garrisonHouse(f, wall.id + 1453), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 }))
+        : f.timber ? watchtower() : parapet(f);
       if (!mat) {
+        trim.castShadow = trim.receiveShadow = true;
         trim.userData.wallId = wall.id;
         this.pickables.push(trim);
       } else if (f.gate) {
@@ -87,7 +92,7 @@ export class WallRenderer {
     const rivet = new THREE.MeshStandardMaterial({ color: '#8d9096', metalness: 0.8, roughness: 0.3 });
     for (const p of this.parts) {
       const f = p.wall.feature;
-      if (f.owner !== 1 && f.owner !== undefined) continue;
+      if (isHouse(f) || f.owner !== 1 && f.owner !== undefined) continue;
       const w = f.maxX - f.minX;
       const d = f.maxZ - f.minZ;
       for (const k of f.gate ? [0.85] : [0.32, 0.68]) {
@@ -625,6 +630,9 @@ export class SiegeRenderer {
         this.guns.set(s.id, gun);
         this.group.add(gun.root);
       }
+      const wreck = sim.tactics.wrecks.get(s.id);
+      gun.root.visible = wreck ? !wreck.taken && sim.tactics.lit(wreck.x, wreck.z) : sim.tactics.visible(s);
+      if (wreck) gun.root.position.set(wreck.x, sampleHeight(this.map, wreck.x, wreck.z), wreck.z);
       let x = 0;
       let z = 0;
       let n = 0;
@@ -699,15 +707,15 @@ export class SiegeRenderer {
       // Namlu ağzı: top gövdesi ekibin 1,2 m önünde, namlu ~2 m uzun
       const mx = sh.fromX + dx * 3;
       const mz = sh.fromZ + dz * 3;
-      this.fx.cannon(mx, sampleHeight(this.map, mx, mz) + 0.9, mz, dx, dz);
+      if (sim.tactics.lit(mx, mz)) this.fx.cannon(mx, sampleHeight(this.map, mx, mz) + 0.9, mz, dx, dz);
     }
     // Düşüşler: toz bulutu (sur isabetinde daha büyük)
     for (const imp of sim.siege.impacts) {
       if (imp.id <= this.seenImpact) continue;
       this.seenImpact = imp.id;
       const y = sampleHeight(this.map, imp.x, imp.z) + (imp.wall ? 3 : 0.1);
-      this.fx.impact(imp.x, y, imp.z, imp.wall);
-      if (this.masterShots.delete(imp.id)) this.fx.fireball(imp.x, y, imp.z);
+      if (sim.tactics.lit(imp.x, imp.z)) this.fx.impact(imp.x, y, imp.z, imp.wall);
+      if (this.masterShots.delete(imp.id) && sim.tactics.lit(imp.x, imp.z)) this.fx.fireball(imp.x, y, imp.z);
     }
 
     // Gülle / taş yayları
@@ -716,6 +724,7 @@ export class SiegeRenderer {
       const t = Math.min(1, Math.max(0, (now - sh.fireTick) / (sh.arriveTick - sh.fireTick)));
       const x = sh.fromX + (sh.toX - sh.fromX) * t;
       const z = sh.fromZ + (sh.toZ - sh.fromZ) * t;
+      if (!sim.tactics.lit(x, z)) continue;
       const dist = Math.hypot(sh.toX - sh.fromX, sh.toZ - sh.fromZ);
       const y0 = sampleHeight(this.map, sh.fromX, sh.fromZ) + 1;
       const y1 = sampleHeight(this.map, sh.toX, sh.toZ) + (sh.wallHit ? 2.5 : 0.2);

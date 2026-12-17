@@ -10,6 +10,10 @@ export const CONTROLS_HTML = `
   <div><kbd>Sol tık</kbd> / <kbd>sürükle</kbd> takım seç · <kbd>Shift</kbd> ekle · <kbd>çift tık</kbd> ekrandaki aynı türün hepsi</div>
   <div><kbd>Sağ tık</kbd> hareket · <kbd>sağ sürükle</kbd> bakış yönüyle hareket</div>
   <div><kbd>Sağ tık</kbd> düşmana: saldır · <span class="good">yeşil</span>/<span class="warn">sarı</span> kare: ağır/hafif örtü</div>
+  <div>Piyadeyle eve sağ tıkla veya dokun. Bir takım içeriden korunaklı ateş edebilir. Hareket emriyle çık, topçu ateşiyle evi yık.</div>
+  <div>Savaş sisi görüş dışındaki birlikleri gizler. Tepeler ve binalar görüşü uzatır. Ağaç kümesinde durup 3 saniye ateş etmeyen piyade 12 m’ye kadar gizlenir.</div>
+  <div>Yandan saldırarak kalkanı aş. Arkadan vuruş %30 fazla moral kaybettirir. Topçuyu ateşten önce durdur ve ileride gözcü bulundur.</div>
+  <div>Terk edilmiş silahın 6 m çevresini piyadeyle 5 saniye tutarak 35 akçe ve 10 barut kazan. İki taraf da alandaysa süre sıfırlanır.</div>
   <div>Top seçiliyken <kbd>Sağ tık</kbd> sura: suru döv (gedik açar)</div>
   <div>Piyade seçiliyken <kbd>Sağ tık</kbd> sura: dışarıdan merdiven dayar (yakın dövüş), içeriden mevziye çıkar</div>
   <div>Yakın dövüş piyadesiyle <kbd>Sağ tık</kbd> kapıya: kapıyı zorla · <kbd>K</kbd> tüm kapıları aç / kapat · üretim panelindeki <b>Kapılar</b> düğmeleri: tek kapı (kapının sahibi)</div>

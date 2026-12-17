@@ -11,6 +11,8 @@ import { Rng } from './rng';
 import { earnExperience, veteranRank, formationOffset, type Squad } from './squad';
 import { CombatSystem, squadDistance } from './systems/combat';
 import { DefenseSystem } from './systems/defense';
+import { isHouse } from './map';
+import { Tactics } from './tactics';
 import { EconomySystem, TRADE_LOT } from './systems/economy';
 import { MeleeSystem } from './systems/melee';
 import { MoraleSystem } from './systems/morale';
@@ -49,6 +51,7 @@ import { SETTLE_RADIUS, STUCK_RADIUS } from './systems/movement';
 export const RALLY_CLEAR_RADIUS = 6;
 
 export class Simulation {
+  readonly tactics: Tactics;
   tick = 0;
   readonly world: World;
   readonly squads: Squad[] = [];
@@ -85,6 +88,7 @@ export class Simulation {
   ) {
     const map = cloneMapState(sourceMap);
     this.map = map;
+    this.tactics = new Tactics(map);
     this.world = new World(capacity);
     this.flow = new FlowFieldCache(map);
     this.movement = new MovementSystem(map, capacity);
@@ -100,6 +104,9 @@ export class Simulation {
     this.hq = new HeadquartersSystem(map);
     this.tech = new TechSystem();
     this.movement.topAt = (x, z) => this.rampart.walkwayAt(x, z);
+    this.combat.losSkip = id => id < 0 ? 0 : isHouse(this.siege.walls[id].feature) ? 8 : 3;
+    this.combat.sees = this.defense.sees = (side, target) => this.tactics.sees(side, target);
+    this.combat.abandon = (s, x, z) => this.tactics.abandon(s, x, z);
     this.combat.wallCover = (id, fx, fz, onWall) => this.rampart.wallCover(id, fx, fz, onWall);
     this.siege.onSplash = (faction, x, z, dmg, tick, events) => {
       const enemy = 1 - faction;
@@ -234,6 +241,7 @@ export class Simulation {
 
   step(): void {
     const t = this.tick + 1;
+    this.tactics.update(this, t);
     for (const cmd of this.commands.drain(t)) this.apply(cmd, t);
 
     const w = this.world;
@@ -258,7 +266,7 @@ export class Simulation {
       if (this.tech.wallHpMul() !== wallMul) {
         const k = this.tech.wallHpMul() / wallMul;
         for (const wall of this.siege.walls) {
-          if (wall.feature.timber) continue;
+          if (wall.feature.timber || isHouse(wall.feature)) continue;
           wall.maxHp *= k;
           if (wall.hp > 0) wall.hp *= k;
         }
@@ -397,7 +405,7 @@ export class Simulation {
         this.pending.push({ kind: 'TakimDurdu', tick, squadId: id });
       } else {
         const target = this.squads[cmd.targetId];
-        if (!target || target.destroyed || target.faction === squad.faction) continue;
+        if (!target || target.destroyed || target.faction === squad.faction || !this.tactics.sees(squad.faction, target)) continue;
         squad.attackTarget = target.id;
         squad.disengaging = false;
         squad.holdGround = false;
@@ -532,7 +540,7 @@ export class Simulation {
       }
       if (s.attackTarget < 0 || !this.canCommand(s)) continue;
       const target = this.squads[s.attackTarget];
-      if (target.destroyed) {
+      if (target.destroyed || !this.tactics.sees(s.faction, target)) {
         s.attackTarget = -1;
         continue;
       }
@@ -647,7 +655,7 @@ export class Simulation {
     this.orderMove(squad, squad.homeX, squad.homeZ, squad.homeX - cx, squad.homeZ - cz);
   }
 
-  private centroid(squad: Squad): [number, number] {
+  centroid(squad: Squad): [number, number] {
     let sx = 0;
     let sz = 0;
     let n = 0;

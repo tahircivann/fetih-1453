@@ -14,6 +14,34 @@ export class Minimap {
   /** Bölge renkleri (1 m = 3 piksel, küçültülerek çizilir: kenarlar yumuşak); yalnız sahipler değişince yeniden boyanır. */
   private regions: RegionField;
   private tint: HTMLCanvasElement;
+  private fog = document.createElement('canvas');
+  private fogRevision = -1;
+  private fogViewer = -1;
+
+  private drawFog(ctx: CanvasRenderingContext2D) {
+    const { tactics, map } = this.sim;
+    const viewer = tactics.viewer;
+    if (viewer < 0 || !tactics.enabled || !tactics.revision) return;
+    if (this.fogRevision !== tactics.revision || this.fogViewer !== viewer) {
+      this.fogViewer = viewer;
+      this.fogRevision = tactics.revision;
+      if (this.fog.width !== tactics.width || this.fog.height !== tactics.depth) {
+        this.fog.width = tactics.width;
+        this.fog.height = tactics.depth;
+      }
+      const g = this.fog.getContext('2d')!;
+      const image = g.createImageData(tactics.width, tactics.depth);
+      const sight = tactics.sight[viewer];
+      for (let i = 0; i < sight.length; i++) image.data[4 * i + 3] = (255 - sight[i]) * .6;
+      g.putImageData(image, 0, 0);
+    }
+    ctx.save();
+    ctx.translate(SIZE, SIZE);
+    ctx.scale(-this.scale, -this.scale);
+    ctx.drawImage(this.fog, 0, 0, map.width, map.depth);
+    ctx.restore();
+  }
+
   private tintKey = '';
 
   constructor(
@@ -114,6 +142,7 @@ export class Minimap {
     ctx.drawImage(this.tint, 0, 0);
     ctx.restore();
 
+    this.drawFog(ctx);
     // İkmal hatları: iki ucu da aynı tarafa ait ve bağlıysa renkli
     ctx.lineWidth = 2;
     for (const p of terr.points) {
@@ -154,7 +183,7 @@ export class Minimap {
 
     const w = this.sim.world;
     for (let e = 0; e < w.count; e++) {
-      if (!w.alive[e]) continue;
+      if (!w.alive[e] || !this.sim.tactics.visible(this.sim.squads[w.squad[e]])) continue;
       const [x, y] = this.toScreen(w.posX[e], w.posZ[e]);
       ctx.fillStyle = w.faction[e] === 0 ? '#ff5a4a' : '#c58cff';
       ctx.fillRect(x - 1.5, y - 1.5, 3, 3);

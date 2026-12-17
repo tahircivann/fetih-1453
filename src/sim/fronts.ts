@@ -1,4 +1,5 @@
 import {
+  addGroves,
   computeCover,
   createLykosValley,
   LOS_WALL_HEIGHT,
@@ -170,5 +171,6 @@ export function createFront(front: Front): GameMap {
     map,
     map.features.filter((f) => f.kind === 'fence'),
   );
+  addGroves(map);
   return map;
 }

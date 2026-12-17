@@ -148,7 +148,7 @@ export class SimpleAi {
     let x = 0;
     let n = 0;
     for (const o of this.sim.squads) {
-      if (o.faction === this.faction || o.destroyed) continue;
+      if (o.faction === this.faction || o.destroyed || !this.sim.tactics.sees(this.faction, o)) continue;
       for (const e of o.members) {
         if (!w.alive[e]) continue;
         const z = w.posZ[e];
@@ -180,7 +180,7 @@ export class SimpleAi {
     const own = this.ownSquads();
     // Merdivene karşılık: o parçaya içerideki en yakın piyadeyi çıkar
     for (const o of this.sim.squads) {
-      if (o.faction === this.faction || o.destroyed || o.post < 0 || o.postMode !== 'ladder') continue;
+      if (o.faction === this.faction || o.destroyed || !this.sim.tactics.sees(this.faction, o) || o.post < 0 || o.postMode !== 'ladder') continue;
       if (own.some((s) => s.post === o.post)) continue;
       const wall = this.sim.siege.walls[o.post];
       const [fx, fz] = r.footPoint(wall, true);
@@ -572,7 +572,7 @@ export class SimpleAi {
     let target: Squad | null = null;
     let bestD = s.type.range;
     for (const o of this.sim.squads) {
-      if (o.faction === this.faction || o.destroyed) continue;
+      if (o.faction === this.faction || o.destroyed || !this.sim.tactics.sees(this.faction, o)) continue;
       const [ox, oz] = this.centroid(o);
       // Düşman kuşatma silahlarına öncelik
       const d = Math.hypot(ox - cx, oz - cz) - (isSiegeUnit(o.type) ? 25 : 0);
@@ -669,7 +669,7 @@ export class SimpleAi {
     let best: Squad | null = null;
     let bestD = Infinity;
     for (const o of this.sim.squads) {
-      if (o.faction === this.faction || o.destroyed || !isSiegeUnit(o.type)) continue;
+      if (o.faction === this.faction || o.destroyed || !this.sim.tactics.sees(this.faction, o) || !isSiegeUnit(o.type)) continue;
       const [ox, oz] = this.centroid(o);
       const d = Math.hypot(ox - cx, oz - cz);
       if (d <= s.type.range && d >= min && d < bestD) {
@@ -696,7 +696,7 @@ export class SimpleAi {
     const w = this.sim.world;
     let p = 0;
     for (const o of this.sim.squads) {
-      if (o.faction !== faction || o.destroyed || o.moraleState === 'bozgun') continue;
+      if (o.faction !== faction || o.destroyed || !this.sim.tactics.sees(this.faction, o) || o.moraleState === 'bozgun') continue;
       const per = (o.type.cost.asker + o.type.cost.akce * 1.5) / o.type.size;
       for (const e of o.members) {
         if (w.alive[e] && Math.hypot(w.posX[e] - x, w.posZ[e] - z) < radius) p += per;
@@ -729,7 +729,7 @@ export class SimpleAi {
     const w = this.sim.world;
     let best: { squad: Squad; d: number } | null = null;
     for (const o of this.sim.squads) {
-      if (o.faction === this.faction || o.destroyed) continue;
+      if (o.faction === this.faction || o.destroyed || !this.sim.tactics.sees(this.faction, o)) continue;
       for (const e of o.members) {
         if (!w.alive[e]) continue;
         const d = Math.hypot(w.posX[e] - x, w.posZ[e] - z);

@@ -27,6 +27,14 @@ function at(g: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0): T
 const PLASTER = ['#e6dcc6', '#d9c9a8', '#efe7d6', '#cdb894', '#e2cfae'];
 const ROOF = ['#a4532f', '#b4643a', '#94482a', '#a85d3a'];
 
+export function garrisonHouse(f: WallObstacle, seed: number) {
+  const parts: THREE.BufferGeometry[] = [];
+  house(parts, new Rng(seed), 0, 0, 0, true, f);
+  const geo = mergeGeometries(parts)!;
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function house(parts: THREE.BufferGeometry[], rng: Rng, x: number, z: number, y: number, near = true, lot?: WallObstacle) {
   const w = lot ? lot.maxX-lot.minX : rng.range(3, 6);
   const d = lot ? lot.maxZ-lot.minZ : rng.range(3, 5.5);
@@ -219,7 +227,7 @@ function addFrontScenery(map: GameMap, parts: THREE.BufferGeometry[], group: THR
     const x = (f.minX+f.maxX)/2, z = (f.minZ+f.maxZ)/2, y = groundHeight(map,x,z);
     const m = new Mason(parts,x,y,z);
     if (f.structure === 'house') {
-      house(parts,rng,x,z,y,true,f);
+      // Ev gövdesini yıkım ve seçim için WallRenderer çizer.
       if (f.maxZ-f.minZ === 6 && f.height < 4.5) {
         // Servi çiftleri yalnız avlunun kenarında, geçitlerin dışında.
         for (const side of [-1,1]) {

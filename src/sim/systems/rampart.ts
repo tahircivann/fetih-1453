@@ -7,6 +7,8 @@ import type { Squad } from '../squad';
 import type { SiegeSystem, WallSegment } from './siege';
 
 /** Surun dış yüzüne dayanmış merdiven. */
+import { isHouse } from '../map';
+
 export interface Ladder {
   id: number;
   wallId: number;
@@ -170,7 +172,7 @@ export class RampartSystem {
   walkwayAt(x: number, z: number): number {
     for (const w of this.siege.walls) {
       const f = w.feature;
-      if (f.destroyed || f.timber || f.height < 4) continue;
+      if (f.destroyed || f.timber || (!isHouse(f) && f.height < 4)) continue;
       const out = f.insideDir ?? 1;
       const zMin = f.minZ + (out > 0 ? WALKWAY_OUTER : WALKWAY_INNER);
       const zMax = f.maxZ - (out > 0 ? WALKWAY_INNER : WALKWAY_OUTER);
@@ -182,8 +184,9 @@ export class RampartSystem {
   /** İki parça arasında sur üstünden kesintisiz yol var mı (yıkık parça ya da boşluk yok). */
   connectedOnTop(a: number, b: number): boolean {
     const wa = this.siege.walls[a];
+    if (wa && isHouse(wa.feature)) return false;
     const wb = this.siege.walls[b];
-    if (!wa || !wb || wa.feature.destroyed || wb.feature.destroyed) return false;
+    if (!wa || !wb || isHouse(wb.feature) || wa.feature.destroyed || wb.feature.destroyed) return false;
     const z = (wa.feature.minZ + wa.feature.maxZ) / 2;
     const x0 = (wa.feature.minX + wa.feature.maxX) / 2;
     const x1 = (wb.feature.minX + wb.feature.maxX) / 2;
@@ -246,6 +249,7 @@ export class RampartSystem {
 
   /** Sur üstündeki hedefin, verilen yerden gelen ateşe karşı örtüsü: dışarıdan mazgallar korur. */
   wallCover(wallId: number, fromX: number, fromZ: number, shooterOnWall: boolean): Cover {
+    if (isHouse(this.siege.walls[wallId].feature)) return Cover.Agir;
     if (shooterOnWall) return Cover.Hafif;
     const w = this.siege.walls[wallId];
     if (!w) return Cover.Yok;
@@ -290,7 +294,9 @@ export class RampartSystem {
     if (!this.canPost(wallId)) return this.siege.walls[wallId]?.feature.gate ? 'kapının üstüne çıkılmaz' : 'sur yıkık';
     const wall = this.siege.walls[wallId];
     const [cx, cz] = orders.centroid(squad);
-    const inside = this.isInside(wall, cx, cz);
+    const building = isHouse(wall.feature);
+    if (building && this.occupant(squads, wallId, 1 - squad.faction, squad.id)) return 'bina düşmanın elinde';
+    const inside = building || this.isInside(wall, cx, cz);
     if (inside) {
       if (this.occupant(squads, wallId, squad.faction, squad.id)) return 'mevzi dolu';
     } else {

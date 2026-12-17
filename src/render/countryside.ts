@@ -105,6 +105,15 @@ function rubble(map: GameMap, f: WallObstacle, rng: Rng, stone: Parts, alongX: b
 }
 
 /** Kiremit çatılı, sıvalı köy evi: taş temel, köşe taşları, kapı ve kemerli pencereler, baca. */
+export function villageHouse(map: GameMap, f: WallObstacle, seed: number) {
+  const parts: Parts = [];
+  house(map, f, new Rng(seed), parts, parts);
+  const geo = mergeGeometries(parts)!;
+  geo.translate(-(f.minX + f.maxX) / 2, -footBase(map, f), -(f.minZ + f.maxZ) / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function house(map: GameMap, f: WallObstacle, rng: Rng, stone: Parts, plain: Parts) {
   const w = f.maxX - f.minX;
   const d = f.maxZ - f.minZ;
@@ -411,7 +420,7 @@ export function createCountryside(map: GameMap): THREE.Group {
     if (f.kind !== 'wall' || !f.style) continue;
     if (f.style === 'ruin') ruinWall(map, f, rng, stone, plain);
     else if (f.style === 'house') {
-      house(map, f, rng, stone, plain);
+      // Seçilebilir evler WallRenderer içinde çizilir.
       if (f.minZ < 24 || f.maxZ > map.depth - 24) farmyard(map, f, rng, plain);
     } else if (f.style === 'chapel') chapel(map, f, rng, stone, plain);
     else if (f.style === 'tower') tower(map, f, rng, stone, plain);

@@ -35,6 +35,7 @@ const IDLE_RECHECK = 5;
  * Kule yıkılınca muhafızı da susar: kuşatmanın ikinci amacı.
  */
 export class DefenseSystem {
+  sees: (side: number, target: Squad) => boolean = () => true;
   readonly garrisons: Garrison[] = [];
 
   constructor(
@@ -63,7 +64,7 @@ export class DefenseSystem {
       if (--g.timer > 0) continue;
       const victims: number[] = [];
       for (const s of squads) {
-        if (s.destroyed || s.faction === g.faction) continue;
+        if (s.destroyed || s.faction === g.faction || !this.sees(g.faction, s)) continue;
         for (const e of s.members) {
           if (!world.alive[e] || Math.hypot(world.posX[e] - g.x, world.posZ[e] - g.z) > g.range) continue;
           // Görüş hattı: ordugâh muhafızı surun ardını göremez (kapı / gedik açıksa görür); kule kendi gövdesinin üstünden bakar

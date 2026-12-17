@@ -1,3 +1,4 @@
+import { isHouse } from '../sim/map';
 import { afterBattle, fronts, score, type Side } from '../sim/campaign';
 import { campaignStrip } from './campaign';
 import { veteranRank, VETERAN_XP, type Squad } from '../sim/squad';
@@ -356,6 +357,10 @@ export class Hud {
         return;
       }
       case 'SurYikildi':
+        if (isHouse(this.sim.siege.walls[e.wallId].feature)) {
+          this.toast('Bina yıkıldı · geçit açıldı', 'warn');
+          return;
+        }
         this.toast(`${ICONS.kilic}<span><b>${this.isGate(e.wallId) ? (this.sim.siege.walls[e.wallId].feature.postern ? 'Poterne kırıldı' : 'Kapı kırıldı') : 'Sur yıkıldı'}</b> — ${this.isGate(e.wallId) ? 'şehir açık' : 'gedik açıldı'}</span>`, this.player === 0 ? 'good' : 'bad');
         return;
       case 'TakimYokOldu':
@@ -366,6 +371,8 @@ export class Hud {
   }
 
   onEvent(e: DomainEvent) {
+    if ('squadId' in e && e.squadId >= 0 && this.sim.squads[e.squadId] &&
+        !this.sim.tactics.visible(this.sim.squads[e.squadId])) return;
     let text: string;
     switch (e.kind) {
       case 'TakimEmirAldi':
@@ -429,7 +436,7 @@ export class Hud {
         text = `<span class="warn">${this.isGate(e.wallId) ? 'Kapı' : 'Sur parçası'} hasar aldı (%${e.hpPct} sağlam)</span>`;
         break;
       case 'SurYikildi':
-        text = this.isGate(e.wallId)
+        text = isHouse(this.sim.siege.walls[e.wallId].feature) ? "Bina yıkıldı" : this.isGate(e.wallId)
           ? `<b class="${this.player === 0 ? 'good' : 'bad'}">KAPI KIRILDI — şehir açık!</b>`
           : `<b class="${this.player === 0 ? 'good' : 'bad'}">SUR YIKILDI — gedik açıldı!</b>`;
         break;
@@ -443,7 +450,7 @@ export class Hud {
         text = `<span class="${this.sim.squads[e.squadId].faction === this.player ? 'good' : 'bad'}">${this.squadName(e.squadId)} sura merdiven dayadı</span>`;
         break;
       case 'SuraCikti':
-        text = `${this.squadName(e.squadId)} sura çıktı`;
+        text = this.squadName(e.squadId) + (isHouse(this.sim.siege.walls[e.wallId].feature) ? ' binaya girdi' : ' sura çıktı');
         break;
       case 'SurdanDustu':
         text = `<span class="bad">${this.squadName(e.squadId)}: ${e.count} asker yıkılan surdan düştü</span>`;
@@ -850,6 +857,7 @@ export class Hud {
     const fighting = s.members.some((e) => w.alive[e] && w.meleeTarget[e] >= 0);
     if (s.retreating) return 'geri çekiliyor';
     if (s.reinforcing) return 'tamamlanıyor';
+    if (s.post >= 0 && isHouse(this.sim.siege.walls[s.post].feature)) return s.postPhase === 'held' ? 'binada' : 'binaya giriyor';
     if (s.post >= 0) return s.postPhase === 'held' ? 'surda' : s.postMode === 'ladder' ? (s.postPhase === 'climb' ? 'tırmanıyor' : 'merdiven') : 'sura çıkıyor';
     if (isSiegeUnit(s.type) && !fighting) {
       if (s.moving) return 'ilerliyor';

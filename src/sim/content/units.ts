@@ -206,7 +206,7 @@ export const UNIT_TYPES = {
     projectile: 'tas', projectileSpeed: 28, fireOnMove: false, salvo: false,
     cost: { asker: 360, akce: 260, barut: 0 }, buildTicks: 20 * 40,
     melee: SIDEARM, shield: false, capture: 0, speed: 0.6,
-    siege: { wallDamage: 120, splashRadius: 4.2, splashDamage: 34, minRange: 15, indirect: true, scatter: 0.05, crew: 2, staticMul: 1.05 },
+    siege: { wallDamage: 120, splashRadius: 4.2, splashDamage: 34, minRange: 15, indirect: true, setupTicks: 60, scatter: 0.05, crew: 2, staticMul: 1.05 },
   },
   hafifTop: {
     id: 'hafifTop', name: 'Hafif Top', faction: Faction.Bizans, size: 3, pop: 6, hp: 80, armor: 'hafif',

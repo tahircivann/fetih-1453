@@ -3,6 +3,7 @@ import type { World } from '../ecs/world';
 import type { DomainEvent } from '../events';
 import type { Rng } from '../rng';
 import { SpatialGrid } from '../spatial';
+import { attackAngle } from '../tactics';
 import { loseMorale, isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
 
 /** Darbe menzili (m). */
@@ -110,7 +111,9 @@ export class MeleeSystem {
         let skill = m.skill;
         if (s.moraleState === 'sarsilmis') skill *= 0.75;
         let damage = m.damage * ARMOR_TABLE.kesici[target.type.armor];
-        let morale = HIT_MORALE;
+        const angle = attackAngle(target, world.posX[e] - world.posX[v], world.posZ[e] - world.posZ[v]);
+        if (angle.flank && target.type.shield) damage *= 1.12;
+        let morale = HIT_MORALE * (angle.rear ? 1.3 : 1);
         if (world.charged[e]) {
           damage *= CHARGE_DAMAGE;
           morale += CHARGE_MORALE;

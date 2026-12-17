@@ -360,7 +360,7 @@ export class SelectionController {
     let best = -1;
     let bestD = side === 'enemy' ? 30 : 28;
     for (let e = 0; e < w.count; e++) {
-      if (!w.alive[e]) continue;
+      if (!w.alive[e] || !this.sim.tactics.visible(this.sim.squads[w.squad[e]])) continue;
       const sq = this.sim.squads[w.squad[e]];
       if (sq.destroyed || (side !== 'either' && (sq.faction === this.playerFaction) !== (side === 'own'))) continue;
       const p = this.project(e);

@@ -3,6 +3,7 @@ import type { Simulation } from './simulation';
 
 /** Standart maç başlangıcı: her taraf ordugâhının önünde üç takım. Oyun ve denge ölçümü aynı kurulumu kullanır. */
 export function setupStandardMatch(sim: Simulation) {
+  sim.tactics.enabled = true;
   const forces: [UnitTypeId, string, number, number, number][] = [
     ['okcu', '1. Okçu Ortası', 83, 22, 1],
     ['azap', '1. Azap Ortası', 64, 24, 1],

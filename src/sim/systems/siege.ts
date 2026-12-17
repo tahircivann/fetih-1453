@@ -6,6 +6,8 @@ import type { Rng } from '../rng';
 import { loseMorale, isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
 
 /** Yıkılabilir sur parçası: harita özelliğine (WallObstacle) bağlı can durumu. */
+import { isHouse } from '../map';
+
 export interface WallSegment {
   id: number;
   feature: WallObstacle;
@@ -106,8 +108,10 @@ export class SiegeSystem {
     private onMapChanged: () => void,
   ) {
     for (const f of map.features) {
-      if (f.kind !== 'wall' || !f.destructible) continue;
-      const maxHp = f.timber ? 1300 : f.tower ? TOWER_HP : f.postern ? POSTERN_HP : f.gate ? GATE_HP : (f.maxX - f.minX) * SEGMENT_HP_PER_M;
+      if (f.kind !== 'wall') continue;
+      if (isHouse(f)) f.destructible = true;
+      if (!f.destructible) continue;
+      const maxHp = isHouse(f) ? 900 : f.timber ? 1300 : f.tower ? TOWER_HP : f.postern ? POSTERN_HP : f.gate ? GATE_HP : (f.maxX - f.minX) * SEGMENT_HP_PER_M;
       this.walls.push({ id: this.walls.length, feature: f, hp: f.destroyed ? 0 : maxHp, maxHp });
     }
   }

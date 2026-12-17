@@ -10,6 +10,8 @@ import { isEngaged } from './melee';
 export const MELEE_AGGRO = 12;
 
 /** Uçuştaki mermi. Render bunları okuyup ok / kurşun izi çizer. */
+import { attackAngle } from '../tactics';
+
 export interface Projectile {
   id: number;
   kind: ProjectileKind;
@@ -80,6 +82,9 @@ export function squadDistance(world: World, a: Squad, b: Squad): number {
  * Tüm zar atışları simülasyonun tohumlu RNG'siyle → deterministik.
  */
 export class CombatSystem {
+  losSkip = (wall: number): number => wall >= 0 ? 3 : 0;
+  sees: (side: number, target: Squad) => boolean = () => true;
+  abandon: (s: Squad, x: number, z: number) => void = () => {};
   readonly projectiles: Projectile[] = [];
   private nextId = 1;
   /** Sur üstündeki hedefin örtüsü (sur sistemi bağlar). */
@@ -105,7 +110,7 @@ export class CombatSystem {
         s.currentTarget = -1;
         continue;
       }
-      if (s.attackTarget >= 0 && squads[s.attackTarget].destroyed) s.attackTarget = -1;
+      if (s.attackTarget >= 0 && (squads[s.attackTarget].destroyed || !this.sees(s.faction, squads[s.attackTarget]))) s.attackTarget = -1;
       // Topçunun elle verilen emri otomatik hedef taramasını beklemez.
       if (s.attackTarget >= 0 && isSiegeUnit(s.type)) {
         s.currentTarget = s.attackTarget;
@@ -122,7 +127,7 @@ export class CombatSystem {
       let best = -1;
       let bestD = melee ? MELEE_AGGRO : range;
       for (const o of squads) {
-        if (o.destroyed || o.faction === s.faction) continue;
+        if (o.destroyed || o.faction === s.faction || !this.sees(s.faction, o)) continue;
         const d = squadDistance(world, s, o);
         if (d <= bestD) {
           bestD = d;
@@ -185,7 +190,7 @@ export class CombatSystem {
       if (!world.alive[v]) continue;
       const d = Math.hypot(world.posX[v] - x, world.posZ[v] - z);
       if (d > range) continue;
-      if (!hasLineOfSight(this.map, x, z, world.posX[v], world.posZ[v], world.onWall[shooter] >= 0 ? 3 : 0, world.onWall[v] >= 0 ? 3 : 0)) continue;
+      if (!hasLineOfSight(this.map, x, z, world.posX[v], world.posZ[v], this.losSkip(world.onWall[shooter]), this.losSkip(world.onWall[v]))) continue;
       candidates.push(v);
     }
     if (!candidates.length) return -1;
@@ -214,15 +219,17 @@ export class CombatSystem {
       accuracy += ELEVATION_BONUS;
     }
 
+    const angle = attackAngle(target, sx - vx, sz - vz);
     const resist = rangedResist(target.type, t.damageType);
     // Pavez oka karşı korur, kurşun ve civatayı durdurmaz
-    const pavise = t.damageType === 'delici' ? paviseMul(target) : 1;
-    const shielded = t.damageType === 'mermi' && target.type.shield && isMeleeUnit(target.type);
+    const pavise = !angle.flank && t.damageType === 'delici' ? paviseMul(target) : 1;
+    const shielded = !angle.flank && t.damageType === 'mermi' && target.type.shield && isMeleeUnit(target.type);
     const shield = shielded ? SHIELD_VS_BULLET[target.type.armor === 'agir' ? 'agir' : 'hafif'] : { damage: 1, suppression: 1 };
     const charging = t.damageType === 'delici' && isMeleeUnit(target.type) && target.moving && target.currentTarget >= 0 && !isFleeing(target);
     let damage = t.damage * shotArmorMul(t.damageType, target.type.armor, isMeleeUnit(target.type)) * resist.damage * pavise * shield.damage * this.damageMul(s.faction, s.type.id);
     if (cover === Cover.Agir) damage *= HEAVY_COVER_DAMAGE;
     else if (cover === Cover.Hafif) damage *= LIGHT_COVER_DAMAGE;
+    if (angle.flank && target.type.shield && t.damageType === 'delici') damage *= 1.12;
     if (pointBlank) damage *= POINT_BLANK_DAMAGE;
 
     const hit = this.rng.next() < accuracy;
@@ -251,7 +258,7 @@ export class CombatSystem {
       arriveTick: tick + flight,
       hit,
       damage,
-      suppression: t.suppression * resist.suppression * pavise * shield.suppression * (charging ? CHARGE_ARROW_SUPPRESSION : 1) * (t.damageType === 'mermi' && target.type.armor === 'agir' && !shielded ? ARMOR_PIERCE_SUPPRESSION : 1) * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
+      suppression: t.suppression * (angle.rear ? 1.3 : 1) * resist.suppression * pavise * shield.suppression * (charging ? CHARGE_ARROW_SUPPRESSION : 1) * (t.damageType === 'mermi' && target.type.armor === 'agir' && !shielded ? ARMOR_PIERCE_SUPPRESSION : 1) * (cover === Cover.Agir ? 0.5 : cover === Cover.Hafif ? 0.8 : 1),
     });
   }
 
@@ -354,6 +361,7 @@ export class CombatSystem {
     world.stats.loss(squad.faction, squad.type.id);
     this.onKill(squad.faction, tick, events);
     if (aliveMembers(world, squad).length === 0) {
+      this.abandon(squad, world.posX[e], world.posZ[e]);
       squad.destroyed = true;
       squad.moving = false;
       events.push({ kind: 'TakimYokOldu', tick, squadId: squad.id });

@@ -72,7 +72,7 @@ export class ProjectileRenderer {
       const boosted = !!shooter && tech.damageMul(shooter.faction, shooter.type.id as UnitTypeId) > 1;
       const flaming = boosted && shooter!.faction === 1;
       // Yeni tüfek atışı → namlu dumanı
-      if (pr.id > this.seen && pr.kind === 'kursun') {
+      if (pr.id > this.seen && pr.kind === 'kursun' && this.sim.tactics.lit(pr.fromX, pr.fromZ)) {
         const len = Math.hypot(pr.toX - pr.fromX, pr.toZ - pr.fromZ) || 1;
         const dx = (pr.toX - pr.fromX) / len;
         const dz = (pr.toZ - pr.fromZ) / len;
@@ -84,10 +84,11 @@ export class ProjectileRenderer {
       // Iskalayan mermi yere düştüğünde küçük toz
       if (t >= 1 && !pr.hit && !this.landed.has(pr.id)) {
         this.landed.add(pr.id);
-        this.fx.hitDust(pr.toX, surfaceY(this.sim, this.map, pr.toX, pr.toZ), pr.toZ);
+        if (this.sim.tactics.lit(pr.toX, pr.toZ)) this.fx.hitDust(pr.toX, surfaceY(this.sim, this.map, pr.toX, pr.toZ), pr.toZ);
       }
       const x = pr.fromX + (pr.toX - pr.fromX) * t;
       const z = pr.fromZ + (pr.toZ - pr.fromZ) * t;
+      if (!this.sim.tactics.lit(x, z)) continue;
       const dist = Math.hypot(pr.toX - pr.fromX, pr.toZ - pr.fromZ);
       const h0 = surfaceY(this.sim, this.map, pr.fromX, pr.fromZ) + 1.3;
       const h1 = surfaceY(this.sim, this.map, pr.toX, pr.toZ) + (pr.hit ? 1 : 0);
