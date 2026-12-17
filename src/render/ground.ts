@@ -133,12 +133,20 @@ export function roadSegments(map: GameMap): RoadSegment[] {
     return out;
   }
 
-  if (!map.walledCity) {
+  if (!map.walledCity || map.id === 'halic') {
     // Kır haritası: yollar noktalar arasında hafif kıvrılır, ordugâhlar harita dışına yol açar
     for (const p of map.points) {
       for (const id of p.links) {
         if (id < p.id) continue;
         const q = map.points[id];
+        if (map.id === 'halic' && p.baseOf !== undefined) {
+          // Ana yollar kapıların merkezlerinden geçer.
+          const gateX = p.x + 32 * Math.sign(q.x - p.x);
+          const gateZ = p.baseOf ? 165 : 27;
+          out.push({ ax: p.x, az: p.z, bx: gateX, bz: gateZ },
+            { ax: gateX, az: gateZ, bx: q.x, bz: q.z });
+          continue;
+        }
         const len = Math.hypot(q.x - p.x, q.z - p.z);
         const nx = -(q.z - p.z) / len;
         const nz = (q.x - p.x) / len;
@@ -209,5 +217,5 @@ export function roadAmount(_map: GameMap, roads: RoadSegment[], x: number, z: nu
 /** Şehir içi (sur arkası): taş döşeli alanlar. */
 export function isCity(map: GameMap, z: number): boolean {
   if (map.front) return map.front === 'city' || z > map.depth+18;
-  return map.walledCity && z > WALL_Z + 2 && z < map.depth + SKIRT;
+  return map.walledCity && z > (map.id === 'halic' ? 166 : WALL_Z + 2) && z < map.depth + SKIRT;
 }

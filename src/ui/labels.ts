@@ -40,6 +40,7 @@ export class SquadLabels {
     for (const p of sim.map.points) {
       const el = document.createElement('div');
       el.className = `point-label ${p.kind}`;
+      if (sim.map.id === 'halic' && p.kind !== 'zafer') el.classList.add('partial-income');
       const resLabel = pointResLabel(p.kind);
       el.innerHTML = `<div class="pname">${p.name}</div>${resLabel ? `<div class="pres">${resLabel}</div>` : ''}<div class="bar"><div class="fill"></div></div>`;
       root.appendChild(el);

@@ -63,7 +63,7 @@ if (!duelCfg && (!match || (!match.online && params.has('cephe'))) && (params.ha
 }
 // Adres satırından harita (?harita=pelekanon) kayıtlı maçın haritasını geçersiz kılar
 const urlMap = params.get('harita');
-if (match && urlMap && urlMap in MAPS) match = { ...match, map: urlMap as MapId };
+if (match && !match.online && urlMap && Object.hasOwn(MAPS, urlMap)) match = { ...match, map: urlMap as MapId };
 /** Açılış ekranı: maç seçilmedi → arka planda iki yapay zekâ savaşır, üstte ana menü. */
 const titleMode = !match && !duelCfg;
 const PLAYER = match?.faction ?? 0;
@@ -203,7 +203,7 @@ const water = map.riverHalfWidth || map.seaX !== undefined ? new Water(map, sunD
 if (water) scene.add(water.mesh);
 const rotors: THREE.Mesh[] = [];
 scene.add(createSky(HAZE, sunDir), terrain, createBackdropTerrain(map), createFeatures(map), createNature(map, vegetation), createBackdrop(map, rotors, compact));
-if (!map.walledCity) scene.add(createCountryside(map));
+if (map.seaX !== undefined) scene.add(createCountryside(map));
 const points = new PointRenderer(sim, map);
 scene.add(points.group);
 const territoryOverlay = new TerritoryOverlay(sim, map);

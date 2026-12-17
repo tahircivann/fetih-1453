@@ -24,7 +24,7 @@ export const BASE_INCOME_EVEN: Cost = { asker: 4.5, akce: 1.3, barut: 0.4 };
 
 /** Haritaya göre taban gelir (surlu haritada taraflara göre, sursuzda eşit). */
 export function baseIncome(map: GameMap, faction: number): Cost {
-  return map.walledCity ? BASE_INCOME[faction] : BASE_INCOME_EVEN;
+  return map.walledCity && map.id !== 'halic' ? BASE_INCOME[faction] : BASE_INCOME_EVEN;
 }
 /**
  * Seferberlik: rakipten az nokta tutan taraf, eksik nokta başına ek gelir alır (tavanlı).
@@ -206,11 +206,12 @@ export class EconomySystem {
       const inc: Cost = { ...baseIncome(this.map, faction) };
       for (const p of this.map.points) {
         const st = territory.state[p.id];
-        if (st.owner !== faction || !st.connected) continue;
+        if (st.owner !== faction) continue;
+        const rate = st.connected ? 1 : this.map.id === 'halic' && p.kind !== 'zafer' ? 0.25 : 0;
         const g = POINT_INCOME[p.kind];
-        inc.asker += g.asker;
-        inc.akce += g.akce;
-        inc.barut += g.barut;
+        inc.asker += g.asker * rate;
+        inc.akce += g.akce * rate;
+        inc.barut += g.barut * rate;
       }
       // Bakım: ordu büyüdükçe asker geliri azalır
       let soldiers = 0;

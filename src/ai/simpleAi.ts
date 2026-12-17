@@ -75,7 +75,7 @@ export class SimpleAi {
 
   /** Surlu Lykos Vadisi kuralları (sefer cepheleri ve ayna haritalar dışında). */
   private get valley(): boolean {
-    return !this.sim.map.front && this.sim.map.walledCity;
+    return !this.sim.map.front && this.sim.map.id === 'lykos';
   }
 
   constructor(
@@ -90,7 +90,7 @@ export class SimpleAi {
       this.buildOrder = ['milis', 'toksotes', 'milis', 'arbaletli', 'hafifTop', 'skutatos', 'toksotes', 'manganon'];
       return;
     }
-    if (!sim.map.walledCity) {
+    if (!sim.map.walledCity || sim.map.id === 'halic') {
       // Sursuz (ayna) haritada iki yapay zekâ aynı sırayla, karşılık birimleri üretir: eşit şartlar
       const mirror: Record<string, UnitTypeId> = { azap: 'milis', okcu: 'toksotes', yeniceri: 'skutatos', sakaloz: 'hafifTop', tufekci: 'arbaletli', sahi: 'manganon' };
       const ottoman: UnitTypeId[] = ['azap', 'okcu', 'azap', 'tufekci', 'sakaloz', 'yeniceri', 'okcu', 'sahi'];

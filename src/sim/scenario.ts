@@ -18,6 +18,12 @@ export function setupStandardMatch(sim: Simulation) {
       force[3] = 64 - dir * 40;
     }
   }
+  if (sim.map.id === 'halic') {
+    for (const [i, force] of forces.entries()) {
+      force[2] = [152, 100, 48][i % 3];
+      force[3] = force[4] === 1 ? 34 : sim.map.depth - 34;
+    }
+  }
   const map = sim.map;
   for (const [type, name, x0, z0, faceZ] of forces) {
     // Sursuz (ayna) haritada Bizans takımları Osmanlı'nınkilerin aynası: iki taraf eşit başlar

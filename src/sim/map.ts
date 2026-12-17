@@ -102,7 +102,7 @@ export enum Cover {
 /** Görüşü kesen duvar yüksekliği (m). Daha alçak duvarlar ağır örtü verir ama üstünden ateş edilir. */
 export const LOS_WALL_HEIGHT = 3;
 
-export type MapId = 'lykos' | 'pelekanon';
+export type MapId = 'lykos' | 'pelekanon' | 'halic';
 
 export interface GameMap {
   front?: 'city' | 'field';
@@ -368,6 +368,16 @@ export const MAPS: Record<MapId, MapInfo> = {
     ],
     create: () => createLykosValley(),
   },
+  halic: {
+    name: 'Haliç Kuşatması',
+    note: '1453 · Büyük harita · İkmali kesilen kaynaklar %25 gelir sağlar.',
+    story: '22 Nisan 1453. Osmanlı gemilerinin karadan Haliç’e indirilmesiyle Blahernai önündeki savunma hattı üzerindeki baskı artar.',
+    sides: [
+      { role: 'Kuşatma ordusu', text: 'Batı sırtını tut, kıyıdan ilerle ve sarayın ikmal yollarını kes.' },
+      { role: 'Blahernai muhafızları', text: 'Üç geçitten çık, iskeleyi koru ve harabe meydanını geri al.' },
+    ],
+    create: () => createHalic(),
+  },
   pelekanon: {
     name: 'Pelekanon',
     note: '1329 · tepe, köy ve sahil yolu; iki taraf için eşit meydan muharebesi',
@@ -383,7 +393,7 @@ export const MAPS: Record<MapId, MapInfo> = {
 };
 
 export function isMapId(v: unknown): v is MapId {
-  return typeof v === 'string' && v in MAPS;
+  return typeof v === 'string' && Object.hasOwn(MAPS, v);
 }
 
 export function createMap(id: MapId | undefined): GameMap {
@@ -813,4 +823,191 @@ export function isBlocked(map: GameMap, x: number, z: number): boolean {
   const gz = Math.floor(z);
   if (gx < 0 || gz < 0 || gx >= map.width || gz >= map.depth) return true;
   return map.blocked[gz * map.width + gx] === 1;
+}
+
+/** Blahernai önündeki sırtlar ve Haliç. Kuzeyde üç geçitli savunma hattı. */
+export function createHalic(seed = 1453): GameMap {
+  const width = 224,
+    depth = 192,
+    seaX = 196;
+  const rng = new Rng(seed);
+  const noise = makeValueNoise(rng, 16);
+  const heights = new Float32Array((width + 1) * (depth + 1));
+  const blocked = new Uint8Array(width * depth);
+  const losBlocked = new Uint8Array(width * depth);
+  const features: MapFeature[] = [];
+  const trees: MapTree[] = [];
+  const fields: MapField[] = [];
+  const points: StrategicPoint[] = [];
+  function point(name: string, kind: PointKind, x: number, z: number, baseOf?: number) {
+    points.push({ name, kind, x, z, id: points.length, links: [], baseOf });
+  }
+  point('Osmanlı Ordugâhı', 'us', 100, 12, 0);
+  point('Blahernai Sarayı', 'us', 100, 180, 1);
+  point('Batı Sırtı', 'zafer', 30, 96);
+  point('Harabe Meydanı', 'zafer', 100, 96);
+  point('Haliç İskelesi', 'zafer', 176, 96);
+  const link = (a: number, b: number) => {
+    points[a].links.push(b);
+    points[b].links.push(a);
+  };
+  for (const f of [0, 1]) {
+    const z = (v: number) => (f ? depth - v : v);
+    const start = points.length;
+    point(f ? 'Muhafız Kışlası' : 'Akıncı Kampı', 'asker', 48, z(44));
+    point(f ? 'Saray Pazarı' : 'Ordu Pazarı', 'akce', 100, z(40));
+    point(f ? 'Liman Deposu' : 'Barut İskelesi', 'barut', 152, z(44));
+    point(f ? 'Batı Deposu' : 'Topçu Mevzisi', 'barut', 28, z(70));
+    point(f ? 'Bizans Bağları' : 'İleri Karakol', 'asker', 100, z(68));
+    point(f ? 'Balıkçı Hanı' : 'Kıyı Pazarı', 'akce', 173, z(70));
+    for (let i = 0; i < 3; i++) {
+      link(f, start + i);
+      link(start + i, start + i + 3);
+      link(start + i + 3, 2 + i);
+    }
+    link(start, start + 1);
+    link(start + 1, start + 2);
+    for (const [x, v] of [
+      [47, 79],
+      [66, 45],
+      [116, 73],
+      [141, 55],
+      [156, 80],
+      [15, 26],
+    ]) {
+      fields.push({
+        minX: x,
+        maxX: x + 14,
+        minZ: Math.min(z(v), z(v + 8)),
+        maxZ: Math.max(z(v), z(v + 8)),
+        kind: x % 2 ? 'wheat' : 'plowed',
+      });
+    }
+  }
+  link(2, 3);
+  link(3, 4);
+  for (let z = 0; z <= depth; z++)
+    for (let x = 0; x <= width; x++) {
+      const v = Math.min(z, depth - z);
+      const hill = Math.max(0, 1 - Math.hypot((x - 26) / 44, (v - 96) / 46));
+      const shore = seaX - 3 * Math.cos(v * 0.13);
+      const h = hill * 5.7 + noise((x / width) * 16, (v / depth) * 16) * 1.3;
+      heights[z * (width + 1) + x] = x > shore - 6 ? Math.max(-3, (shore - x) * 0.25 - 0.8) : h;
+      if (x < width && z < depth && x >= Math.floor(shore)) blocked[z * width + x] = 1;
+    }
+  function structure(w: WallObstacle) {
+    features.push(w);
+    if (w.open) return;
+    for (let x = w.minX; x < w.maxX; x++)
+      for (let z = w.minZ; z < w.maxZ; z++) {
+        blocked[z * width + x] = 1;
+        if (w.height >= LOS_WALL_HEIGHT) losBlocked[z * width + x] = 1;
+      }
+  }
+  // Geçitler üç ikmal yolunun üsse yaklaştığı yerlerde.
+  for (let x = 0; x < 192; x += 8) {
+    const gate = [64, 96, 128].includes(x);
+    const tower = [56, 72, 88, 104, 120, 136].includes(x);
+    structure({
+      kind: 'wall',
+      minX: x,
+      maxX: x + 8,
+      minZ: tower ? 163 : 164,
+      maxZ: tower ? 167 : 166,
+      height: tower ? 7 : 5,
+      gate,
+      postern: gate && x !== 96,
+      open: gate,
+      tower,
+      insideDir: 1,
+      owner: 1,
+      destructible: true,
+    });
+  }
+  for (const [x, z, w, d, style] of [
+    [74, 79, 7, 5, 'house'],
+    [110, 83, 7, 5, 'house'],
+    [81, 90, 8, 2, 'ruin'],
+    [88, 84, 2, 7, 'ruin'],
+    [122, 89, 6, 6, 'chapel'],
+    [158, 86, 5, 5, 'tower'],
+    [182, 68, 6, 5, 'house'],
+    [179, 47, 7, 5, 'house'],
+    [52, 65, 6, 6, 'tower'],
+    [68, 54, 9, 2, 'ruin'],
+    [132, 61, 7, 6, 'house'],
+    [10, 76, 6, 4, 'ruin'],
+  ] as const) {
+    for (const v of [z, depth - z - d])
+      structure({
+        kind: 'wall',
+        minX: x,
+        maxX: x + w,
+        minZ: v,
+        maxZ: v + d,
+        style,
+        height: style === 'ruin' ? 2 : style === 'tower' ? 5 : 3.6,
+      });
+  }
+  const fences: FenceFeature[] = [];
+  for (const [x, z] of [
+    [15, 88],
+    [35, 85],
+    [61, 90],
+    [102, 86],
+    [141, 89],
+    [180, 85],
+    [113, 58],
+    [71, 66],
+  ]) {
+    for (const v of [z, depth - z]) fences.push({ kind: 'fence', ax: x, az: v, bx: x + 8, bz: v });
+  }
+  features.push(...fences);
+  for (const [cx, cz, n] of [
+    [10, 55, 32],
+    [56, 81, 20],
+    [39, 22, 18],
+    [76, 68, 14],
+    [128, 43, 20],
+    [152, 73, 11],
+    [18, 87, 9],
+  ]) {
+    for (let i = 0; i < n; i++) {
+      const x = rng.range(cx - 8, cx + 8),
+        z = rng.range(cz - 7, cz + 7);
+      if (points.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
+      const v = depth - z;
+      const cell = (y: number) => Math.floor(y) * width + Math.floor(x);
+      if (blocked[cell(z)] || blocked[cell(v)]) continue;
+      const s = rng.range(0.75, 1.3);
+      for (const row of [z, v]) {
+        trees.push({ x, z: row, kind: cx < 60 ? 'pine' : 'olive', s });
+        blocked[cell(row)] = 1;
+      }
+    }
+  }
+  const map: GameMap = {
+    id: 'halic',
+    name: 'Haliç Kuşatması',
+    width,
+    depth,
+    seaX,
+    heights,
+    blocked,
+    losBlocked,
+    walledCity: true,
+    riverZ: () => -1000,
+    riverHalfWidth: 0,
+    waterLevel: -0.7,
+    features,
+    points,
+    trees,
+    fields,
+    piers: [44, 90, 102, 148].map((z) => ({ x: seaX - 6, z, length: 18 })),
+    cover: new Uint8Array(width * depth),
+    coverDirX: new Float32Array(width * depth),
+    coverDirZ: new Float32Array(width * depth),
+  };
+  computeCover(map, fences);
+  return map;
 }
