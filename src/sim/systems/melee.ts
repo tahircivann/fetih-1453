@@ -33,6 +33,7 @@ const LEASH = 18;
  * 2) strike(): darbe menzilindeki asker vurur. Koşarak gelen askerin ilk darbesi hücum bonusu alır.
  */
 export class MeleeSystem {
+  commandMul: (s: Squad, target: Squad, flank: boolean) => number = () => 1;
   /** Takım çifti başına son hücum duyurusu (günlüğü boğmamak için). */
   private lastChargeEvent = new Map<number, number>();
   private grid: SpatialGrid;
@@ -112,6 +113,7 @@ export class MeleeSystem {
         if (s.moraleState === 'sarsilmis') skill *= 0.75;
         let damage = m.damage * ARMOR_TABLE.kesici[target.type.armor];
         const angle = attackAngle(target, world.posX[e] - world.posX[v], world.posZ[e] - world.posZ[v]);
+        damage *= this.commandMul(s,target,angle.flank);
         if (angle.flank && target.type.shield) damage *= 1.12;
         let morale = HIT_MORALE * (angle.rear ? 1.3 : 1);
         if (world.charged[e]) {

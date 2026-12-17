@@ -82,6 +82,7 @@ export function squadDistance(world: World, a: Squad, b: Squad): number {
  * Tüm zar atışları simülasyonun tohumlu RNG'siyle → deterministik.
  */
 export class CombatSystem {
+  commandMul: (s: Squad, target: Squad, flank: boolean) => number = () => 1;
   losSkip = (wall: number): number => wall >= 0 ? 3 : 0;
   sees: (side: number, target: Squad) => boolean = () => true;
   abandon: (s: Squad, x: number, z: number) => void = () => {};
@@ -226,7 +227,7 @@ export class CombatSystem {
     const shielded = !angle.flank && t.damageType === 'mermi' && target.type.shield && isMeleeUnit(target.type);
     const shield = shielded ? SHIELD_VS_BULLET[target.type.armor === 'agir' ? 'agir' : 'hafif'] : { damage: 1, suppression: 1 };
     const charging = t.damageType === 'delici' && isMeleeUnit(target.type) && target.moving && target.currentTarget >= 0 && !isFleeing(target);
-    let damage = t.damage * shotArmorMul(t.damageType, target.type.armor, isMeleeUnit(target.type)) * resist.damage * pavise * shield.damage * this.damageMul(s.faction, s.type.id);
+    let damage = t.damage * shotArmorMul(t.damageType, target.type.armor, isMeleeUnit(target.type)) * resist.damage * pavise * shield.damage * this.commandMul(s,target,angle.flank) * this.damageMul(s.faction, s.type.id);
     if (cover === Cover.Agir) damage *= HEAVY_COVER_DAMAGE;
     else if (cover === Cover.Hafif) damage *= LIGHT_COVER_DAMAGE;
     if (angle.flank && target.type.shield && t.damageType === 'delici') damage *= 1.12;

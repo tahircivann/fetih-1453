@@ -7,7 +7,7 @@ import { Room, type RoomConn, type RoomSnapshot } from './room';
  * İlk el sıkışma için PeerJS'in herkese açık eşleştirme servisi kullanılır; oyun verisi doğrudan iki tarayıcı
  * arasında gider.
  */
-const ID_PREFIX = 'fetih1453-v11-';
+const ID_PREFIX = 'fetih1453-v12-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPRSTUVYZ23456789'; // karışan harfler (I, O, 0, 1) yok
 const SNAPSHOT_KEY = (code: string) => `fetih.room.${code}`;
 

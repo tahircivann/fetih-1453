@@ -1,6 +1,6 @@
 import { isLowWall } from '../sim/map';
 import { supplyCuts, supplyLinks } from '../sim/supply';
-import { leaders, costs, abilities } from '../sim/commanders';
+import { leaders, cost, abilities } from '../sim/commanders';
 import type { Command } from '../sim/commands';
 import { isMeleeUnit, isSiegeUnit, popCost, type UnitTypeId } from '../sim/content/units';
 import { isReachable, nearestWalkable } from '../sim/nav/flowfield';
@@ -116,7 +116,7 @@ export class SimpleAi {
     }
     const skills = leaders[faction][c.leader].skills;
     const next = !c.unlocked.has(skills[6]) && c.points >= 2 ? 6 : skills.findIndex(key => !c.unlocked.has(key));
-    if (next >= 0 && c.points >= costs[next]) {
+    if (next >= 0 && c.points >= cost(skills[next],next)) {
       this.issue({kind:'commander', faction, leader:c.leader, slot:next});
     }
     skills.forEach((key, slot) => {

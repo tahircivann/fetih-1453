@@ -121,10 +121,12 @@ export class Simulation {
       res.barut += loot.barut;
       events.push({ kind: 'Yagma', tick, faction: killer, ...loot });
     };
-    this.combat.damageMul = (faction, unitTypeId) => this.tech.damageMul(faction, unitTypeId as UnitTypeId) * (this.commanders[faction].unlocked.has('marksmen') ? 1.07 : 1) * (this.commanders[faction].active('volley', this.tick) ? 1.18 : 1);
-    this.economy.buildMul = (faction) => this.tech.buildSpeedMul(faction) * (this.commanders[faction].unlocked.has('train') ? 1.1 : 1) * (this.commanders[faction].active('arsenal', this.tick) ? 1.35 : 1);
-    this.siege.rangeBonus = (faction) => this.tech.siegeRangeBonus(faction);
-    this.siege.splashMul = (faction) => this.tech.siegeSplashMul(faction) * (this.commanders[faction].unlocked.has('gunnery') ? 1.08 : 1) * (this.commanders[faction].active('bombard', this.tick) ? 1.2 : 1);
+    this.combat.commandMul = (a,b,f) => this.commanders[a.faction].combatFactor(this,b,f,false);
+    this.melee.commandMul = (a,b,f) => this.commanders[a.faction].combatFactor(this,b,f,true);
+    this.combat.damageMul = (faction, unitTypeId) => this.tech.damageMul(faction, unitTypeId as UnitTypeId) * (this.commanders[faction].active('volley', this.tick) ? 1.18 : 1);
+    this.economy.buildMul = (faction) => this.tech.buildSpeedMul(faction) * (this.commanders[faction].active('arsenal', this.tick) ? 1.35 : 1);
+    this.siege.rangeBonus = (faction) => this.tech.siegeRangeBonus(faction) + (this.commanders[faction].unlocked.has('engineers') ? 3 : 0) + (this.commanders[faction].active('navy',this.tick) ? 6 : 0);
+    this.siege.splashMul = (faction) => this.tech.siegeSplashMul(faction) * (this.commanders[faction].active('barrage',this.tick)?1.25:1) * (this.commanders[faction].active('fire',this.tick)?1.2:1) * (this.commanders[faction].unlocked.has('gunnery') ? 1.08 : 1) * (this.commanders[faction].active('bombard', this.tick) ? 1.2 : 1);
   }
 
   /** Sur sisteminin takım hareketleri için kullandığı emirler. */
@@ -153,7 +155,7 @@ export class Simulation {
   }
 
   /** Üretilen takım üssün önünde doğar ve biraz ileri yürür. */
-  private spawnProduced = (faction: number, typeId: UnitTypeId, type: UnitType): Squad => {
+  spawnProduced = (faction: number, typeId: UnitTypeId, type: UnitType): Squad => {
     const base = this.base(faction);
     const dirZ = faction === 0 ? 1 : -1;
     const count = this.squads.filter((s) => s.faction === faction).length;
@@ -252,6 +254,11 @@ export class Simulation {
       this.updateApproach(t);
       this.melee.acquire(w, this.squads, t);
       for (const s of this.squads) {
+        if(!s.type.siege && this.canCommand(s)){
+          const c=this.commanders[s.faction];
+          if(c.unlocked.has('march'))s.speedMul*=1.08;
+          if(c.active('assault',t))s.speedMul*=1.2;
+        }
         if (!s.type.siege && this.canCommand(s) && this.commanders[s.faction].active('advance', t)) s.speedMul *= 1.25;
       }
       this.movement.update(w, this.squads, this.flow, TICK_DT);
@@ -849,7 +856,7 @@ export class Simulation {
     const w = this.world;
     let h = 0x811c9dc5 ^ this.economy.popCap;
     for (const commander of this.commanders) {
-      const state = [commander.leader, commander.xp, commander.level, commander.points, [...commander.unlocked], [...commander.ready]];
+      const state = [commander.leader, commander.xp, commander.level, commander.points, [...commander.unlocked], [...commander.ready], commander.post, [...commander.until], [...commander.specialists]];
       for (const c of JSON.stringify(state)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
     }
     for (const c of JSON.stringify(this.balance)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
