@@ -143,6 +143,7 @@ import type { Squad } from './squad';
 
 export function specialType(key: Ability, base: UnitType): UnitType {
   const type: UnitType = { ...base, name: abilities[key][0] };
+  if (key === 'miners' || key === 'guards' || key === 'elite') type.uniform = key;
   if (key === 'great' && base.siege)
     type.siege = {
       ...base.siege,

@@ -22,6 +22,7 @@ const SINK_TICKS = 20 * 10;
 export class UnitRenderer {
   readonly group = new THREE.Group();
   private lod: SoldierLod;
+  private uniforms = new Map<string, SoldierModel>();
   private distant = new Map<UnitTypeId, SoldierModel>();
   private detailed = new Map<SoldierModel, SoldierModel>();
   private models = new Map<UnitTypeId, SoldierModel>();
@@ -115,6 +116,7 @@ export class UnitRenderer {
     for (const model of this.models.values()) model.mesh.count = 0;
     for (const model of this.upgradedModels.values()) model.mesh.count = 0;
     this.lod.update(view, w);
+    for (const model of this.uniforms.values()) model.mesh.count = 0;
     for (const model of this.distant.values()) model.mesh.count = 0;
     for (const model of this.detailed.values()) model.mesh.count = 0;
     let rings = 0;
@@ -131,7 +133,18 @@ export class UnitRenderer {
       const id = sq.type.id as UnitTypeId;
       const upgrade = this.upgraded[e] ? this.upgradedModels.get(id) : undefined;
       let model = upgrade ?? this.models.get(id)!;
-      if (view && view.height > 76) {
+      if (sq.type.uniform) {
+        const far = !!view && view.height > 76;
+        const near = !far && this.lod.active.has(e);
+        const key = sq.type.uniform + (far ? 'far' : near ? 'near' : 'mid') + (upgrade && !far ? '+' : '');
+        let special = this.uniforms.get(key);
+        if (!special) {
+          special = createSoldierModel(id, near ? DETAIL_LIMIT : w.capacity, !!upgrade && !far, near, far, sq.type.uniform);
+          this.uniforms.set(key, special);
+          this.group.add(special.mesh);
+        }
+        model = special;
+      } else if (view && view.height > 76) {
         let far = this.distant.get(id);
         if (!far) {
           far = createSoldierModel(id, w.capacity, false, false, true);
@@ -237,7 +250,7 @@ export class UnitRenderer {
         this.ring.setMatrixAt(rings++, this.local);
       }
     }
-    for (const model of [...this.models.values(), ...this.upgradedModels.values(), ...this.detailed.values(), ...this.distant.values()]) {
+    for (const model of [...this.models.values(), ...this.upgradedModels.values(), ...this.detailed.values(), ...this.distant.values(), ...this.uniforms.values()]) {
       model.mesh.visible = model.mesh.count > 0;
       if (!model.mesh.visible) continue;
       const matrices = model.mesh.instanceMatrix;

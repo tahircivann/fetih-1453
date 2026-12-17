@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { UnitTypeId } from '../sim/content/units';
+import type { UnitTypeId, UnitType } from '../sim/content/units';
 
 /**
  * Düşük poligonlu asker modelleri. Her birim türü tek bir birleşik geometridir; köşe renkleri
@@ -164,7 +164,7 @@ function tailored(part: Part, x: number, rings: Section[], colors: string[], n =
 }
 
 // Yakın plan için kıyafet işlemeleri ve yüz hatları. Tüm parçalar aynı ağda birleşir.
-function portraitDetails(id: UnitTypeId, look: Look): Geo[] {
+function portraitDetails(id: UnitTypeId, look: Look, compact: boolean): Geo[] {
   const B = Part.Body, H = Part.Head;
   const ottoman = ['azap','okcu','sahi','sakaloz','yeniceri','tufekci'].includes(id);
   const felt = id === 'yeniceri' || id === 'tufekci';
@@ -188,12 +188,12 @@ function portraitDetails(id: UnitTypeId, look: Look): Geo[] {
   }
   type XYZ = [number, number, number];
   function oval(part: Part, color: string, center: XYZ, size: XYZ, tilt = 0, yaw = 0) {
-    parts.push(finish(new THREE.SphereGeometry(1, 7, 5).scale(...size)
+    parts.push(finish(new THREE.SphereGeometry(1, compact ? 6 : 7, compact ? 4 : 5).scale(...size)
       .rotateZ(tilt).rotateY(yaw).translate(...center), color, part));
   }
   function cord(part: Part, color: string, radius: number, points: XYZ[], steps = 5) {
     const path = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
-    parts.push(finish(new THREE.TubeGeometry(path, steps, radius, 5), color, part));
+    parts.push(finish(new THREE.TubeGeometry(path, steps, radius, compact ? 4 : 5), color, part));
   }
   parts.push(
     tailored(H,0,[[1.515,.03,.046,.069],[1.535,.067,.088,.044],[1.566,.093,.113,.029],
@@ -240,7 +240,7 @@ function portraitDetails(id: UnitTypeId, look: Look): Geo[] {
   return parts;
 }
 
-function dressedSoldier(id: UnitTypeId, detail: boolean, look: Look): Geo[] {
+function dressedSoldier(id: UnitTypeId, detail: boolean, look: Look, compact = false): Geo[] {
   const felt = id === 'yeniceri' || id === 'tufekci';
   const hem = look.skirtBottom ?? (look.skirt ? .6 : .69);
   const sleeve = look.sleeves ?? look.coat;
@@ -253,7 +253,7 @@ function dressedSoldier(id: UnitTypeId, detail: boolean, look: Look): Geo[] {
     box(.105,.078,.025,0,.965,.195,braid,body),
     box(.048,.044,.014,0,.965,.212,'#217878',body),
     cyl(.087,.096,.105,0,1.51,0,SKIN,head,6),
-    ...(detail ? portraitDetails(id, look) : [tailored(head,0,[[1.518,.045,.055,.067],[1.553,.085,.103,.035],
+    ...(detail ? portraitDetails(id, look, compact) : [tailored(head,0,[[1.518,.045,.055,.067],[1.553,.085,.103,.035],
       [1.617,.115,.128,.019],[1.66,.116,.127,.013],[1.739,.124,.134,.009]],
       ['#a36b4e',SKIN,'#daa279','#e4b389'],12)]),
     ...(felt ? [tailored(head,0,[[1.708,.15,.15],[1.737,.16,.16],[1.77,.154,.154],[2.065,.145,.12,-.063],
@@ -660,9 +660,247 @@ export interface SoldierModel {
 }
 
 /** Birim türünün asker modelini, `capacity` örnek kapasiteli InstancedMesh olarak kur. */
-function distantSoldier(id:UnitTypeId) {
+type Uniform = NonNullable<UnitType['uniform']>;
+
+function specialSoldier(id: UnitTypeId, uniform: Uniform, detail: boolean, upgraded: boolean, far: boolean): ModelSpec {
+  const H = Part.Head,
+    B = Part.Body,
+    L = Part.ArmL,
+    R = Part.ArmR;
+  const gold = '#efc361',
+    crimson = '#971c31',
+    plum = '#562363',
+    indigo = '#173150',
+    leather = '#693c25';
+  const look: Look =
+    uniform === 'miners'
+      ? { coat: '#82402b', legs: '#443631', sleeves: '#d8ba88', skirtBottom: 0.64, sash: '#c18c51' }
+      : uniform === 'guards'
+        ? {
+            coat: plum,
+            armor: '#778496',
+            sleeves: '#432052',
+            legs: '#302138',
+            skirt: plum,
+            skirtBottom: 0.52,
+            sash: gold,
+          }
+        : { coat: indigo, legs: '#263648', skirt: crimson, skirtBottom: 0.42, sleeves: crimson, sash: gold };
+  const parts = far ? distantSoldier(id, look.coat, true) : dressedSoldier(id, detail, look, true);
+  const add = (...g: Geo[]) => parts.push(...g);
+  if (uniform === 'miners') {
+    // Leather apron, wrapped cap and a timber-handled pick.
+    add(
+      box(0.285, 0.51, 0.035, 0, 0.817, 0.22, leather, B, 0.14),
+      cyl(0.112, 0.177, 0.16, 0, 1.8, 0, crimson, H, 8),
+      cyl(0.18, 0.17, 0.082, 0, 1.76, 0, '#e1cba5', H, 8),
+      box(0.32, 0.33, 0.2, 0, 1.262, -0.242, leather, B),
+      inHand(new THREE.CylinderGeometry(0.023, 0.026, 1.06, 6).translate(0, 0.15, 0), 0.78, 1, R, WOOD),
+      inHand(new THREE.BoxGeometry(0.091, 0.09, 0.19).translate(0, 0.625, 0).rotateY(1.15), 0.78, 1, R, IRON),
+      inHand(
+        new THREE.ConeGeometry(0.062, 0.295, 5).rotateX(1.82).translate(0, 0.59, 0.22).rotateY(1.15),
+        0.78,
+        1,
+        R,
+        STEEL,
+      ),
+    );
+    if (!far) {
+      add(
+        inHand(new THREE.BoxGeometry(0.09, 0.041, 0.19).translate(0, 0.627, -0.169).rotateY(1.15), 0.78, 1, R, STEEL),
+        box(0.32, 0.104, 0.23, 0, 1.37, -0.25, '#996240', B),
+        tailored(
+          H,
+          0,
+          [
+            [1.754, 0.18, 0.18],
+            [1.787, 0.184, 0.185],
+            [1.82, 0.149, 0.154],
+          ],
+          ['#b89468', '#f3dfb9'],
+          12,
+        ),
+      );
+      // Small caged lantern hangs from the left hand.
+      add(
+        cyl(0.067, 0.067, 0.14, -0.32, 0.68, 0.05, '#ffb445', L, 6),
+        cone(0.098, 0.082, -0.32, 0.784, 0.05, IRON, L),
+        cyl(0.09, 0.09, 0.035, -0.32, 0.599, 0.05, IRON, L, 6),
+        box(0.018, 0.09, 0.018, -0.32, 0.834, 0.05, IRON, L),
+      );
+      for (const s of [-1, 1]) {
+        add(
+          box(0.043, 0.393, 0.028, 0.144 * s, 1.265, 0.155, leather, B),
+          box(0.043, 0.34, 0.023, s * 0.104, 1.26, -0.37, DARK_WOOD, B),
+        );
+        if (detail)
+          for (const d of [-1, 1]) add(box(0.012, 0.16, 0.012, -0.32 + s * 0.049, 0.68, 0.05 + d * 0.045, IRON, L));
+      }
+      if (detail) {
+        add(
+          box(0.195, 0.126, 0.04, 0, 0.807, 0.259, '#48291d', B, 0.14),
+          box(0.05, 0.037, 0.014, 0, 0.824, 0.284, GOLD, B),
+        );
+        for (let j = 0; j < 3; j++)
+          add(
+            finish(new THREE.TorusGeometry(0.106, 0.022, 5, 14).translate(0, 1.198, -0.399 - j * 0.03), '#bc905a', B),
+          );
+      }
+    }
+  } else if (uniform === 'guards') {
+    add(
+      ...(far
+        ? [inHand(new THREE.BoxGeometry(0.044, 2.1, 0.044).translate(0, 0.59, 0), 0.75, 1, R, WOOD)]
+        : spear(2.26)),
+      disk(0.317, 0.066, -0.384, 1.024, 0.216, gold, L, 1, 1.46),
+      disk(0.294, 0.058, -0.384, 1.024, 0.23, plum, L, 1, 1.46),
+      box(0.047, 0.683, 0.016, -0.384, 1.024, 0.264, gold, L),
+      box(0.402, 0.048, 0.016, -0.384, 1.115, 0.264, gold, L),
+      tailored(
+        H,
+        0,
+        [
+          [1.735, 0.164, 0.166],
+          [1.81, 0.15, 0.147],
+          [1.915, 0.038, 0.045],
+          [1.93, 0, 0],
+        ],
+        ['#657181', STEEL, gold],
+        detail ? 16 : 7,
+      ),
+      tailored(
+        H,
+        0,
+        [
+          [1.88, 0.043, 0.039],
+          [2.02, 0.072, 0.126, -0.048],
+          [2.103, 0, 0, -0.204],
+        ],
+        [crimson, '#c63542'],
+        6,
+      ),
+    );
+    if (!far) {
+      add(
+        box(0.027, 0.155, 0.029, 0, 1.67, 0.164, gold, H),
+        tailored(
+          B,
+          0,
+          [
+            [0.423, 0.377, 0.067, -0.286],
+            [0.456, 0.376, 0.068, -0.286],
+            [1.39, 0.264, 0.07, -0.135],
+            [1.472, 0.155, 0.08, -0.088],
+          ],
+          [gold, plum, plum],
+          12,
+          true,
+        ),
+      );
+      if (detail) {
+        add(disk(0.075, 0.03, -0.384, 1.115, 0.282, gold, L), disk(0.049, 0.04, -0.384, 1.115, 0.29, crimson, L));
+        for (const s of [-1, 1])
+          for (const y of [0.887, 1.24]) {
+            const x = -0.384 + s * 0.123;
+            add(finish(new THREE.OctahedronGeometry(0.046).scale(0.85, 1.4, 0.28).translate(x, y, 0.267), gold, L));
+          }
+        for (let j = 0; j < 16; j++) {
+          const a = (j * Math.PI) / 8;
+          add(
+            finish(
+              new THREE.OctahedronGeometry(0.016).translate(
+                -0.384 + 0.268 * Math.sin(a),
+                1.024 + 0.39 * Math.cos(a),
+                0.263,
+              ),
+              gold,
+              L,
+            ),
+          );
+        }
+      }
+    }
+  } else {
+    // Gilded buckler and a curved, tapered kilij.
+    add(
+      disk(0.218, 0.044, -0.36, 1.025, 0.183, gold, L),
+      disk(0.192, 0.04, -0.36, 1.025, 0.196, indigo, L),
+      box(0.183, 0.033, 0.04, 0.32, 0.858, 0.139, gold, R),
+      tailored(
+        H,
+        0,
+        [
+          [1.906, 0.013, 0.014, 0.156],
+          [2.11, 0.042, 0.022, 0.097],
+          [2.238, 0.034, 0.02, 0.018],
+          [2.29, 0, 0, -0.065],
+        ],
+        [gold, crimson, crimson],
+        6,
+      ),
+    );
+    const blade = tailored(
+      R,
+      0,
+      [
+        [0, 0.014, 0.025],
+        [0.43, 0.014, 0.026],
+        [0.67, 0.012, 0.041, -0.027],
+        [0.81, 0.009, 0.032, -0.065],
+        [0.912, 0, 0, -0.132],
+      ],
+      [STEEL, BRIGHT_STEEL, BRIGHT_STEEL, STEEL],
+      4,
+    );
+    blade.rotateX(1.94).rotateY(0.31).translate(0.32, 0.855, 0.14);
+    add(blade);
+    if (!far) {
+      add(
+        disk(0.082, 0.045, -0.36, 1.025, 0.219, gold, L),
+        box(0.028, 0.073, 0.191, 0.32, 0.891, 0.021, leather, R, 0.37),
+      );
+      if (detail) {
+        add(sphere(0.052, -0.36, 1.025, 0.248, STEEL, L), box(0.02, 0.308, 0.018, 0, 1.194, 0.189, gold, B));
+        for (let i = 0; i < 12; i++) {
+          const a = (i * Math.PI) / 6;
+          add(
+            finish(
+              new THREE.OctahedronGeometry(0.029)
+                .scale(0.52, 1.48, 0.42)
+                .rotateZ(-a)
+                .translate(-0.36 + 0.137 * Math.sin(a), 1.025 + 0.137 * Math.cos(a), 0.222),
+              gold,
+              L,
+            ),
+          );
+        }
+      }
+    }
+  }
+  if (uniform !== 'miners' && !far) {
+    for (const s of [-1, 1]) {
+      add(
+        tailored(
+          s < 0 ? L : R,
+          s * 0.302,
+          [
+            [1.314, 0.111, 0.14],
+            [1.34, 0.112, 0.14],
+            [1.428, 0.109, 0.13],
+            [1.476, 0.076, 0.085],
+            [1.498, 0, 0],
+          ],
+          [gold, upgraded ? BRIGHT_STEEL : IRON, STEEL, gold],
+          detail ? 12 : 6,
+        ),
+      );
+    }
+  }
+  return { parts, aims: false, carryR: 0, carryL: 0 };
+}
+function distantSoldier(id:UnitTypeId, color?:string, custom=false) {
   const ottoman = ['azap','yeniceri','okcu','tufekci','sahi','sakaloz'].includes(id);
-  const coat = ottoman ? '#a93727' : '#634588';
+  const coat = color ?? (ottoman ? '#a93727' : '#634588');
   const parts = [
     cyl(.24,.29,.88,0,1.03,0,coat,Part.Body,6),
     cyl(.28,.28,.09,0,1.03,0,GOLD,Part.Body,6),
@@ -673,6 +911,7 @@ function distantSoldier(id:UnitTypeId) {
     parts.push(box(.19,.85,.23,sign*.13,.47,0,'#40322c',sign<0?Part.LegL:Part.LegR));
     parts.push(box(.15,.62,.18,sign*.3,1.17,0,coat,sign<0?Part.ArmL:Part.ArmR));
   }
+  if(custom) return parts;
   if(['milis','azap','skutatos','yeniceri'].includes(id)) {
     parts.push(inHand(new THREE.CylinderGeometry(.31,.31,.09,8),Math.PI/2,-1,Part.ArmL,IRON));
     parts.push(inHand(new THREE.BoxGeometry(.06,2.35,.06),.25,1,Part.ArmR,'#704626'));
@@ -681,9 +920,9 @@ function distantSoldier(id:UnitTypeId) {
   return parts;
 }
 
-export function createSoldierModel(id: UnitTypeId, capacity: number, upgraded = false, detail = false, far = false): SoldierModel {
-  const s = spec(id, upgraded, detail);
-  if (far) {
+export function createSoldierModel(id: UnitTypeId, capacity: number, upgraded = false, detail = false, far = false, uniform?: Uniform): SoldierModel {
+  const s = uniform ? specialSoldier(id, uniform, detail, upgraded, far) : spec(id, upgraded, detail);
+  if (far && !uniform) {
     for(const part of s.parts) part.dispose();
     s.parts = distantSoldier(id);
   }

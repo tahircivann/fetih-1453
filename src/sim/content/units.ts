@@ -6,6 +6,7 @@ export type DamageType = 'delici' | 'mermi' | 'kesici';
 export type ProjectileKind = 'ok' | 'kursun' | 'civata' | 'gulle' | 'tas';
 
 export interface UnitType {
+  uniform?: 'miners' | 'guards' | 'elite';
   id: string;
   name: string;
   faction: Faction;

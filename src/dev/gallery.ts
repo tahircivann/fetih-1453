@@ -71,7 +71,7 @@ function reset() {
   controls.target.set(0, targetY, 0);
   camera.position
     .copy(controls.target)
-    .addScaledVector(new T.Vector3(soldier ? 0.32 : 0.8, soldier ? 0.16 : 0.39, 1).normalize(), distance);
+    .addScaledVector(new T.Vector3(soldier ? -0.37 : 0.8, soldier ? 0.16 : 0.39, 1).normalize(), distance);
   controls.update();
 }
 function resize() {
@@ -107,7 +107,7 @@ function show() {
     targetY = size.y * 0.5;
     radius = Math.max(size.x, size.y, size.z) * 0.58;
   } else {
-    soldier = createSoldierModel(id, 1, false, true);
+    soldier = createSoldierModel(id, 1, false, true, false, t.uniform);
     soldier.mesh.count = 1;
     soldier.mesh.setMatrixAt(0, new T.Matrix4());
     current = soldier.mesh;
@@ -145,7 +145,7 @@ function show() {
       .map(([k, v]) => `<div>${k}<strong>${v.toLocaleString('tr')}</strong></div>`)
       .join('')}</div>${
       info
-        ? `<p>${key === 'great' ? 'Temel birlik' : 'Ortak model'} · ${UNIT_TYPES[id].name}</p><button data-base>Temel birimi gör</button>`
+        ? `<p>${key === 'great' || t.uniform ? 'Temel birlik' : 'Ortak model'} · ${UNIT_TYPES[id].name}</p><button data-base>Temel birimi gör</button>`
         : `<p>Bu modeli kullanan özel birlikler</p>${
             entries
               .filter((e) => e.id === id && e.info)
