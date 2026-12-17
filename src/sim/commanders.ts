@@ -97,7 +97,7 @@ export const leaders: Leader[][] = [
     { name: 'Loukas Notaras', role: 'İkmal', skills: ['trade', 'food', 'port', 'depot', 'fire', 'relief', 'arsenal'] },
   ],
 ];
-const calls: Partial<Record<Ability, UnitTypeId>> = {
+export const calls: Partial<Record<Ability, UnitTypeId>> = {
   miners: 'azap',
   reinforce: 'yeniceri',
   great: 'sahi',
@@ -140,6 +140,22 @@ import { HQ_MAX_HP } from './systems/headquarters';
 import { popCost, type UnitType } from './content/units';
 import { isLowWall, isHouse } from './map';
 import type { Squad } from './squad';
+
+export function specialType(key: Ability, base: UnitType): UnitType {
+  const type: UnitType = { ...base, name: abilities[key][0] };
+  if (key === 'great' && base.siege)
+    type.siege = {
+      ...base.siege,
+      wallDamage: base.siege.wallDamage * 1.35,
+      splashDamage: base.siege.splashDamage * 1.15,
+    };
+  if (key === 'guards' || key === 'port') type.hp = Math.round(base.hp * (key === 'guards' ? 1.2 : 1.15));
+  if (key === 'scouts' || key === 'port') type.capture = (base.capture ?? 1) * 1.25;
+  if (key === 'scouts' || key === 'marine') type.speed = (base.speed ?? 1) * (key === 'marine' ? 1.15 : 1.25);
+  if (key === 'genoa') type.damage *= 1.1;
+  if (key === 'elite' || key === 'heavy') type.melee = { ...base.melee, damage: base.melee.damage * 1.2 };
+  return type;
+}
 
 export class Commander {
   until = new Map<Ability, number>();
@@ -288,18 +304,7 @@ export class Commander {
     if (id) {
       const base = sim.unitTypes[id];
       if (sim.economy.population(sim.world, sim.squads, faction) + popCost(base) > sim.economy.popCap) return;
-      const type: UnitType = { ...base, name: abilities[key][0] };
-      if (key === 'great' && base.siege)
-        type.siege = {
-          ...base.siege,
-          wallDamage: base.siege.wallDamage * 1.35,
-          splashDamage: base.siege.splashDamage * 1.15,
-        };
-      if (key === 'guards' || key === 'port') type.hp = Math.round(base.hp * (key === 'guards' ? 1.2 : 1.15));
-      if (key === 'scouts' || key === 'port') type.capture = (base.capture ?? 1) * 1.25;
-      if (key === 'scouts' || key === 'marine') type.speed = (base.speed ?? 1) * (key === 'marine' ? 1.15 : 1.25);
-      if (key === 'genoa') type.damage *= 1.1;
-      if (key === 'elite' || key === 'heavy') type.melee = { ...base.melee, damage: base.melee.damage * 1.2 };
+      const type = specialType(key, base);
       const squad = sim.spawnProduced(faction, id, type);
       if (key === 'miners' || key === 'builders') this.specialists.set(squad.id, key);
       used = true;

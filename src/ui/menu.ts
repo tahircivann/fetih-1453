@@ -155,6 +155,7 @@ export class Menu {
         <button data-go="settings">${ICONS.ayar} Ayarlar</button>
         <button data-go="controls">Kontroller</button>
         <button data-act="duel">Geliştirici: birim düellosu</button>
+        <button data-act="gallery">Geliştirici: 3D birlik vitrini</button>
       </nav>
       ${legend}
       <p class="mfoot mver muted">${versionText()}</p>`;
@@ -404,6 +405,9 @@ export class Menu {
         return this.actions.onStart({ popCap: this.popCap, faction: this.faction, difficulty: this.difficulty, map: this.mapId });
       case 'watch':
         return this.actions.onStart({ faction: 0, difficulty: 'normal', watch: true });
+      case 'gallery':
+        location.href = './birimler.html';
+        return;
       case 'duel':
         location.href = `${location.pathname}?duello`;
         return;

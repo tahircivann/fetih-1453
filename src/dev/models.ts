@@ -55,8 +55,7 @@ scene.add(fx.group);
 const gunKind = new URLSearchParams(location.search).get('gun');
 let gun: { root: THREE.Group; barrel: THREE.Object3D } | null = null;
 if (gunKind) {
-  const sr = new SiegeRenderer({} as never, {} as never, {} as never) as unknown as { makeGun(k: string): typeof gun };
-  gun = sr.makeGun(gunKind)!;
+  gun = SiegeRenderer.makeGun(gunKind)!;
   scene.add(gun.root);
   for (const m of models) {
     m.mesh.visible = false;

@@ -350,7 +350,7 @@ export class SiegeRenderer {
    * Şakaloz: uzun ince, eskitilmiş tunç namlu; iki büyük parmaklı tekerlekli hafif kundak ve yere değen kuyruk.
    * Namlu ağzında ve kuyrukta kabarık bilezikler, kulplar (yunus) ve yan muylular.
    */
-  private makeSakaloz(root: THREE.Group, wood: THREE.MeshStandardMaterial) {
+  private static makeSakaloz(root: THREE.Group, wood: THREE.MeshStandardMaterial) {
     const bronze = new THREE.MeshStandardMaterial({ color: '#7d6a3c', metalness: 0.55, roughness: 0.55 });
     const patina = new THREE.MeshStandardMaterial({ color: '#56664a', metalness: 0.3, roughness: 0.7 });
     const iron = new THREE.MeshStandardMaterial({ color: '#3a3836', metalness: 0.5, roughness: 0.6 });
@@ -419,7 +419,7 @@ export class SiegeRenderer {
     return { root, barrel, kind: 'sakaloz' };
   }
 
-  private makeGun(kind: string) {
+  static makeGun(kind: string) {
     const root = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: '#5a3d22', roughness: 0.9 });
     if (kind === 'sakaloz') return this.makeSakaloz(root, wood);
@@ -458,7 +458,7 @@ export class SiegeRenderer {
    * kısa ucunda menteşeli taş sandığı, uzun ucunda ipli sapan. Arkada çarklı vinç, yanda taş yığını,
    * dikme başında mor Bizans flaması. Kol, sandık ve sapan userData ile güncellemede oynatılır.
    */
-  private makeManganon(root: THREE.Group, wood: THREE.MeshStandardMaterial) {
+  private static makeManganon(root: THREE.Group, wood: THREE.MeshStandardMaterial) {
     const dark = new THREE.MeshStandardMaterial({ color: '#4a3119', roughness: 0.95 });
     const iron = new THREE.MeshStandardMaterial({ color: '#3b3a38', metalness: 0.55, roughness: 0.55 });
     const rope = new THREE.MeshStandardMaterial({ color: '#b39a6a', roughness: 1 });
@@ -618,12 +618,12 @@ export class SiegeRenderer {
     mergeByMaterial(crate, crate);
     root.traverse((o) => (o.castShadow = true));
     arm.rotation.x = MANGANON_REST;
-    this.hangLevel(arm);
+    SiegeRenderer.hangLevel(arm);
     return { root, barrel: arm, kind: 'manganon' };
   }
 
   /** Sandık ve sapan kol dönerken dünyaya göre dik sarkar. */
-  private hangLevel(arm: THREE.Object3D) {
+  private static hangLevel(arm: THREE.Object3D) {
     for (const h of arm.userData.hang as THREE.Object3D[]) h.rotation.x = -arm.rotation.x;
   }
 
@@ -637,7 +637,7 @@ export class SiegeRenderer {
       if (!isSiegeUnit(s.type)) continue;
       let gun = this.guns.get(s.id);
       if (!gun) {
-        gun = this.makeGun(s.type.id);
+        gun = SiegeRenderer.makeGun(s.type.id);
         gun.root.rotation.y = Math.atan2(s.faceX, s.faceZ);
         this.guns.set(s.id, gun);
         this.group.add(gun.root);
@@ -709,7 +709,7 @@ export class SiegeRenderer {
           a = MANGANON_FIRE - swing * (t * t * (3 - 2 * t));
         }
         gun.barrel.rotation.x = passage ? MANGANON_REST : a;
-        this.hangLevel(gun.barrel);
+        SiegeRenderer.hangLevel(gun.barrel);
         // Taş, atıştan sonra sapanda yok; kol kurulunca yeniden konur
         (gun.barrel.userData.shot as THREE.Object3D).visible = !(since >= 7 && since < 55);
       }

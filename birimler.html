@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Fetih 1453 · Birlik vitrini</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #f5e7cc;
+        background: #1d1915;
+        font:
+          14px/1.45 system-ui,
+          sans-serif;
+      }
+      main {
+        height: 100dvh;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 355px;
+      }
+      #stage {
+        position: relative;
+        min-height: 0;
+        background: radial-gradient(ellipse at 50% 45%, #655b4b, #242528 75%);
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+      }
+      header,
+      footer {
+        position: absolute;
+        left: 0;
+        right: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 15px;
+        pointer-events: none;
+      }
+      header {
+        top: 0;
+        background: linear-gradient(#12110fc9, transparent);
+      }
+      footer {
+        bottom: 0;
+        justify-content: center;
+      }
+      button,
+      a,
+      select {
+        pointer-events: auto;
+        font: inherit;
+        color: inherit;
+        background: #30261eee;
+        border: 1px solid #85653e;
+        padding: 9px 12px;
+        border-radius: 5px;
+        text-decoration: none;
+        cursor: pointer;
+        min-width: 0;
+      }
+      button:hover,
+      a:hover,
+      button[aria-pressed='true'] {
+        background: #765232;
+        border-color: #efc578;
+      }
+      aside {
+        padding: 24px;
+        overflow: auto;
+        background: linear-gradient(145deg, #362b20, #181512);
+        border-left: 1px solid #816441;
+      }
+      small,
+      b {
+        color: #e1b467;
+        letter-spacing: 1.6px;
+        font-size: 11px;
+        font-weight: bold;
+      }
+      h1 {
+        font:
+          bold 28px Georgia,
+          serif;
+        margin: 10px 0;
+      }
+      nav {
+        display: flex;
+        gap: 6px;
+        margin: 12px 0 22px;
+      }
+      select {
+        flex: 1;
+      }
+      #stats {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1px;
+        background: #645239;
+        margin: 16px 0;
+      }
+      #stats div {
+        padding: 10px;
+        background: #271f18;
+        color: #cab899;
+        font-size: 12px;
+      }
+      strong {
+        display: block;
+        font: bold 20px Georgia;
+        color: #fff4d8;
+        margin-top: 3px;
+      }
+      p {
+        color: #d7c7ae;
+      }
+      #tag {
+        color: #f4c679;
+      }
+      #count {
+        font-size: 12px;
+      }
+      @media (max-width: 740px) and (orientation: portrait) {
+        main {
+          grid-template-columns: 1fr;
+          grid-template-rows: 49dvh auto;
+        }
+        aside {
+          padding: 14px 18px;
+          border: 0;
+          border-top: 1px solid #816441;
+        }
+        nav {
+          margin: 7px 0;
+        }
+        h1 {
+          font-size: 23px;
+          margin: 5px 0;
+        }
+        header,
+        footer {
+          padding: 7px;
+        }
+        button,
+        a {
+          padding: 7px 9px;
+        }
+        #stats {
+          grid-template-columns: repeat(3, 1fr);
+        }
+      }
+      @media (max-height: 520px) and (orientation: landscape) {
+        main {
+          grid-template-columns: 1fr 285px;
+        }
+        aside {
+          padding: 12px;
+        }
+        header,
+        footer {
+          padding: 5px;
+        }
+        button,
+        a {
+          padding: 5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section id="stage" aria-label="Üç boyutlu birlik modeli">
+        <header><a href="./">‹ Ana menü</a><span id="count"></span></header>
+        <footer>
+          <button id="spin" aria-pressed="false">Döndür</button><button id="pose">Yürü</button
+          ><button id="reset">Sıfırla</button>
+        </footer>
+      </section>
+      <aside>
+        <small>FETİH 1453 &nbsp; / &nbsp; BİRLİK VİTRİNİ</small>
+        <nav>
+          <button id="prev" aria-label="Önceki birlik">‹</button
+          ><select id="unit" aria-label="Birlik seç"></select
+          ><button id="next" aria-label="Sonraki birlik">›</button>
+        </nav>
+        <article aria-live="polite"></article>
+        <p>Modeli çevirmek için sürükle. Yaklaşmak için fare tekerleğini veya iki parmağını kullan.</p>
+        <a href="./?duello">Birim düellosuna git ›</a>
+      </aside>
+    </main>
+    <script type="module" src="/src/dev/gallery.ts"></script>
+  </body>
+</html>

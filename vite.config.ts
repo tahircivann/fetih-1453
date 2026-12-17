@@ -23,6 +23,7 @@ const date = git('log -1 --format=%cI') || new Date().toISOString();
 export default defineConfig({
   base: '/fetih-1453/',
   server: { port: 5173 },
+  build: { rollupOptions: { input: ['index.html', 'birimler.html'] } },
   define: {
     __APP_VERSION__: JSON.stringify(version),
     __GIT_HASH__: JSON.stringify(dirty ? `${hash}+` : hash),
