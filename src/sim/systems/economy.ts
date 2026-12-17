@@ -13,6 +13,10 @@ import { DEFAULT_POP_CAP } from '../content/population';
  * İptal iadesi sınırı aşabilir (oyuncu iptal ederek kaynak kaybetmesin); gelir ve pazar sınırda durur.
  */
 export const RESOURCE_CAP: Cost = { asker: 1200, akce: 600, barut: 200 };
+export function storageLimits(scale: import('../content/rules').MatchRules['storage']): Cost {
+  const factor = scale || Infinity;
+  return { asker: RESOURCE_CAP.asker * factor, akce: RESOURCE_CAP.akce * factor, barut: RESOURCE_CAP.barut * factor };
+}
 const MAX_QUEUE = 5;
 /** Standart maçta iki merkez de aynı taban geliri sağlar. */
 export const BASE_INCOME: Cost[] = [
@@ -86,6 +90,15 @@ export interface FactionState {
  */
 export class EconomySystem {
   popCap = DEFAULT_POP_CAP;
+  resourceCap = storageLimits(1);
+
+  // İptal iadeleri sınırı aşabilir. Yeni gelir bu fazlayı silmemeli.
+  credit(side: number, good: keyof Cost, amount: number) {
+    const r = this.factions[side].resources;
+    const gain = Math.max(0, Math.min(amount, this.resourceCap[good] - r[good]));
+    r[good] += gain;
+    return gain;
+  }
   unitTypes: Record<UnitTypeId, UnitType> = UNIT_TYPES;
   /** Teknoloji üretim hızı çarpanı (simülasyon bağlar). */
   buildMul: (faction: number) => number = () => 1;
@@ -126,8 +139,8 @@ export class EconomySystem {
     const f = this.factions[faction];
     if (!f) return { reason: 'geçersiz taraf' };
     if (f.resources.akce < TRADE_LOT) return { reason: 'akçe yetersiz' };
-    if (f.resources[good] >= RESOURCE_CAP[good]) return { reason: 'depo dolu' };
-    const got = Math.min(this.tradeYield(faction, good), RESOURCE_CAP[good] - f.resources[good]);
+    if (f.resources[good] >= this.resourceCap[good]) return { reason: 'depo dolu' };
+    const got = Math.min(this.tradeYield(faction, good), this.resourceCap[good] - f.resources[good]);
     f.resources.akce -= TRADE_LOT;
     f.resources[good] += got;
     f.tradePrice[good] = Math.round(f.tradePrice[good] * TRADE_PRICE_STEP * 1000) / 1000;
@@ -245,7 +258,7 @@ export class EconomySystem {
       const got = world.stats.gathered[faction];
       for (const g of ['asker', 'akce', 'barut'] as const) {
         const before = f.resources[g];
-        f.resources[g] = Math.max(before, Math.min(RESOURCE_CAP[g], before + inc[g]));
+        f.resources[g] = Math.max(before, Math.min(this.resourceCap[g], before + inc[g]));
         got[g] += f.resources[g] - before;
       }
     }

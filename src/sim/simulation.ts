@@ -115,10 +115,8 @@ export class Simulation {
     this.combat.onKill = (deadFaction, tick, events) => {
       const killer = 1 - deadFaction;
       const loot = { asker: 4, akce: 1.5, barut: 0.2 };
-      const res = this.economy.factions[killer].resources;
-      res.asker += loot.asker;
-      res.akce += loot.akce;
-      res.barut += loot.barut;
+      for (const key of ['asker', 'akce', 'barut'] as const)
+        loot[key] = this.economy.credit(killer, key, loot[key]);
       events.push({ kind: 'Yagma', tick, faction: killer, ...loot });
     };
     this.combat.commandMul = (a,b,f) => this.commanders[a.faction].combatFactor(this,b,f,false);
@@ -854,7 +852,7 @@ export class Simulation {
   /** Durum özeti (FNV-1a): determinizm ve ileride lockstep desync kontrolü için. */
   stateHash(): number {
     const w = this.world;
-    let h = 0x811c9dc5 ^ this.economy.popCap;
+    let h = 0x811c9dc5 ^ this.economy.popCap ^ this.economy.resourceCap.asker ^ Number(this.tactics.fog);
     for (const commander of this.commanders) {
       const state = [commander.leader, commander.xp, commander.level, commander.points, [...commander.unlocked], [...commander.ready], commander.post, [...commander.until], [...commander.specialists]];
       for (const c of JSON.stringify(state)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;

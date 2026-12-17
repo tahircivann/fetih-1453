@@ -60,6 +60,7 @@ export const DIFFICULTIES: Record<Difficulty, { incomeMul: number; label: string
 export interface MatchConfig {
   wins?: Side[];
   arrival?: boolean;
+  rules?: import('../sim/content/rules').MatchRules;
   popCap?: number;
   balance?: Balance;
   faction: number;

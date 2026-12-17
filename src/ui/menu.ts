@@ -1,3 +1,5 @@
+import { DEFAULT_RULES, isRules, STORAGE_OPTIONS } from '../sim/content/rules';
+import { storageLimits } from '../sim/systems/economy';
 import { choose, commanderField } from './commander';
 import { campaignIntro, legend } from './campaign';
 import { DEFAULT_POP_CAP, isPopCap, POP_OPTIONS } from '../sim/content/population';
@@ -39,6 +41,8 @@ export class Menu {
   private client: NetClient | null = null;
   private busy = false;
   private popCap = DEFAULT_POP_CAP;
+  private rules = DEFAULT_RULES;
+  private roomRules = DEFAULT_RULES;
   private roomCap = DEFAULT_POP_CAP;
   private roomMap: MapId = 'lykos';
 
@@ -52,12 +56,28 @@ export class Menu {
   }
 
   private populationField(room = false) {
+    const rules = room ? this.roomRules : this.rules;
     const cap = room ? this.roomCap : this.popCap;
     const locked = room ? !this.lobby.host : this.busy;
     return `<div class="field"><label for="pop-limit">Nüfus sınırı</label>
       <select id="pop-limit" ${locked ? 'disabled' : ''}>
         ${POP_OPTIONS.map(n => `<option value="${n}" ${n === cap ? 'selected' : ''}>${n}${n === DEFAULT_POP_CAP ? ' (varsayılan)' : ''}</option>`).join('')}
-      </select><span class="muted">Oyuncu başına</span></div>`;
+      </select><span class="muted">Oyuncu başına</span></div>
+      <div class="field"><label for="fog-rule">Savaş sisi</label>
+        <select id="fog-rule" ${locked ? 'disabled' : ''}>
+          <option value="on" ${rules.fog ? 'selected' : ''}>Açık · Keşif gerekli</option>
+          <option value="off" ${!rules.fog ? 'selected' : ''}>Kapalı · Tam görüş</option>
+        </select>
+      </div>
+      <div class="field"><label for="storage-rule">Kaynak sınırı</label>
+        <select id="storage-rule" ${locked ? 'disabled' : ''}>
+          ${STORAGE_OPTIONS.map(n => {
+            const c = storageLimits(n);
+            const label = n === 1 ? 'Standart' : n === 0.5 ? 'Yarım' : n + ' kat';
+            return `<option value="${n}" ${rules.storage === n ? 'selected' : ''}>${n ? label + ' · ' + c.asker + ' / ' + c.akce + ' / ' + c.barut : 'Sınırsız'}</option>`;
+          }).join('')}
+        </select><span class="muted">Asker / Akçe / Barut</span>
+      </div>`;
   }
 
   private preset: Balance = {};
@@ -86,9 +106,19 @@ export class Menu {
     this.el.addEventListener('click', (e) => this.onClick(e));
     this.el.addEventListener('change', e => {
       const field = e.target;
-      if (!(field instanceof HTMLSelectElement) || field.id !== 'pop-limit') return;
+      if (!(field instanceof HTMLSelectElement) || (this.lobby.room && !this.lobby.host)) return;
+      if (field.id === 'fog-rule' || field.id === 'storage-rule') {
+        const rules = field.id === 'fog-rule'
+          ? { ...this.rules, fog: field.value === 'on' }
+          : { ...this.rules, storage: Number(field.value) };
+        if (!isRules(rules)) return;
+        this.rules = rules;
+        if (this.lobby.room) this.client?.send({ t: 'rules', rules });
+        return;
+      }
+      if (field.id !== 'pop-limit') return;
       const cap = Number(field.value);
-      if (!isPopCap(cap) || (this.lobby.room && !this.lobby.host)) return;
+      if (!isPopCap(cap)) return;
       this.popCap = cap;
       if (this.lobby.room) this.client?.send({ t: 'popCap', popCap: cap });
     });
@@ -310,10 +340,12 @@ export class Menu {
       if (e.t === 'joined') {
         Object.assign(L, { room: e.room, token: e.token, faction: e.faction, host: e.host, error: '' });
         this.busy = false;
+        if (e.host) c.send({ t: 'rules', rules: this.rules });
         if (e.host) c.send({ t: 'popCap', popCap: this.popCap });
         if (e.host) c.send({ t: 'map', map: this.mapId });
         if (e.host) c.send({ t: 'balance', balance: this.preset });
       } else if (e.t === 'room') {
+        this.roomRules = e.rules;
         this.roomCap = e.popCap;
         this.roomMap = e.map ?? 'lykos';
         L.players = e.players;
@@ -340,7 +372,7 @@ export class Menu {
         closeBalance();
         try {
           const balance = validateBalance(e.balance);
-          this.actions.onStart({ popCap: e.popCap, map: e.map ?? 'lykos', faction: L.faction, difficulty: 'normal', online: { room: L.room, token: L.token, host: !!L.host, balance } });
+          this.actions.onStart({ rules: e.rules, popCap: e.popCap, map: e.map ?? 'lykos', faction: L.faction, difficulty: 'normal', online: { room: L.room, token: L.token, host: !!L.host, balance } });
           return;
         } catch { L.error = 'Oda ayarları yüklenemedi. İkiniz de oyunu yenileyin.'; }
       }
@@ -402,7 +434,7 @@ export class Menu {
     switch (d.act) {
       case 'sound': return this.actions.onSoundTest(() => this.render());
       case 'start':
-        return this.actions.onStart({ popCap: this.popCap, faction: this.faction, difficulty: this.difficulty, map: this.mapId });
+        return this.actions.onStart({ rules: this.rules, popCap: this.popCap, faction: this.faction, difficulty: this.difficulty, map: this.mapId });
       case 'watch':
         return this.actions.onStart({ faction: 0, difficulty: 'normal', watch: true });
       case 'gallery':

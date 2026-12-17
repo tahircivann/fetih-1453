@@ -1,3 +1,4 @@
+import { DEFAULT_RULES, isRules, type MatchRules } from '../sim/content/rules';
 import { DEFAULT_POP_CAP, isPopCap } from '../sim/content/population';
 import { afterBattle, type Side } from '../sim/campaign';
 import { validateBalance, type Balance } from '../sim/content/balance';
@@ -32,6 +33,7 @@ interface Player {
 export interface RoomSnapshot {
   wins?: Side[];
   pause?: PauseState | null;
+  rules?: MatchRules;
   popCap?: number;
   map?: MapId;
   balance?: Balance;
@@ -58,6 +60,7 @@ export class Room {
   private wins: Side[] = [];
   private pause: PauseState | null = null;
   private votes = new Map<number, Side>();
+  private rules = DEFAULT_RULES;
   private popCap = DEFAULT_POP_CAP;
   private map: MapId = 'lykos';
   private balance: Balance = {};
@@ -120,6 +123,12 @@ export class Room {
         this.onChange();
         return;
       }
+      case 'rules': {
+        if (me !== this.host || this.started || !isRules(msg.rules)) return;
+        this.rules = { fog: msg.rules.fog, storage: msg.rules.storage };
+        this.broadcastInfo();
+        return;
+      }
       case 'popCap': {
         if (me !== this.host || this.started || !isPopCap(msg.popCap)) return;
         this.popCap = msg.popCap;
@@ -148,7 +157,7 @@ export class Room {
       case 'start': {
         if (me !== this.host || this.players.length < 2 || this.started) return;
         this.started = true;
-        this.broadcast({ t: 'start', popCap: this.popCap, map: this.map, balance: this.balance });
+        this.broadcast({ t: 'start', rules: this.rules, popCap: this.popCap, map: this.map, balance: this.balance });
         this.onChange();
         return;
       }
@@ -186,7 +195,9 @@ export class Room {
         // Sayfa geçişinde son ileti kaybolduysa eski sekmeyi doğru cepheye taşı.
         if ((msg.round ?? 0) !== this.wins.length)
           return conn.send({ t:'next', wins:this.wins, balance:this.balance });
-        if ((msg.popCap ?? DEFAULT_POP_CAP) !== this.popCap || (msg.map ?? 'lykos') !== this.map || JSON.stringify(msg.balance ?? {}) !== JSON.stringify(this.balance))
+        const rules = msg.rules ?? DEFAULT_RULES;
+        if (!isRules(rules) || rules.fog !== this.rules.fog || rules.storage !== this.rules.storage ||
+            (msg.popCap ?? DEFAULT_POP_CAP) !== this.popCap || (msg.map ?? 'lykos') !== this.map || JSON.stringify(msg.balance ?? {}) !== JSON.stringify(this.balance))
           return conn.send({ t: 'error', reason: 'Başlangıç ayarları odayla eşleşmiyor.', fatal: true });
         if (p.conn && p.conn !== conn) p.conn.close?.();
         p.conn = conn;
@@ -283,7 +294,7 @@ export class Room {
   private info() {
     return {
       t: 'room',
-      popCap: this.popCap,
+      rules: this.rules, popCap: this.popCap,
       map: this.map,
       balance: this.balance,
       room: this.code,
@@ -303,7 +314,7 @@ export class Room {
   /** Kurucu sayfayı yenileyince oda buradan geri kurulur. */
   snapshot(): RoomSnapshot {
     return {
-      popCap: this.popCap,
+      rules: this.rules, popCap: this.popCap,
       map: this.map,
       balance: this.balance,
       wins: this.wins,
@@ -324,6 +335,7 @@ export class Room {
     r.started = s.started;
     r.wins = s.wins ?? [];
     if (s.pause) r.pause = { ...s.pause, ready: [] };
+    if (isRules(s.rules)) r.rules = s.rules;
     if (isPopCap(s.popCap)) r.popCap = s.popCap;
     if (isMapId(s.map)) r.map = s.map;
     r.balance = validateBalance(s.balance ?? {});

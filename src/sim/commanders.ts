@@ -1,7 +1,7 @@
 import type { UnitTypeId } from './content/units';
 import type { Simulation } from './simulation';
 import type { DomainEvent } from './events';
-import { RESOURCE_CAP } from './systems/economy';
+import type { Cost } from './content/units';
 
 export const abilities = {
   bombard: ['Sultan’ın bombardımanı', '25 sn boyunca topçu alan hasarı +%20', 180],
@@ -235,16 +235,16 @@ export class Commander {
       }
     }
     if (t % 1200 === 0) this.gain(30);
-    const res = sim.economy.factions[side].resources;
+
     if (t % 200 === 0 && this.unlocked.has('reserve')) {
-      res.asker = Math.min(RESOURCE_CAP.asker, res.asker + 5);
-      res.akce = Math.min(RESOURCE_CAP.akce, res.akce + 2);
+      sim.economy.credit(side, 'asker', 5);
+      sim.economy.credit(side, 'akce', 2);
     }
     if (t % 200 === 0) {
       const depot = this.post >= 0 && this.unlocked.has('depot');
       if (depot || this.unlocked.has('trade'))
-        res.akce = Math.min(RESOURCE_CAP.akce, res.akce + (depot ? 3 : 0) + (this.unlocked.has('trade') ? 5 : 0));
-      if (depot) res.barut = Math.min(RESOURCE_CAP.barut, res.barut + 2);
+        sim.economy.credit(side, 'akce', (depot ? 3 : 0) + (this.unlocked.has('trade') ? 5 : 0));
+      if (depot) sim.economy.credit(side, 'barut', 2);
       if (this.post >= 0 && this.unlocked.has('supply')) {
         const p = sim.map.points[this.post];
         for (const s of sim.squads)
@@ -285,12 +285,10 @@ export class Commander {
     }
     const seconds = abilities[key][2];
     if (!seconds || (this.ready.get(key) ?? 0) > sim.tick) return;
-    const r = sim.economy.factions[faction].resources;
+
     let used = false;
-    function add(resource: keyof typeof RESOURCE_CAP, amount: number) {
-      if (r[resource] >= RESOURCE_CAP[resource]) return;
-      r[resource] = Math.min(RESOURCE_CAP[resource], r[resource] + amount);
-      used = true;
+    function add(resource: keyof Cost, amount: number) {
+      if (sim.economy.credit(faction, resource, amount)) used = true;
     }
     if (key === 'fleet') {
       add('barut', 18);

@@ -993,8 +993,8 @@ body.arrived > :is(#hud,#menu) { animation: depart .38s ease-out; }
   #hud .watch [data-pause] { min-width:38px; min-height:34px; justify-content:center; }
 }
 
-#pop-limit { color:var(--text); background:#392d20; border:1px solid var(--gold-dim); border-radius:4px; padding:7px; font:inherit; }
-#pop-limit:disabled { opacity:1; color:var(--gold); }
+:is(#pop-limit, #fog-rule, #storage-rule) { color:var(--text); background:#392d20; border:1px solid var(--gold-dim); border-radius:4px; padding:7px; font:inherit; }
+:is(#pop-limit, #fog-rule, #storage-rule):disabled { opacity:1; color:var(--gold); }
 
 body.title > #fullscreen {
   position:fixed; z-index:30; right:max(10px,env(safe-area-inset-right)); top:max(10px,env(safe-area-inset-top));

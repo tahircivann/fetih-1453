@@ -2,7 +2,7 @@ import { isSiegeUnit } from './content/units';
 import { sampleHeight, type GameMap } from './map';
 import type { Simulation } from './simulation';
 import type { Squad } from './squad';
-import { RESOURCE_CAP } from './systems/economy';
+
 
 export function attackAngle(s: Squad, dx: number, dz: number) {
   const facing = (dx * s.faceX + dz * s.faceZ) / (Math.hypot(dx, dz) || 1);
@@ -20,6 +20,7 @@ interface Wreck {
 const CELL = 2;
 export class Tactics {
   enabled = false;
+  fog = true;
   viewer = -1;
   readonly width: number;
   readonly depth: number;
@@ -53,7 +54,7 @@ export class Tactics {
   }
 
   sees(side: number, s: Squad) {
-    return !this.enabled || side < 0 || s.faction === side || this.spotted[side].has(s.id);
+    return !this.fog || !this.enabled || side < 0 || s.faction === side || this.spotted[side].has(s.id);
   }
 
   visible(s: Squad) {
@@ -61,7 +62,7 @@ export class Tactics {
   }
 
   lit(x: number, z: number) {
-    return !this.enabled || this.viewer < 0 || this.sight[this.viewer][this.cell(x, z)] === 255;
+    return !this.fog || !this.enabled || this.viewer < 0 || this.sight[this.viewer][this.cell(x, z)] === 255;
   }
 
   update(sim: Simulation, tick: number) {
@@ -70,6 +71,7 @@ export class Tactics {
     this.hidden.clear();
     for (const side of [0, 1]) {
       this.spotted[side].clear();
+      if (!this.fog) continue;
       const grid = this.sight[side];
       for (let i = 0; i < grid.length; i++) if (grid[i]) grid[i] = 100;
       const base = sim.base(side);
@@ -79,15 +81,16 @@ export class Tactics {
     for (const s of sim.squads) {
       if (s.destroyed) continue;
       const [x, z] = sim.centroid(s);
+      units.push({ s, x, z });
+      if (!this.fog) continue;
       const high = Math.min(12, Math.max(0, sampleHeight(sim.map, x, z)) * 2);
       const posted = s.postPhase === 'held';
       const radius = (isSiegeUnit(s.type) ? 32 : 40) + high + (posted ? 10 : 0);
       this.disk(x, z, radius, i => this.sight[s.faction][i] = 255);
-      units.push({ s, x, z });
       if (!posted && !s.moving && !isSiegeUnit(s.type) && tick - s.lastEngagedTick > 60 &&
           this.trees[this.cell(x, z)] >= 3) this.hidden.add(s.id);
     }
-    for (const { s, x, z } of units) {
+    if (this.fog) for (const { s, x, z } of units) {
       const enemy = 1 - s.faction;
       const close = this.hidden.has(s.id) && units.some(u => u.s.faction === enemy && Math.hypot(u.x - x, u.z - z) <= 12);
       if (close) this.hidden.delete(s.id);
@@ -107,9 +110,8 @@ export class Tactics {
       if (side !== gun.side) gun.progress = 0;
       gun.side = side;
       if (side < 0 || ++gun.progress < 20) continue;
-      const r = sim.economy.factions[side].resources;
-      r.akce = Math.min(RESOURCE_CAP.akce, r.akce + 35);
-      r.barut = Math.min(RESOURCE_CAP.barut, r.barut + 10);
+      sim.economy.credit(side, 'akce', 35);
+      sim.economy.credit(side, 'barut', 10);
       gun.taken = true;
     }
   }

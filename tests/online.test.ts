@@ -314,3 +314,27 @@ describe('çevrim içi harita seçimi', () => {
     expect(ok.last('welcome')).toBeTruthy();
   });
 });
+
+it('sis ve depo ayarlarını kurucu belirler, maç ve yeniden bağlantıda sabit kalır', () => {
+  const room = new Room('ABCD', 0);
+  const h = new FakeConn(), g = new FakeConn();
+  room.attachHost(h);
+  room.handle(g, { t: 'join', room: 'ABCD' });
+  const defaults = { fog: true, storage: 1 };
+  const rules = { fog: false, storage: 0 };
+  expect(g.last('room').rules).toEqual(defaults);
+  room.handle(h, { t: 'rules', rules });
+  room.handle(g, { t: 'rules', rules: defaults });
+  room.handle(h, { t: 'rules', rules: { fog: true, storage: -1 } });
+  room.handle(h, { t: 'rules', rules: { fog: 'off', storage: 1 } });
+  expect(g.last('room').rules).toEqual(rules);
+  room.handle(h, { t: 'start' });
+  for (const c of [h,g]) expect(c.last('start').rules).toEqual(rules);
+  room.handle(h, { t: 'rules', rules: defaults });
+  const restored = Room.restore(room.snapshot());
+  const token = g.last('joined').token;
+  restored.handle(g, { t: 'rejoin', token, rules: defaults });
+  expect(g.last('error').fatal).toBe(true);
+  restored.handle(g, { t: 'rejoin', token, rules });
+  expect(g.last('room').rules).toEqual(rules);
+});

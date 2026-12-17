@@ -1,3 +1,5 @@
+import { DEFAULT_RULES, isRules } from './sim/content/rules';
+import { storageLimits } from './sim/systems/economy';
 import { commanderPanel } from './ui/commander';
 import { cameraMix } from './audio/spatial';
 import { sampleHeight } from './sim/map';
@@ -102,6 +104,11 @@ const sim: Simulation = duelCfg
   : new Simulation(sourceMap, net ?? queue, { publish: (e) => listeners.forEach((l) => l(e)) });
 
 const duel = duelCfg ? setupDuel(sim, queue, duelCfg) : null;
+const rules = isRules(match?.rules) ? match.rules : DEFAULT_RULES;
+if (!duel) {
+  sim.tactics.fog = rules.fog;
+  sim.economy.resourceCap = storageLimits(rules.storage);
+}
 if (isPopCap(match?.popCap)) sim.economy.popCap = match.popCap;
 const preset = onlineCfg?.balance ?? match?.balance;
 if (preset) sim.setBalance(preset);
@@ -129,7 +136,7 @@ const onlineClient: NetClient | null = onlineCfg
   : null;
 if (onlineClient && onlineCfg && net) {
   onlineClient.onOpen = () => {
-    if (!entering) onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, popCap: sim.economy.popCap, map: match?.map ?? 'lykos', round: wins.length, balance: onlineCfg.balance });
+    if (!entering) onlineClient.send({ t: 'rejoin', room: onlineCfg.room, token: onlineCfg.token, rules, popCap: sim.economy.popCap, map: match?.map ?? 'lykos', round: wins.length, balance: onlineCfg.balance });
   };
   onlineClient.onEvent = (e: OnlineEvent) => {
     if (e.t === 'next' && match) {
@@ -206,7 +213,7 @@ fog.magFilter = fog.minFilter = THREE.LinearFilter;
 fogMap.value = fog;
 let fogRevision = -1;
 function updateFog() {
-  const viewer = spectating ? -1 : PLAYER;
+  const viewer = spectating || !tactics.fog ? -1 : PLAYER;
   if (viewer === tactics.viewer && fogRevision === tactics.revision) return;
   tactics.viewer = viewer;
   fogRevision = tactics.revision;
