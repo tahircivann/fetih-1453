@@ -15,16 +15,62 @@ function preferred(f: number) {
   } catch {}
   return choices[f];
 }
+function skillInfo(skills: (keyof typeof abilities)[], i: number) {
+  const [name, effect, cooldown] = abilities[skills[i]];
+  const branch = i === 6 ? 'İmza' : 'Dal ' + (1 + Math.floor(i / 2));
+  const requirement = i % 2 ? '\nÖn koşul · ' + abilities[skills[i - 1]][0] : '';
+  return `${name} · ${costs[i]} KP\n${branch} · ${cooldown ? 'Aktif · Bekleme ' + cooldown + ' sn' : 'Pasif'}\n${effect}${requirement}`;
+}
+
+function leaderInfo(l: (typeof leaders)[number][number]) {
+  const branches = [0, 2, 4].map(i =>
+    l.skills.slice(i, i + 2).map((key, j) => abilities[key][0] + ' (' + costs[i + j] + ' KP)').join(' → '));
+  return [l.name + ' · ' + l.role, ...branches, '', skillInfo(l.skills, 6)].join('\n');
+}
+
+let tip: HTMLElement | undefined;
+function enableHints() {
+  if (tip) return;
+  const box = document.createElement('div');
+  tip = box;
+  box.className = 'commander-hint';
+  box.setAttribute('role', 'tooltip');
+  box.setAttribute('popover', 'manual');
+  document.body.append(box);
+  const hide = () => {
+    box.hidePopover?.();
+    box.hidden = true;
+  };
+  hide();
+  function show(e: Event) {
+    const card = e.target instanceof Element && e.target.closest<HTMLElement>('[data-command-info]');
+    if (!card || (e.type === 'focusin' && !card.matches(':focus-visible'))) return;
+    box.textContent = card.dataset.commandInfo!;
+    box.hidden = false;
+    if (typeof box.showPopover === 'function' && !box.matches(':popover-open')) box.showPopover();
+    const r = card.getBoundingClientRect();
+    box.style.left = Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, r.left + (r.width - box.offsetWidth) / 2)) + 'px';
+    box.style.top = Math.max(8, r.bottom + box.offsetHeight + 16 <= innerHeight ? r.bottom + 8 : r.top - box.offsetHeight - 8) + 'px';
+  }
+  document.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') show(e); });
+  document.addEventListener('focusin', show);
+  for (const event of ['pointerout', 'focusout', 'pointerdown', 'scroll', 'close']) document.addEventListener(event, hide, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  window.addEventListener('resize', hide);
+}
+
 export function commanderField(f: number) {
+  enableHints();
   return `<div class="field"><label>Komutan</label><span class="seg leaders">${leaders[f]
     .map(
       (l, i) =>
-        `<button data-leader="${i}" data-side="${f}" class="${preferred(f) === i ? 'on' : ''}">${portrait(f, i)}${l.name}<small>${abilities[l.skills[6]][0]}</small></button>`,
+        `<button data-command-info="${leaderInfo(l)}" data-leader="${i}" data-side="${f}" class="${preferred(f) === i ? 'on' : ''}">${portrait(f, i)}${l.name}<small>${abilities[l.skills[6]][0]}</small></button>`,
     )
     .join('')}</span></div>`;
 }
 
 export function commanderPanel(sim: Simulation, faction: number, issue: (c: CommanderOrder) => void) {
+  enableHints();
   const button = document.createElement('button');
   button.title = 'Komutan yetenekleri';
   const dialog = document.createElement('dialog');
@@ -60,7 +106,7 @@ export function commanderPanel(sim: Simulation, faction: number, issue: (c: Comm
           : locked
             ? 'Önce ' + abilities[def.skills[i - 1]][0]
             : costs[i] + ' KP · Aç';
-        return `<button data-slot="${i}" class="${owned ? 'owned' : ''}" ${(owned ? !cd || left > 0 : locked || costs[i] > c.points) ? 'disabled' : ''}><b>${i === 6 ? 'İmza · ' : ''}${name}</b><span>${desc}${cd ? ' · ' + cd + ' sn' : ''}</span><em>${i === 6 && c.activeUntil > sim.tick ? 'Etkin · ' + Math.ceil((c.activeUntil - sim.tick) / 20) + ' sn' : state}</em></button>`;
+        return `<button data-command-info="${skillInfo(def.skills, i)}" data-slot="${i}" class="${owned ? 'owned' : ''}" ${(owned ? !cd || left > 0 : locked || costs[i] > c.points) ? 'disabled' : ''}><b>${i === 6 ? 'İmza · ' : ''}${name}</b><span>${desc}${cd ? ' · ' + cd + ' sn' : ''}</span><em>${i === 6 && c.activeUntil > sim.tick ? 'Etkin · ' + Math.ceil((c.activeUntil - sim.tick) / 20) + ' sn' : state}</em></button>`;
       })
       .join('')}</section>`;
     if (html !== previous) {

@@ -1051,3 +1051,12 @@ body.arriving > #fullscreen { visibility:hidden; }
 @media(max-width:640px){.menu .field:has(.leaders){flex-direction:column;align-items:stretch}}
 .command-tree [data-slot="6"] {grid-column:1/-1;grid-row:1;background:linear-gradient(110deg,#5b371d,#302219);border-color:#d6aa60}
 @media(max-width:600px){.leaders .leader-face{width:48px;height:48px}}
+
+.commander-hint {
+  position: fixed; inset: auto; margin: 0; z-index: 9999; pointer-events: none;
+  box-sizing: border-box; width: max-content; max-width: min(390px, 100vw - 16px);
+  white-space: pre-line; background: #211a12; color: #f5e5c4; padding: 10px 14px;
+  border: 1px solid #bc9652; border-radius: 6px; box-shadow: 0 5px 18px #0009;
+  font: 13px/1.5 system-ui, sans-serif;
+}
+.commander-hint::first-line { color: #ffd687; font-weight: bold; }
