@@ -1,3 +1,4 @@
+import { Commander } from './commanders';
 import { rosterFor, validateBalance, type Balance } from './content/balance';
 import type { Command, StampedCommand } from './commands';
 import { squadPop, isMeleeUnit, isSiegeUnit, type UnitType, type UnitTypeId } from './content/units';
@@ -66,6 +67,7 @@ export class Simulation {
   /** Simülasyonun kendi harita kopyası (sur yıkılınca değişir). */
   readonly map: GameMap;
   /** Kazanan taraf (−1 = sürüyor). */
+  readonly commanders = [new Commander(), new Commander()];
   winner = -1;
   private readonly rng: Rng;
   private readonly movement: MovementSystem;
@@ -112,10 +114,10 @@ export class Simulation {
       res.barut += loot.barut;
       events.push({ kind: 'Yagma', tick, faction: killer, ...loot });
     };
-    this.combat.damageMul = (faction, unitTypeId) => this.tech.damageMul(faction, unitTypeId as UnitTypeId);
-    this.economy.buildMul = (faction) => this.tech.buildSpeedMul(faction);
+    this.combat.damageMul = (faction, unitTypeId) => this.tech.damageMul(faction, unitTypeId as UnitTypeId) * (this.commanders[faction].unlocked.has('marksmen') ? 1.07 : 1);
+    this.economy.buildMul = (faction) => this.tech.buildSpeedMul(faction) * (this.commanders[faction].unlocked.has('train') ? 1.1 : 1);
     this.siege.rangeBonus = (faction) => this.tech.siegeRangeBonus(faction);
-    this.siege.splashMul = (faction) => this.tech.siegeSplashMul(faction);
+    this.siege.splashMul = (faction) => this.tech.siegeSplashMul(faction) * (this.commanders[faction].unlocked.has('gunnery') ? 1.08 : 1);
   }
 
   /** Sur sisteminin takım hareketleri için kullandığı emirler. */
@@ -270,6 +272,7 @@ export class Simulation {
     this.tick = t;
     // Domain event'ler tick sonunda toplu yayınlanır
     const out = this.pending;
+    if (this.winner < 0) this.commanders.forEach((c,f) => c.update(this,f,out));
     this.pending = [];
     for (const e of out) {
       if (e.kind === 'MenzilliAtes' || e.kind === 'TopAtesi' || e.kind === 'TakimHucumEtti') {
@@ -292,6 +295,10 @@ export class Simulation {
   }
 
   private apply(cmd: Command, tick: number) {
+    if (cmd.kind === 'commander') {
+      if (cmd.faction === 0 || cmd.faction === 1) this.commanders[cmd.faction].order(this, cmd);
+      return;
+    }
     if (cmd.kind === 'produce') {
       const reason = this.economy.produce(this.world, this.squads, cmd.faction, cmd.unitType);
       if (reason) this.pending.push({ kind: 'UretimReddedildi', tick, faction: cmd.faction, unitType: cmd.unitType, reason });
@@ -830,6 +837,10 @@ export class Simulation {
   stateHash(): number {
     const w = this.world;
     let h = 0x811c9dc5 ^ this.economy.popCap;
+    for (const commander of this.commanders) {
+      const state = [commander.leader, commander.xp, commander.level, commander.points, [...commander.unlocked], [...commander.ready]];
+      for (const c of JSON.stringify(state)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+    }
     for (const c of JSON.stringify(this.balance)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
     for (const wall of this.siege.walls) {
       h ^= Math.round(wall.hp) + (wall.feature.open ? 1 << 20 : 0);

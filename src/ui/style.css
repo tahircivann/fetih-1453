@@ -1020,3 +1020,21 @@ body.arriving > #fullscreen { visibility:hidden; }
 
 .sfx-list { margin: 4px 0 8px; }
 .sfx-list summary { cursor: pointer; color: var(--gold); font: 600 13px var(--serif); padding: 4px 0; }
+
+.leaders { flex-wrap:wrap }
+.leaders small { display:block; font-size:11px; opacity:.8 }
+#hud .watch button[hidden] {display:none}
+.command-tree {width:min(540px,94vw);max-height:85dvh;box-sizing:border-box;padding:16px;background:#201b16;color:#f3e5cb;border:1px solid #aa8652;border-radius:8px;box-shadow:0 12px 60px #0009}
+.command-tree::backdrop {background:#100c0877}
+.command-tree header,.cp-meter {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.command-tree strong {display:block;font:600 19px var(--serif)}
+.command-tree small,.command-tree em {color:var(--gold);font-style:normal}
+.cp-meter {margin:14px 0;font-size:13px}
+.cp-meter progress {flex:1;min-width:40px;accent-color:#e4b75f}
+.command-tree section {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.command-tree button {background:#342a20;color:inherit;text-align:left;border:1px solid #806342;border-radius:5px;padding:10px;cursor:pointer;line-height:1.35}
+.command-tree button.owned {border-color:#a6b887}
+.command-tree button:enabled:hover {background:#58412a}
+.command-tree button:disabled {opacity:.72;cursor:default}
+.command-tree span {display:block;color:#e3d3bb;font-size:12px;margin:6px 0}
+.command-tree em {font-size:12px}

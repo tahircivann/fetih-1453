@@ -1,3 +1,4 @@
+import { leaders, costs, abilities } from '../sim/commanders';
 import type { Command } from '../sim/commands';
 import { isMeleeUnit, isSiegeUnit, popCost, type UnitTypeId } from '../sim/content/units';
 import { isReachable, nearestWalkable } from '../sim/nav/flowfield';
@@ -101,9 +102,29 @@ export class SimpleAi {
       : ['azap', 'okcu', 'azap', 'tufekci', 'sakaloz', 'yeniceri', 'okcu', 'sahi'];
   }
 
+  private commandArmy() {
+    const faction = this.faction;
+    const c = this.sim.commanders[faction];
+    if (c.leader < 0) {
+      const leader = this.sim.map.walledCity ? 0 : 1;
+      this.issue({kind:'commander', faction, leader, slot:-1});
+      return;
+    }
+    const skills = leaders[faction][c.leader].skills;
+    const next = skills.findIndex(key => !c.unlocked.has(key));
+    if (next >= 0 && c.points >= costs[next]) {
+      this.issue({kind:'commander', faction, leader:c.leader, slot:next});
+    }
+    skills.forEach((key, slot) => {
+      if (c.unlocked.has(key) && abilities[key][2] && (c.ready.get(key) ?? 0) <= this.sim.tick)
+        this.issue({kind:'commander', faction, leader:c.leader, slot});
+    });
+  }
+
   update() {
     const tick = this.sim.tick;
     if (tick % THINK_INTERVAL !== 0 || this.sim.winner >= 0) return;
+    this.commandArmy();
     // Açılışı geride tamamlayan Osmanlı, alternatif zafer yoluna öncelik verir.
     if (this.valley && this.faction === 0 && tick >= 3 * 60 * 20 && this.prioritizeSiege === undefined) {
       const scores = this.sim.territory.victory;

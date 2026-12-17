@@ -99,6 +99,7 @@ export interface ResearchCommand {
 }
 
 export type Command =
+  | import('./commanders').CommanderOrder
   | MoveCommand
   | StopCommand
   | AttackCommand

@@ -1,3 +1,4 @@
+import { commanderPanel } from './ui/commander';
 import { cameraMix } from './audio/spatial';
 import { sampleHeight } from './sim/map';
 import type { Effect } from './audio/foley';
@@ -286,7 +287,9 @@ watch.className = 'panel watch';
 hudRoot.appendChild(watch);
 const fullscreen = fullscreenButton();
 if (titleMode) document.body.append(fullscreen);
+const commander = !titleMode && !duelCfg ? commanderPanel(sim,PLAYER,playerIssue) : null;
 function placeFullscreen() {
+  if (commander) watch.querySelector('[data-pause]')?.after(commander.button);
   if (!titleMode) watch.querySelector('[data-pause]')?.after(fullscreen);
 }
 const pauseButton = '<button data-pause title="Duraklat (P)" aria-label="Duraklat">Ⅱ</button>';
@@ -631,6 +634,7 @@ window.addEventListener(
       }
       return;
     }
+    if (document.querySelector('.command-tree[open]')) return;
     if (e.code === 'F8' && !e.repeat && !document.querySelector('dialog[open]')) {
       e.preventDefault();
       mountSoundTestPanel(settings);
@@ -728,6 +732,7 @@ function frame(now: number) {
     rts.update(dt);
   }
   rts.camera.updateMatrixWorld();
+  commander?.update(!entering && !spectating && !paused && !onlinePause && sim.winner < 0 && (!onlineCfg || onlineState.clock));
   updateVoices();
   updateHaze(rts.height);
   selection.prune();

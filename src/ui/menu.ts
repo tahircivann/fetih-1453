@@ -1,3 +1,4 @@
+import { choose, commanderField } from './commander';
 import { campaignIntro, legend } from './campaign';
 import { DEFAULT_POP_CAP, isPopCap, POP_OPTIONS } from '../sim/content/population';
 import { balanceSummary, openBalance, closeBalance, syncBalance } from './balancePanel';
@@ -191,6 +192,7 @@ export class Menu {
         <h3>Yeni sefer</h3>
         <div class="field"><label>Taraf</label></div>
         <div class="sides">${sides}</div>
+        ${commanderField(this.faction)}
         <div class="field"><label>Zorluk</label><span class="seg">${diffs}</span><span class="muted note">${DIFFICULTIES[this.difficulty].note}</span></div>
         <div class="field"><label>Harita</label><span class="seg">${(Object.keys(MAPS) as MapId[])
           .map((id) => `<button data-map="${id}" class="${this.mapId === id ? 'on' : ''}">${id === 'lykos' ? 'Sefer' : MAPS[id].name}</button>`)
@@ -282,6 +284,7 @@ export class Menu {
             ? `<p class="center">Bu adresi ve oda kodunu rakibinle paylaş.<br><span class="link">${location.origin}${location.pathname}</span> <button data-act="copy">Kopyala</button></p>`
             : ''
         }
+        ${commanderField(L.faction ?? this.faction)}
         ${this.mapField(true)}
         ${this.populationField(true)}
         <div class="field"><label>Birim dengesi</label><span>${balanceSummary(this.roomBalance)}</span><button data-act="balance">${L.host ? 'Ayarla' : 'İncele'}</button></div>
@@ -361,6 +364,7 @@ export class Menu {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
     const d = b.dataset;
+    if (d.leader !== undefined) { choose(Number(d.side), Number(d.leader)); return this.render(); }
     if (d.go) return this.show(d.go as Screen);
     if (d.map) {
       this.mapId = d.map as MapId;
