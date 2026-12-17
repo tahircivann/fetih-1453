@@ -1,3 +1,5 @@
+import { makeBombard, type castBombard } from './bombards';
+import { abilities } from '../sim/commanders';
 import { distantHouse, distantWeapon } from './distance';
 import { watchtower } from './camp';
 import { gateArch, GATE_SPRING, oakLeaf, parapet } from './architecture';
@@ -336,13 +338,9 @@ export class SiegeRenderer {
 
   /** Kuşatma Ustası: namluya altın takviye halkaları ve ağız bileziği. */
   private gildBarrel(barrel: THREE.Object3D) {
-    const gold = new THREE.MeshStandardMaterial({ color: '#f2c84e', metalness: 0.3, roughness: 0.35, emissive: '#4a3300' });
-    for (const [z, r] of [[-1.5, 0.45], [-0.5, 0.42], [0.5, 0.39], [1.55, 0.37]] as const) {
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.16, 16), gold);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.z = z;
-      ring.castShadow = true;
-      barrel.add(ring);
+    if (barrel instanceof THREE.Mesh) {
+      barrel.material.color.setRGB(1.46,1.31,.86);
+      barrel.material.emissive.set('#322000');
     }
   }
 
@@ -419,36 +417,12 @@ export class SiegeRenderer {
     return { root, barrel, kind: 'sakaloz' };
   }
 
-  static makeGun(kind: string) {
+  private castings = new Map<string,ReturnType<typeof castBombard>>();
+  static makeGun(kind: string, cache?: Map<string,ReturnType<typeof castBombard>>) {
+    if (kind === 'sahi' || kind === 'hafifTop' || kind === 'great') return makeBombard(kind,cache);
     const root = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: '#5a3d22', roughness: 0.9 });
     if (kind === 'sakaloz') return this.makeSakaloz(root, wood);
-    if (kind === 'sahi' || kind === 'hafifTop') {
-      // Hafif top: tekerlekli kundakta kısa, açık renk tunç namlu
-      const light = kind === 'hafifTop';
-      const k = light ? 0.55 : 1;
-      const bronze = new THREE.MeshStandardMaterial({ color: light ? '#a8834a' : '#8a6a32', metalness: 0.6, roughness: 0.4 });
-      const bed = new THREE.Mesh(new THREE.BoxGeometry(1.2 * k, 0.4 * k, 3.2 * k), wood);
-      bed.position.y = light ? 0.45 : 0.3;
-      root.add(bed);
-      if (light) {
-        for (const sx of [-0.45, 0.45]) {
-          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 14), wood);
-          wheel.rotation.z = Math.PI / 2;
-          wheel.position.set(sx, 0.42, 0.2);
-          root.add(wheel);
-        }
-      }
-      const barrel = new THREE.Group();
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * k, 0.42 * k, 3.6 * k, 14), bronze);
-      tube.rotation.x = Math.PI / 2;
-      barrel.add(tube);
-      barrel.position.set(0, light ? 0.8 : 0.85, 0.3);
-      barrel.rotation.x = -0.08;
-      root.add(barrel);
-      root.traverse((o) => (o.castShadow = true));
-      return { root, barrel, kind };
-    }
     return this.makeManganon(root, wood);
   }
 
@@ -637,11 +611,13 @@ export class SiegeRenderer {
       if (!isSiegeUnit(s.type)) continue;
       let gun = this.guns.get(s.id);
       if (!gun) {
-        gun = SiegeRenderer.makeGun(s.type.id);
+        const great = s.type.id === 'sahi' && s.type.name === abilities.great[0];
+        gun = SiegeRenderer.makeGun(great ? 'great' : s.type.id, this.castings);
         gun.root.rotation.y = Math.atan2(s.faceX, s.faceZ);
         this.guns.set(s.id, gun);
         this.group.add(gun.root);
       }
+      gun.root.userData.detail?.(height);
       if (gun.kind === 'manganon' || gun.kind === 'sakaloz') {
         if (!gun.root.userData.far) {
           const proxy = distantWeapon(gun.kind);

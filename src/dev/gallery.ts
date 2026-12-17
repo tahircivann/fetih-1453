@@ -71,7 +71,7 @@ function reset() {
   controls.target.set(0, targetY, 0);
   camera.position
     .copy(controls.target)
-    .addScaledVector(new T.Vector3(soldier ? 0.32 : 0.8, soldier ? 0.16 : 0.52, 1).normalize(), distance);
+    .addScaledVector(new T.Vector3(soldier ? 0.32 : 0.8, soldier ? 0.16 : 0.39, 1).normalize(), distance);
   controls.update();
 }
 function resize() {
@@ -99,7 +99,7 @@ function show() {
   soldier = undefined;
   walking = false;
   if (t.siege) {
-    current = SiegeRenderer.makeGun(id).root;
+    current = SiegeRenderer.makeGun(key === 'great' ? 'great' : id).root;
     const bounds = new T.Box3().setFromObject(current);
     const center = bounds.getCenter(new T.Vector3());
     current.position.sub(new T.Vector3(center.x, bounds.min.y, center.z));
@@ -145,7 +145,7 @@ function show() {
       .map(([k, v]) => `<div>${k}<strong>${v.toLocaleString('tr')}</strong></div>`)
       .join('')}</div>${
       info
-        ? `<p>Ortak model · ${UNIT_TYPES[id].name}</p><button data-base>Temel birimi gör</button>`
+        ? `<p>${key === 'great' ? 'Temel birlik' : 'Ortak model'} · ${UNIT_TYPES[id].name}</p><button data-base>Temel birimi gör</button>`
         : `<p>Bu modeli kullanan özel birlikler</p>${
             entries
               .filter((e) => e.id === id && e.info)
