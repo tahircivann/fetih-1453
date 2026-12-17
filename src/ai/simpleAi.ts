@@ -1,3 +1,4 @@
+import { isLowWall } from '../sim/map';
 import { supplyCuts, supplyLinks } from '../sim/supply';
 import { leaders, costs, abilities } from '../sim/commanders';
 import type { Command } from '../sim/commands';
@@ -545,7 +546,7 @@ export class SimpleAi {
     }
     if (s.siegeWall >= 0 || s.attackTarget >= 0) return;
     const siege = this.sim.siege;
-    const breaches = siege.walls.filter((w) => !w.feature.timber && w.feature.destroyed).length;
+    const breaches = siege.walls.filter((w) => !w.feature.timber && !isLowWall(w.feature) && w.feature.destroyed).length;
     // Suru yalnız Şahi döver: Şakaloz'un sura etkisi az, sur dibinde Bizans topçusuna yem olur; o sahada piyadeye eşlik eder
     if (this.valley && this.faction === 0 && s.type.id === 'sahi' && breaches < WANTED_BREACHES) {
       // Hedef: sur arkasındaki, bizim olmayan noktaların önündeki parça
@@ -555,7 +556,7 @@ export class SimpleAi {
       let bestScore = Infinity;
       for (const w of siege.walls) {
         // Kule ve kapılar (ana kapı, posterneler) gedik hedefi değil: kapı açıkken gülle boşa gider
-        if (w.feature.destroyed || w.feature.tower || w.feature.gate) continue;
+        if (isLowWall(w.feature) || w.feature.destroyed || w.feature.tower || w.feature.gate) continue;
         const wx = (w.feature.minX + w.feature.maxX) / 2;
         const toPoint = Math.min(...targets.map((p) => Math.abs(p.x - wx)), 60);
         const score = toPoint + Math.hypot(wx - cx, 100 - cz) * 0.3;

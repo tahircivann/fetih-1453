@@ -59,6 +59,9 @@ void main() {
   float flash = pow(alignment, 96.0) + .13 * pow(alignment, 12.0);
   col += vec3(1., .81, .49) * flash;
 
+  float breaker = smoothstep(.72, .99, sin(depth * 10.0 + t * 2.5 + swell * 2.5))
+    * (1.0 - smoothstep(.12, .78, depth)) * (1.0 - bed.g);
+  col = mix(col, uFoam, breaker * (.32 + .46 * riffle));
   float edge = 1.0 - smoothstep(.015, .38, depth);
   // Suyun altındaki kıyı ve köprü ayaklarında ortam ışığı azalır.
   col *= 1.0 - (1.0 - smoothstep(.0, .66, depth)) * (.24 + .32 * bed.g);

@@ -12,9 +12,24 @@ export const SKIRT = 150;
 const WALL_Z = 101;
 export const DECK_Y = 0.62;
 
-/** Çizim yüksekliğini kalaslara hizala. Simülasyonun yükseklik verisini koru. */
+/** Surların önündeki sığ hendek, geçitlerin önünde kesilir. */
+export function trenchDepth(map: GameMap, x: number, z: number) {
+  if (map.front || !map.walledCity) return 0;
+  const line = map.id === 'halic' ? 164 : 100;
+  const d = Math.abs(z - line + 8);
+  if (d > 2 || x < 5 || x > (map.seaX ?? map.width) - 5) return 0;
+  return map.features.some(f => f.kind === 'wall' && f.gate && x > f.minX-5 && x < f.maxX+5)
+    ? 0 : d === 0 ? .86 : d === 1 ? .42 : -.16;
+}
+
 export function renderMap(source: GameMap): GameMap {
   const heights = source.heights.slice();
+  if (source.walledCity && !source.front) {
+    const center = source.id === 'halic' ? 156 : 92;
+    for (let z = center - 2; z <= center + 2; z++)
+      for (let x = 0; x <= source.width; x++)
+        heights[z * (source.width + 1) + x] -= trenchDepth(source, x, z);
+  }
   for (const b of source.features) {
     if (b.kind !== 'bridge') continue;
     for (let z = b.minZ - 3; z <= b.maxZ + 3; z++) {

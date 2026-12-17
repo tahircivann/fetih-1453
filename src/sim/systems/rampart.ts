@@ -7,7 +7,7 @@ import type { Squad } from '../squad';
 import type { SiegeSystem, WallSegment } from './siege';
 
 /** Surun dış yüzüne dayanmış merdiven. */
-import { isHouse } from '../map';
+import { isLowWall, isHouse } from '../map';
 
 export interface Ladder {
   id: number;
@@ -152,14 +152,14 @@ export class RampartSystem {
   /** Mevzi tutulabilen parça mı (ayakta, kapı değil). */
   canPost(wallId: number): boolean {
     const w = this.siege.walls[wallId];
-    return !!w && !w.feature.destroyed && !w.feature.timber && !w.feature.gate;
+    return !!w && !isLowWall(w.feature) && !w.feature.destroyed && !w.feature.timber && !w.feature.gate;
   }
 
   /** Noktanın üstünde durduğu mevzi parçası (−1 = yok). Sur üstü yürüyüşü için. */
   topAt(x: number, z: number): number {
     for (const w of this.siege.walls) {
       const f = w.feature;
-      if (f.destroyed || f.timber || f.gate) continue;
+      if (isLowWall(f) || f.destroyed || f.timber || f.gate) continue;
       if (x >= f.minX + 0.2 && x <= f.maxX - 0.2 && z >= f.minZ + 0.2 && z <= f.maxZ - 0.2) return w.id;
     }
     return -1;

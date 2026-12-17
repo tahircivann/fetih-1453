@@ -660,8 +660,33 @@ export interface SoldierModel {
 }
 
 /** Birim türünün asker modelini, `capacity` örnek kapasiteli InstancedMesh olarak kur. */
-export function createSoldierModel(id: UnitTypeId, capacity: number, upgraded = false, detail = false): SoldierModel {
+function distantSoldier(id:UnitTypeId) {
+  const ottoman = ['azap','yeniceri','okcu','tufekci','sahi','sakaloz'].includes(id);
+  const coat = ottoman ? '#a93727' : '#634588';
+  const parts = [
+    cyl(.24,.29,.88,0,1.03,0,coat,Part.Body,6),
+    cyl(.28,.28,.09,0,1.03,0,GOLD,Part.Body,6),
+    cyl(.15,.15,.29,0,1.63,0,SKIN,Part.Head,6),
+    cyl(.1,.2,id === 'yeniceri' ? .42 : .23,0,1.83,0,ottoman?'#e4d7b6':IRON,Part.Head,7),
+  ];
+  for (const sign of [-1,1]) {
+    parts.push(box(.19,.85,.23,sign*.13,.47,0,'#40322c',sign<0?Part.LegL:Part.LegR));
+    parts.push(box(.15,.62,.18,sign*.3,1.17,0,coat,sign<0?Part.ArmL:Part.ArmR));
+  }
+  if(['milis','azap','skutatos','yeniceri'].includes(id)) {
+    parts.push(inHand(new THREE.CylinderGeometry(.31,.31,.09,8),Math.PI/2,-1,Part.ArmL,IRON));
+    parts.push(inHand(new THREE.BoxGeometry(.06,2.35,.06),.25,1,Part.ArmR,'#704626'));
+  } else if(id==='okcu'||id==='toksotes') parts.push(...bow());
+  else if(id==='arbaletli'||id==='tufekci') parts.push(inHand(new THREE.BoxGeometry(.1,.13,1.4),0,1,Part.ItemR,IRON));
+  return parts;
+}
+
+export function createSoldierModel(id: UnitTypeId, capacity: number, upgraded = false, detail = false, far = false): SoldierModel {
   const s = spec(id, upgraded, detail);
+  if (far) {
+    for(const part of s.parts) part.dispose();
+    s.parts = distantSoldier(id);
+  }
   // Animasyon öncesi eş konum, normal, renk ve uzuv kimliğine sahip köşeleri paylaş.
   const raw = mergeGeometries(s.parts, false)!;
   const geo = mergeVertices(raw, 1e-5);

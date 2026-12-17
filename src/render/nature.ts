@@ -298,6 +298,19 @@ export function createNature(map: GameMap, plan = planVegetation(map)): THREE.Gr
       }
       mesh.setColorAt(i, c);
     });
+    if (list === plan.cypress || list === plan.olive || list === plan.pine) {
+      const pine = list === plan.pine;
+      const cypress = list === plan.cypress;
+      const trunk = pine ? 5.2 : 1.5;
+      const crown = cypress
+        ? paint(new THREE.ConeGeometry(.83,6.6,7).translate(0,4,0),'#396247')
+        : paint(xf(new THREE.IcosahedronGeometry(1),0,pine?5.55:2.24,0,0,0,0,
+            pine?3.2:1.75,pine?1.37:.97,pine?2.68:1.52),pine?'#486933':'#889969',.12);
+      mesh.userData.normalTree = geo;
+      mesh.userData.distantTree = finish([
+        paint(new THREE.CylinderGeometry(.13,.21,trunk,5).translate(0,trunk/2,0),'#5a4432'), crown
+      ]);
+    }
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();

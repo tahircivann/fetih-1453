@@ -749,6 +749,11 @@ export function addGroves(map: GameMap) {
   }
 }
 
+export function isLowWall(f: WallObstacle) {
+  return f.style === 'ruin' || (!f.style && !f.structure && !f.timber && !f.gate && !f.tower &&
+    f.height >= 1 && f.height <= 2.6 && Math.min(f.maxX - f.minX, f.maxZ - f.minZ) <= 2);
+}
+
 export function isHouse(f: WallObstacle) {
   return f.style === 'house' || f.structure === 'house';
 }

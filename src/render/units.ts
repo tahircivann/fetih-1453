@@ -22,6 +22,7 @@ const SINK_TICKS = 20 * 10;
 export class UnitRenderer {
   readonly group = new THREE.Group();
   private lod: SoldierLod;
+  private distant = new Map<UnitTypeId, SoldierModel>();
   private detailed = new Map<SoldierModel, SoldierModel>();
   private models = new Map<UnitTypeId, SoldierModel>();
   /** Zırh / kalkan teknolojisinden sonra doğan askerlerin modeli. */
@@ -114,6 +115,7 @@ export class UnitRenderer {
     for (const model of this.models.values()) model.mesh.count = 0;
     for (const model of this.upgradedModels.values()) model.mesh.count = 0;
     this.lod.update(view, w);
+    for (const model of this.distant.values()) model.mesh.count = 0;
     for (const model of this.detailed.values()) model.mesh.count = 0;
     let rings = 0;
     for (let e = 0; e < w.count; e++) {
@@ -129,7 +131,16 @@ export class UnitRenderer {
       const id = sq.type.id as UnitTypeId;
       const upgrade = this.upgraded[e] ? this.upgradedModels.get(id) : undefined;
       let model = upgrade ?? this.models.get(id)!;
-      if (this.lod.active.has(e)) {
+      if (view && view.height > 76) {
+        let far = this.distant.get(id);
+        if (!far) {
+          far = createSoldierModel(id, w.capacity, false, false, true);
+          far.mesh.count = 0;
+          this.distant.set(id, far);
+          this.group.add(far.mesh);
+        }
+        model = far;
+      } else if (this.lod.active.has(e)) {
         let near = this.detailed.get(model);
         if (!near) {
           near = createSoldierModel(id, DETAIL_LIMIT, !!upgrade, true);
@@ -226,7 +237,7 @@ export class UnitRenderer {
         this.ring.setMatrixAt(rings++, this.local);
       }
     }
-    for (const model of [...this.models.values(), ...this.upgradedModels.values(), ...this.detailed.values()]) {
+    for (const model of [...this.models.values(), ...this.upgradedModels.values(), ...this.detailed.values(), ...this.distant.values()]) {
       model.mesh.visible = model.mesh.count > 0;
       if (!model.mesh.visible) continue;
       const matrices = model.mesh.instanceMatrix;

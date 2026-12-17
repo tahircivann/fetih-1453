@@ -1,5 +1,7 @@
 import { palisades } from './camp';
 import { ruinedMarket } from './market';
+import { trenchDepth } from './ground';
+import { isLowWall } from '../sim/map';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap } from '../sim/map';
@@ -264,6 +266,7 @@ function buildGround(geo: THREE.BufferGeometry, map: GameMap, height: (x: number
     const h = height(x, z);
     pos.setY(i, h);
     const m = groundColor(map, roads, x, z, h, c);
+    if (detailed && trenchDepth(map, x, z) > 0) c.set('#65462e');
     if (detailed) {
       m[0] = 0;
       for (const j of junctions) {
@@ -356,7 +359,7 @@ export function createFeatures(map: GameMap): THREE.Group {
 
   for (const f of map.features) {
     if (f.kind === 'wall') {
-      if (f.structure || f.destructible || f.timber) continue; // WallRenderer çizer (hasar / moloz)
+      if (isLowWall(f) || f.structure || f.destructible || f.timber) continue; // WallRenderer çizer (hasar / moloz)
       if (f.style) continue; // kır yapıları: countryside.ts çizer
       const w = f.maxX - f.minX;
       const d = f.maxZ - f.minZ;
@@ -451,7 +454,7 @@ export function createFeatures(map: GameMap): THREE.Group {
     mesh.castShadow = true;
     group.add(mesh);
   }
-  if (!map.front) group.add(ruinedMarket(map));
+  if (map.id === 'lykos' && !map.front) group.add(ruinedMarket(map));
   const fence = palisades(map);
   if (fence) group.add(fence);
   return group;

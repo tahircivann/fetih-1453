@@ -11,7 +11,7 @@ import { Rng } from './rng';
 import { earnExperience, veteranRank, formationOffset, type Squad } from './squad';
 import { CombatSystem, squadDistance } from './systems/combat';
 import { DefenseSystem } from './systems/defense';
-import { isHouse } from './map';
+import { isLowWall, isHouse } from './map';
 import { Tactics } from './tactics';
 import { EconomySystem, TRADE_LOT } from './systems/economy';
 import { MeleeSystem } from './systems/melee';
@@ -269,7 +269,7 @@ export class Simulation {
       if (this.tech.wallHpMul() !== wallMul) {
         const k = this.tech.wallHpMul() / wallMul;
         for (const wall of this.siege.walls) {
-          if (wall.feature.timber || isHouse(wall.feature)) continue;
+          if (wall.feature.timber || isLowWall(wall.feature) || isHouse(wall.feature)) continue;
           wall.maxHp *= k;
           if (wall.hp > 0) wall.hp *= k;
         }

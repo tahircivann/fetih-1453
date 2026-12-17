@@ -1,3 +1,4 @@
+import { distantHouse, distantWeapon } from './distance';
 import { watchtower } from './camp';
 import { gateArch, GATE_SPRING, oakLeaf, parapet } from './architecture';
 import * as THREE from 'three';
@@ -5,7 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { isSiegeUnit } from '../sim/content/units';
 import { villageHouse } from './countryside';
 import { garrisonHouse } from './backdrop';
-import { isHouse, sampleHeight, type GameMap } from '../sim/map';
+import { isLowWall, isHouse, sampleHeight, type GameMap } from '../sim/map';
 import { Rng } from '../sim/rng';
 import type { Simulation } from '../sim/simulation';
 import type { Effects } from './particles';
@@ -30,6 +31,7 @@ export class WallRenderer {
   private ladderMeshes = new Map<number, THREE.Group>();
   private ladderMat = new THREE.MeshStandardMaterial({ color: '#7a5532', roughness: 0.9 });
   /** Sur Ustalığı araştırıldı mı (demir kuşaklar eklendi). */
+  private houses: {mesh: THREE.Mesh; normal: THREE.BufferGeometry; far: THREE.BufferGeometry}[] = [];
   private reinforced = false;
 
   constructor(
@@ -44,12 +46,13 @@ export class WallRenderer {
       const cx = (f.minX + f.maxX) / 2;
       const cz = (f.minZ + f.maxZ) / 2;
       const base = wallBase(map, f);
-      const mat = f.timber || isHouse(f) ? null : applyMasonry(new THREE.MeshStandardMaterial({ color: STONE.clone(), roughness: 0.95 }));
+      const mat = f.timber || isLowWall(f) || isHouse(f) ? null : applyMasonry(new THREE.MeshStandardMaterial({ color: STONE.clone(), roughness: 0.95 }));
       const body = new THREE.Group();
       body.position.set(cx, base, cz);
-      const trim = isHouse(f)
-        ? new THREE.Mesh(f.style === 'house' ? villageHouse(map, f, wall.id + 1453) : garrisonHouse(f, wall.id + 1453), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 }))
+      const trim = isHouse(f) || isLowWall(f)
+        ? new THREE.Mesh(f.structure !== 'house' ? villageHouse(map, f, wall.id + 1453) : garrisonHouse(f, wall.id + 1453), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 }))
         : f.timber ? watchtower() : parapet(f);
+      if (isHouse(f)) this.houses.push({mesh:trim, normal:trim.geometry, far:distantHouse(f)});
       if (!mat) {
         trim.castShadow = trim.receiveShadow = true;
         trim.userData.wallId = wall.id;
@@ -80,6 +83,14 @@ export class WallRenderer {
         block.castShadow = block.receiveShadow = true;
         rubble.add(block);
       }
+      const chunks = rubble.children.map(child => {
+        child.updateMatrix();
+        return (child as THREE.Mesh).geometry.applyMatrix4(child.matrix);
+      });
+      rubble.clear();
+      const debris = new THREE.Mesh(mergeGeometries(chunks)!, rubbleMat);
+      debris.castShadow = debris.receiveShadow = true;
+      rubble.add(debris);
       rubble.visible = false;
       this.group.add(rubble);
       this.parts.push({ wall, body, rubble, mat, trim: trim.material, hp: -1, height: f.height });
@@ -92,7 +103,7 @@ export class WallRenderer {
     const rivet = new THREE.MeshStandardMaterial({ color: '#8d9096', metalness: 0.8, roughness: 0.3 });
     for (const p of this.parts) {
       const f = p.wall.feature;
-      if (isHouse(f) || f.owner !== 1 && f.owner !== undefined) continue;
+      if (isLowWall(f) || isHouse(f) || f.owner !== 1 && f.owner !== undefined) continue;
       const w = f.maxX - f.minX;
       const d = f.maxZ - f.minZ;
       for (const k of f.gate ? [0.85] : [0.32, 0.68]) {
@@ -111,7 +122,8 @@ export class WallRenderer {
     }
   }
 
-  update() {
+  update(height = 0) {
+    for (const h of this.houses) h.mesh.geometry = height > 76 ? h.far : h.normal;
     if (!this.reinforced && this.sim.tech.has(1, 'surUstaligi')) {
       this.reinforced = true;
       this.reinforce();
@@ -615,7 +627,7 @@ export class SiegeRenderer {
     for (const h of arm.userData.hang as THREE.Object3D[]) h.rotation.x = -arm.rotation.x;
   }
 
-  update(alpha: number, dt: number) {
+  update(alpha: number, dt: number, height = 0) {
     const sim = this.sim;
     const w = sim.world;
     const now = sim.tick + alpha;
@@ -629,6 +641,14 @@ export class SiegeRenderer {
         gun.root.rotation.y = Math.atan2(s.faceX, s.faceZ);
         this.guns.set(s.id, gun);
         this.group.add(gun.root);
+      }
+      if (gun.kind === 'manganon' || gun.kind === 'sakaloz') {
+        if (!gun.root.userData.far) {
+          const proxy = distantWeapon(gun.kind);
+          gun.root.userData.far = proxy;
+          gun.root.add(proxy);
+        }
+        for(const child of gun.root.children) child.visible = (height > 76) === (child === gun.root.userData.far);
       }
       const wreck = sim.tactics.wrecks.get(s.id);
       gun.root.visible = wreck ? !wreck.taken && sim.tactics.lit(wreck.x, wreck.z) : sim.tactics.visible(s);

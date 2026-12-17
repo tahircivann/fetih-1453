@@ -6,7 +6,7 @@ import type { Rng } from '../rng';
 import { loseMorale, isFleeing, RETREAT_DAMAGE_MUL, type Squad } from '../squad';
 
 /** Yıkılabilir sur parçası: harita özelliğine (WallObstacle) bağlı can durumu. */
-import { isHouse } from '../map';
+import { isLowWall, isHouse } from '../map';
 
 export interface WallSegment {
   id: number;
@@ -109,9 +109,9 @@ export class SiegeSystem {
   ) {
     for (const f of map.features) {
       if (f.kind !== 'wall') continue;
-      if (isHouse(f)) f.destructible = true;
+      if (isHouse(f) || isLowWall(f)) f.destructible = true;
       if (!f.destructible) continue;
-      const maxHp = isHouse(f) ? 900 : f.timber ? 1300 : f.tower ? TOWER_HP : f.postern ? POSTERN_HP : f.gate ? GATE_HP : (f.maxX - f.minX) * SEGMENT_HP_PER_M;
+      const maxHp = isLowWall(f) ? 220 : isHouse(f) ? 900 : f.timber ? 1300 : f.tower ? TOWER_HP : f.postern ? POSTERN_HP : f.gate ? GATE_HP : (f.maxX - f.minX) * SEGMENT_HP_PER_M;
       this.walls.push({ id: this.walls.length, feature: f, hp: f.destroyed ? 0 : maxHp, maxHp });
     }
   }
@@ -289,6 +289,12 @@ export class SiegeSystem {
       this.impacts.push({ id: p.id, x: p.toX, z: p.toZ, tick, wall: p.wallHit });
       if (p.wallHit && this.isStanding(p.wallId)) this.damageWall(this.walls[p.wallId], p.wallDamage, tick, events);
       this.splash(world, squads, p, tick, kill);
+      for (const wall of this.walls) {
+        const f = wall.feature;
+        if (!isLowWall(f) || f.destroyed || (p.wallHit && wall.id === p.wallId)) continue;
+        const [x,z] = this.wallPoint(wall, p.toX, p.toZ);
+        if (Math.hypot(x-p.toX,z-p.toZ) < 1.6) this.damageWall(wall,p.wallDamage*.6,tick,events);
+      }
       this.onSplash(p.faction, p.toX, p.toZ, p.splashDamage, tick, events);
     }
     this.shots.length = write;
@@ -354,6 +360,10 @@ export class SiegeSystem {
     const { width } = this.map;
     for (let z = f.minZ; z < f.maxZ; z++) {
       for (let x = f.minX; x < f.maxX; x++) {
+        if (this.walls.some(other => {
+          const g = other.feature;
+          return !g.destroyed && !g.open && x >= g.minX && x < g.maxX && z >= g.minZ && z < g.maxZ;
+        })) continue;
         this.map.blocked[z * width + x] = 0;
         this.map.losBlocked[z * width + x] = 0;
       }

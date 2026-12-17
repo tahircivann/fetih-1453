@@ -107,7 +107,8 @@ function rubble(map: GameMap, f: WallObstacle, rng: Rng, stone: Parts, alongX: b
 /** Kiremit çatılı, sıvalı köy evi: taş temel, köşe taşları, kapı ve kemerli pencereler, baca. */
 export function villageHouse(map: GameMap, f: WallObstacle, seed: number) {
   const parts: Parts = [];
-  house(map, f, new Rng(seed), parts, parts);
+  if (f.style === 'house') house(map, f, new Rng(seed), parts, parts);
+  else ruinWall(map, f, new Rng(seed), parts, parts);
   const geo = mergeGeometries(parts)!;
   geo.translate(-(f.minX + f.maxX) / 2, -footBase(map, f), -(f.minZ + f.maxZ) / 2);
   geo.computeVertexNormals();
@@ -306,6 +307,7 @@ function pier(map: GameMap, p: MapPier, rng: Rng, plain: Parts) {
   }
   // Kayıklar: iskelenin iki yanında
   for (const [ox, oz, ry] of [[p.length * 0.55, 2.6, 0.12], [p.length * 0.85, -2.7, -0.2]] as const) {
+    if ((p.z > map.depth / 2) === (oz > 0)) continue;
     boat(p.x + ox, map.waterLevel + 0.05, p.z + oz, Math.PI / 2 + ry, rng, plain);
   }
 }
@@ -333,7 +335,7 @@ function boat(x: number, y: number, z: number, ry: number, rng: Rng, plain: Part
 /** Kadırga: uzun gövde, pruva mahmuzu, iki yanda kürekler, kıç kasarası, kısa direk ve fora edilmiş yelken. */
 function galley(map: GameMap, x: number, z: number, ry: number, _rng: Rng, plain: Parts, sail = '#e8dcc0', hullCol = '#4a3524') {
   const y = map.waterLevel + 0.05;
-  const hull = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  const hull = new THREE.SphereGeometry(1, 12, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
   hull.scale(1.5, 0.9, 6.5);
   plain.push(paint(put(hull, x, y + 0.75, z, ry), hullCol));
   const deck = new THREE.BoxGeometry(2.3, 0.12, 9.6);
@@ -379,7 +381,7 @@ function seascape(map: GameMap, rng: Rng, plain: Parts, stone: Parts) {
     galley(map, x, D - z, Math.PI - r, rng, plain, '#e3d7ee', '#3f3250');
   }
   // Balıkçı kayıkları
-  for (const [dx, z] of [[10, 8], [15, 31], [9, 42], [14, 56]] as const) {
+  for (const [dx, z] of [[10, 8], [15, 31], [16, 42], [14, 56]] as const) {
     boat(S + dx, map.waterLevel + 0.05, z, rng.range(0, 3), rng, plain);
     boat(S + dx, map.waterLevel + 0.05, D - z, rng.range(0, 3), rng, plain);
   }
@@ -418,7 +420,7 @@ export function createCountryside(map: GameMap): THREE.Group {
   const plain: Parts = [];
   for (const f of map.features) {
     if (f.kind !== 'wall' || !f.style) continue;
-    if (f.style === 'ruin') ruinWall(map, f, rng, stone, plain);
+    if (f.style === 'ruin') continue;
     else if (f.style === 'house') {
       // Seçilebilir evler WallRenderer içinde çizilir.
       if (f.minZ < 24 || f.maxZ > map.depth - 24) farmyard(map, f, rng, plain);

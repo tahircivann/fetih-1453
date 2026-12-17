@@ -14,8 +14,8 @@ function git(cmd: string): string {
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 const [major, minor] = pkg.version.split('.');
 const commits = git('rev-list --count HEAD');
-// Sürüm: package.json'daki ana.ara + commit sayısı (her commit yeni yama numarası)
-const version = commits ? `${major}.${minor}.${commits}` : pkg.version;
+// 78. commit, 0.5 serisinin ilk sürümü.
+const version = commits ? `${major}.${minor}.${Math.max(0, Number(commits) - 78)}` : pkg.version;
 const hash = git('rev-parse --short HEAD') || 'dev';
 const dirty = git('status --porcelain --untracked-files=no') !== '';
 const date = git('log -1 --format=%cI') || new Date().toISOString();

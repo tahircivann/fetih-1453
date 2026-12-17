@@ -225,9 +225,9 @@ export class ParticleSystem {
       const t = this.age[j] / this.life[j];
       // Uzun ömürlü bulutlar yükselirken hafifçe sürüklenir.
       const drift = this.grav[j] <= 0 ? this.age[j] * t : 0;
-      pos[out * 3] = this.x[j] + drift * .52;
+      pos[out * 3] = this.x[j] + drift * .84;
       pos[out * 3 + 1] = this.y[j];
-      pos[out * 3 + 2] = this.z[j] + drift * .13;
+      pos[out * 3 + 2] = this.z[j] + drift * .36;
       // Büyüme hızlı başlar, yavaşlar (duman açılır)
       size[out] = this.s0[j] + (this.s1[j] - this.s0[j]) * Math.sqrt(t);
       col[out * 4] = this.r[j];
@@ -319,11 +319,17 @@ export class Effects {
   }
 
   /** Top atışı: büyük alev ve görüşü kapatan duman bulutu. */
+  roofFire(x: number, y: number, z: number) {
+    if (this.smoke.count > 900 * this.density) return;
+    this.glow.emit({x,y,z,vy:2.3,life:.65,size:1.75,endSize:.3,color:'#ff8127',alpha:.95});
+    this.smoke.emit({x,y:y+.5,z,vy:1.65,vx:.55,life:5,size:1,endSize:4,color:'#433a32',alpha:.68});
+  }
+
   cannon(x: number, y: number, z: number, dx: number, dz: number) {
     for (let i = 0; i < 3; i++) {
       this.glow.emit({ x: x + dx * (0.5 + i * 0.6), y, z: z + dz * (0.5 + i * 0.6), life: 0.12, size: 2.2 - i * 0.4, endSize: 1, color: '#ffbf5a', alpha: 1 });
     }
-    for (let i = 0, count = this.burst(22); i < count; i++) {
+    for (let i = 0, count = this.burst(28); i < count; i++) {
       const sp = 3 + Math.random() * 7;
       const side = (Math.random() - 0.5) * 2.5;
       this.smoke.emit({
