@@ -299,6 +299,23 @@ export class CombatSystem {
     return coverAgainst(this.map, world.posX[victim], world.posZ[victim], fromX, fromZ);
   }
 
+  /** Aynı hedefe iki saniye içinde en az 90° açıyla ateş eden farklı takımlar. */
+  private suppression(target: Squad, shot: Projectile, tick: number): number {
+    if (shot.shooterSquad < 0 || !shot.suppression) return shot.suppression;
+    const sources = target.incomingFire ??= new Map();
+    const dx = shot.fromX - shot.toX;
+    const dz = shot.fromZ - shot.toZ;
+    if (dx * dx + dz * dz < 1) return shot.suppression;
+    let crossed = false;
+    for (const [id, source] of sources) {
+      if (tick - source.tick > 40) sources.delete(id);
+      else if (id !== shot.shooterSquad && dx * source.dx + dz * source.dz <= 0) crossed = true;
+    }
+    sources.set(shot.shooterSquad, { tick, dx, dz });
+    if (crossed) target.crossfireUntil = tick + 40;
+    return crossed ? shot.suppression * 1.2 : shot.suppression;
+  }
+
   private resolve(world: World, squads: Squad[], tick: number, events: DomainEvent[]) {
     let write = 0;
     for (let i = 0; i < this.projectiles.length; i++) {
@@ -310,7 +327,7 @@ export class CombatSystem {
       const target = squads[p.targetSquad];
       if (!target.destroyed) {
         // Geri çekilen takımın morali ateşle düşmez (bozguna uğrayıp emirden çıkmasın)
-        if (!target.retreating) loseMorale(target, p.suppression);
+        if (!target.retreating) loseMorale(target, this.suppression(target, p, tick));
         target.lastSuppressedTick = tick;
       }
       if (p.hit && world.alive[p.target]) {

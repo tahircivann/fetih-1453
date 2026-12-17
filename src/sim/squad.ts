@@ -31,6 +31,8 @@ export interface Squad {
   moraleState: MoraleState;
   /** Son ateş altında kalınan tick. */
   lastSuppressedTick: number;
+  incomingFire?: Map<number, { tick: number; dx: number; dz: number }>;
+  crossfireUntil?: number;
   /** Oyuncunun seçtiği hedef takım (saldırı emri) veya -1. */
   attackTarget: number;
   /** Kuşatma silahının dövdüğü sur parçası (−1 = yok). */

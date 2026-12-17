@@ -48,10 +48,14 @@ export class SquadLabels {
     }
   }
 
-  showSupplyLinks(links: ReadonlyMap<number, number>) {
+  showSupplyLinks(links: ReadonlyMap<number, number>, cuts: ReadonlyMap<number, number>) {
     for (const [id, el] of this.pointEls.entries()) {
       const count = links.get(id);
-      if (count) el.dataset.supply = `İkmali bağla · ${count} bölge`;
+      const cut = cuts.get(id);
+      el.classList.toggle('cut-target', !!cut && !count);
+      if (count && cut) el.dataset.supply = `Bağla +${count} · Kes −${cut}`;
+      else if (count) el.dataset.supply = `İkmali bağla · ${count} bölge`;
+      else if (cut) el.dataset.supply = `İkmali kes · ${cut} bölge`;
       else delete el.dataset.supply;
     }
   }
@@ -129,7 +133,9 @@ export class SquadLabels {
       fill.style.width = `${s.morale.toFixed(0)}%`;
       fill.style.background = s.morale >= 40 ? '#7cc36a' : s.morale >= 10 ? '#e0b43c' : '#d9473a';
       const state = el.querySelector('.state') as HTMLDivElement;
-      state.textContent = STATE_TEXT[s.moraleState];
+      const crossed = !s.retreating && (s.crossfireUntil ?? -1) >= this.sim.tick;
+      const warning = crossed && s.moraleState !== 'bozgun' ? 'Çapraz ateş' : '';
+      state.textContent = [STATE_TEXT[s.moraleState], warning].filter(Boolean).join(' · ');
       state.classList.toggle('bozgun', s.moraleState === 'bozgun');
     }
   }

@@ -6,6 +6,7 @@ const SIZE = 190;
 
 /** Minimap: arazi (dere, sur), sancak noktaları, ikmal hatları, birlikler ve kamera konumu. */
 export class Minimap {
+  supplyCuts: ReadonlyMap<number, number> = new Map();
   supplyLinks: ReadonlyMap<number, number> = new Map();
   private ctx: CanvasRenderingContext2D;
   private background: HTMLCanvasElement;
@@ -159,6 +160,13 @@ export class Minimap {
       ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
 
+    for (const id of this.supplyCuts.keys()) {
+      const point = terr.points[id];
+      const [x, y] = this.toScreen(point.x, point.z);
+      ctx.strokeStyle = '#ff744c';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x - 7, y - 7, 14, 14);
+    }
     for (const id of this.supplyLinks.keys()) {
       const point = terr.points[id];
       const [x, y] = this.toScreen(point.x, point.z);

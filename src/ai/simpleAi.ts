@@ -1,3 +1,4 @@
+import { supplyCuts, supplyLinks } from '../sim/supply';
 import { leaders, costs, abilities } from '../sim/commanders';
 import type { Command } from '../sim/commands';
 import { isMeleeUnit, isSiegeUnit, popCost, type UnitTypeId } from '../sim/content/units';
@@ -66,6 +67,8 @@ const TECH_ORDER: string[][] = [
  * Sim durumunu yalnızca okur, komutları oyuncu gibi kuyruğa verir → determinizm bozulmaz.
  */
 export class SimpleAi {
+  private cuts = new Map<number, number>();
+  private reconnect = new Map<number, number>();
   private assigned = new Map<number, number>();
   /** Toplanmadan birlikte çıkan takımlar → çıkış tick'i. */
   private wave = new Map<number, number>();
@@ -312,6 +315,8 @@ export class SimpleAi {
   }
 
   private command() {
+    this.cuts = supplyCuts(this.sim.territory, this.faction);
+    this.reconnect = supplyLinks(this.sim.territory, this.faction);
     const terr = this.sim.territory;
     const counts = new Map<number, number>();
     for (const [sq, p] of this.assigned) {
@@ -337,6 +342,15 @@ export class SimpleAi {
       }
       if (s.siegeWall >= 0) continue; // kapıyı zorluyor
       const [cx, cz] = this.centroid(s);
+      // Çatışmada üçte bire düşen takımı takviye için kurtar.
+      if (!homeThreat && s.currentTarget >= 0 && Math.hypot(cx - homeBase.x, cz - homeBase.z) > 15) {
+        const alive = s.members.filter(e => this.sim.world.alive[e]).length;
+        if (alive * 3 <= s.type.size) {
+          this.assigned.delete(s.id);
+          this.issue({ kind: 'retreat', squadIds: [s.id] });
+          continue;
+        }
+      }
       // Tehdit anında uzaktaki takımların ilk hedefi merkeze dönmek.
       if (homeThreat && Math.hypot(cx - homeBase.x, cz - homeBase.z) > 12) {
         this.assigned.delete(s.id);
@@ -636,8 +650,11 @@ export class SimpleAi {
       const own = this.power(p.x, p.z, this.faction) + (counts.get(p.id) ?? 0) * 450;
       const enemy = this.enemyPower(p.x, p.z);
       const danger = enemy > own * ENGAGE_RATIO ? Math.min(6, (enemy - own) / 400) : 0;
+      // Korumasız yan hatları dolaş, kendi kopan hattına öncelik ver.
+      const flank = enemy === 0 ? Math.min(3, (this.cuts.get(p.id) ?? 0) * 1.5) : 0;
+      const restore = Math.min(4, (this.reconnect.get(p.id) ?? 0) * 2);
       const score =
-        POINT_VALUE[p.kind] + urgent - danger + (linked ? 1.5 : 0) + (threatened ? 2 : 0) - Math.hypot(p.x - x, p.z - z) / 25 - 1.5 * (counts.get(p.id) ?? 0);
+        POINT_VALUE[p.kind] + flank + restore + urgent - danger + (linked ? 1.5 : 0) + (threatened ? 2 : 0) - Math.hypot(p.x - x, p.z - z) / 25 - 1.5 * (counts.get(p.id) ?? 0);
       if (score > bestScore) {
         bestScore = score;
         best = p;

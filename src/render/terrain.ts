@@ -86,10 +86,10 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
     }
     sh.uniforms.uTime = groundUniforms.uTime;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aMask;\nvarying vec3 vMask;\nvarying vec3 vGPos;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvMask = aMask;\nvGPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 aMask;\nvarying vec3 vMask;\nvarying vec3 vGPos;\nuniform float uTime;\nvarying float vCloud;\n' + GLSL_NOISE)
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvMask = aMask;\nvGPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvec2 cp = vGPos.xz + uTime * vec2(1.4, 0.6);\nvCloud = gvn(cp * 0.011) * 0.65 + gvn(cp * 0.033) * 0.35;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform sampler2D uField;\nuniform vec2 uExtent;\nvarying vec3 vMask;\nvarying vec3 vGPos;\n' + GLSL_NOISE)
+      .replace('#include <common>', '#include <common>\nvarying float vCloud;\nuniform sampler2D uField;\nuniform vec2 uExtent;\nvarying vec3 vMask;\nvarying vec3 vGPos;\n' + GLSL_NOISE)
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
@@ -98,7 +98,10 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
           float n1 = gvn(p * 0.07);
           float n2 = gvn(p * 0.55);
           float n3 = gvn(p * 2.3);
-          float n4 = gvn(p * 8.0);
+          // Pikselin kapladığı alan genişledikçe ince taneleri söndür.
+          float footprint = max(fwidth(p.x), fwidth(p.y));
+          float fine = 1.0 - smoothstep(.045, .21, footprint);
+          float n4 = mix(.5, gvn(p * 8.0), fine);
           vec3 col = diffuseColor.rgb;
           float road = vMask.x;
           #ifdef FIELD_DETAIL
@@ -122,7 +125,7 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
             smoothstep(0.32,0.69,patchMix)),grass);
           float shoulder = 4.0 * road * (1.0 - road);
           col *= 1.0 + shoulder * (n3 * 0.38 + n4 * 0.2 - 0.34);
-          col *= 0.96 + 0.08 * gvn(p * 23.0);
+          col *= 1.0 + .08 * fine * (n3 * n4 - .25);
           col = mix(col, col * vec3(1.06, 1.08, 0.86), grass * smoothstep(0.7, 0.9, n4) * 0.5);
           // Yol: çakıl ve tekerlek izleri
           #ifdef FIELD_DETAIL
@@ -156,10 +159,10 @@ function groundMaterial(map: GameMap, plan?: PlantPlan): THREE.MeshStandardMater
             col = mix(col, paved, vMask.y * (0.49 + 0.51 * road));
           }
           col *= 1.0 - vMask.z * 0.28;
-          // Bulut gölgeleri
-          vec2 cp = p + uTime * vec2(1.4, 0.6);
-          float cl = gvn(cp * 0.011) * 0.65 + gvn(cp * 0.033) * 0.35;
-          col *= mix(1.0, 0.8, smoothstep(0.52, 0.72, cl));
+          // Güneşli çayırda sıcak ton, bulut altında serin gölge.
+          float shade = smoothstep(.46, .74, vCloud);
+          col *= mix(vec3(1.06, 1.025, .96), vec3(.73, .81, .91), shade);
+          col += grass * (1.0 - shade) * smoothstep(.58, .83, n2) * vec3(.036, .026, .006);
           diffuseColor.rgb = col;
         }`,
       );
