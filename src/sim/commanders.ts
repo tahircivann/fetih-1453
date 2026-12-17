@@ -4,6 +4,12 @@ import type { DomainEvent } from './events';
 import { RESOURCE_CAP } from './systems/economy';
 
 export const abilities = {
+  bombard: ['Sultan’ın bombardımanı', '25 sn boyunca topçu alan hasarı +%20', 180],
+  advance: ['Taarruz emri', '20 sn boyunca piyade hareket hızı +%25', 150],
+  fleet: ['Donanma ikmali', '18 barut ve 30 akçe', 180],
+  stand: ['Şehrin muhafızları', 'Mevzide veya dost sancaklara 15 m içinde +45 moral', 150],
+  volley: ['Ceneviz yaylımı', '20 sn boyunca menzilli piyade hasarı +%18', 150],
+  arsenal: ['Liman seferberliği', '30 sn boyunca üretim hızı +%35', 180],
   powder: ['Barut sevkiyatı', '24 barut', 120],
   muster: ['Acil seferberlik', '85 asker', 150],
   treasury: ['Hazine', '50 akçe', 150],
@@ -28,32 +34,37 @@ export const leaders: Leader[][] = [
     {
       name: 'Fatih Sultan Mehmed',
       role: 'Kuşatma',
-      skills: ['powder', 'gunnery', 'muster', 'train', 'rally', 'relief'],
+      skills: ['powder', 'gunnery', 'muster', 'train', 'rally', 'relief', 'bombard'],
     },
-    { name: 'Zağanos Paşa', role: 'Taarruz', skills: ['rally', 'drill', 'muster', 'marksmen', 'field', 'train'] },
+    { name: 'Zağanos Paşa', role: 'Taarruz', skills: ['rally', 'drill', 'muster', 'marksmen', 'field', 'train', 'advance'] },
     {
       name: 'Baltaoğlu Süleyman Bey',
       role: 'İkmal',
-      skills: ['treasury', 'reserve', 'powder', 'train', 'field', 'relief'],
+      skills: ['treasury', 'reserve', 'powder', 'train', 'field', 'relief', 'fleet'],
     },
   ],
   [
-    { name: 'XI. Konstantinos', role: 'Müdafaa', skills: ['rally', 'repair', 'muster', 'train', 'field', 'relief'] },
+    { name: 'XI. Konstantinos', role: 'Müdafaa', skills: ['rally', 'repair', 'muster', 'train', 'field', 'relief', 'stand'] },
     {
       name: 'Giovanni Giustiniani',
       role: 'Piyade',
-      skills: ['field', 'drill', 'rally', 'marksmen', 'muster', 'train'],
+      skills: ['field', 'drill', 'rally', 'marksmen', 'muster', 'train', 'volley'],
     },
-    { name: 'Loukas Notaras', role: 'İkmal', skills: ['treasury', 'reserve', 'powder', 'gunnery', 'repair', 'relief'] },
+    { name: 'Loukas Notaras', role: 'İkmal', skills: ['treasury', 'reserve', 'powder', 'gunnery', 'repair', 'relief', 'arsenal'] },
   ],
 ];
-export const costs = [1, 2, 2, 3, 4, 5];
+export const costs = [1, 2, 2, 3, 4, 5, 2];
 const thresholds = [150, 200, 250, 300, 350, 400, 400, 400, 500, 500, 500, 500];
 export type CommanderOrder = { kind: 'commander'; faction: number; leader: number; slot: number };
 import { HQ_MAX_HP } from './systems/headquarters';
 import { earnExperience } from './squad';
 
 export class Commander {
+  activeUntil = 0;
+  active(key: Ability, tick: number) {
+    return tick < this.activeUntil && this.unlocked.has(key);
+  }
+
   leader = -1;
   xp = 0;
   level = 0;
@@ -119,6 +130,15 @@ export class Commander {
       r[resource] = Math.min(RESOURCE_CAP[resource], r[resource] + amount);
       used = true;
     }
+    if (key === 'fleet') {
+      add('barut', 18);
+      add('akce', 30);
+    }
+    if (key === 'bombard' || key === 'advance' || key === 'volley' || key === 'arsenal') {
+      const duration = { bombard: 25, advance: 20, volley: 20, arsenal: 30 };
+      this.activeUntil = sim.tick + duration[key] * 20;
+      used = true;
+    }
     if (key === 'muster') add('asker', 85);
     if (key === 'powder') add('barut', 24);
     if (key === 'treasury') add('akce', 50);
@@ -132,6 +152,14 @@ export class Commander {
     }
     for (const s of sim.squads) {
       if (s.faction !== faction || !sim.canCommand(s)) continue;
+      if (key === 'stand' && s.morale < 100) {
+        const [x, z] = sim.centroid(s);
+        if (s.postPhase === 'held' || sim.map.points.some(p =>
+          sim.territory.state[p.id].owner === faction && Math.hypot(x - p.x, z - p.z) <= 15)) {
+          s.morale = Math.min(100, s.morale + 45);
+          used = true;
+        }
+      }
       if (key === 'rally' && s.morale < 100) {
         s.morale = Math.min(100, s.morale + 25);
         used = true;

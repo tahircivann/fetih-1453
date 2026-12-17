@@ -19,7 +19,7 @@ export function commanderField(f: number) {
   return `<div class="field"><label>Komutan</label><span class="seg leaders">${leaders[f]
     .map(
       (l, i) =>
-        `<button data-leader="${i}" data-side="${f}" class="${preferred(f) === i ? 'on' : ''}">${l.name}<small>${l.role}</small></button>`,
+        `<button data-leader="${i}" data-side="${f}" class="${preferred(f) === i ? 'on' : ''}">${portrait(f, i)}${l.name}<small>${abilities[l.skills[6]][0]}</small></button>`,
     )
     .join('')}</span></div>`;
 }
@@ -42,7 +42,7 @@ export function commanderPanel(sim: Simulation, faction: number, issue: (c: Comm
     if (button.textContent !== label) button.textContent = label;
     button.classList.toggle('on', c.points > 0);
     if (!dialog.open) return;
-    const html = `<header><div><small>${def.role}</small><strong>${def.name}</strong></div><button data-close>Kapat</button></header>
+    const html = `<header>${portrait(faction, c.leader)}<div><small>${def.role}</small><strong>${def.name}</strong></div><button data-close>Kapat</button></header>
     <div class="cp-meter">${c.points} KP <progress max="${c.next || 1}" value="${c.next ? c.xp : 1}"></progress>
     ${c.next ? c.xp + ' / ' + c.next + ' XP' : '12 / 12 KP'}</div>
     <section>${def.skills
@@ -60,7 +60,7 @@ export function commanderPanel(sim: Simulation, faction: number, issue: (c: Comm
           : locked
             ? 'Önce ' + abilities[def.skills[i - 1]][0]
             : costs[i] + ' KP · Aç';
-        return `<button data-slot="${i}" class="${owned ? 'owned' : ''}" ${(owned ? !cd || left > 0 : locked || costs[i] > c.points) ? 'disabled' : ''}><b>${name}</b><span>${desc}${cd ? ' · ' + cd + ' sn' : ''}</span><em>${state}</em></button>`;
+        return `<button data-slot="${i}" class="${owned ? 'owned' : ''}" ${(owned ? !cd || left > 0 : locked || costs[i] > c.points) ? 'disabled' : ''}><b>${i === 6 ? 'İmza · ' : ''}${name}</b><span>${desc}${cd ? ' · ' + cd + ' sn' : ''}</span><em>${i === 6 && c.activeUntil > sim.tick ? 'Etkin · ' + Math.ceil((c.activeUntil - sim.tick) / 20) + ' sn' : state}</em></button>`;
       })
       .join('')}</section>`;
     if (html !== previous) {
@@ -93,4 +93,8 @@ export function commanderPanel(sim: Simulation, faction: number, issue: (c: Comm
       refresh();
     },
   };
+}
+
+function portrait(side: number, index: number) {
+  return `<span aria-hidden="true" class="leader-face" style="background-position:${index * 50}% ${side * 100}%"></span>`;
 }

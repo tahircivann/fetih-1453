@@ -121,10 +121,10 @@ export class Simulation {
       res.barut += loot.barut;
       events.push({ kind: 'Yagma', tick, faction: killer, ...loot });
     };
-    this.combat.damageMul = (faction, unitTypeId) => this.tech.damageMul(faction, unitTypeId as UnitTypeId) * (this.commanders[faction].unlocked.has('marksmen') ? 1.07 : 1);
-    this.economy.buildMul = (faction) => this.tech.buildSpeedMul(faction) * (this.commanders[faction].unlocked.has('train') ? 1.1 : 1);
+    this.combat.damageMul = (faction, unitTypeId) => this.tech.damageMul(faction, unitTypeId as UnitTypeId) * (this.commanders[faction].unlocked.has('marksmen') ? 1.07 : 1) * (this.commanders[faction].active('volley', this.tick) ? 1.18 : 1);
+    this.economy.buildMul = (faction) => this.tech.buildSpeedMul(faction) * (this.commanders[faction].unlocked.has('train') ? 1.1 : 1) * (this.commanders[faction].active('arsenal', this.tick) ? 1.35 : 1);
     this.siege.rangeBonus = (faction) => this.tech.siegeRangeBonus(faction);
-    this.siege.splashMul = (faction) => this.tech.siegeSplashMul(faction) * (this.commanders[faction].unlocked.has('gunnery') ? 1.08 : 1);
+    this.siege.splashMul = (faction) => this.tech.siegeSplashMul(faction) * (this.commanders[faction].unlocked.has('gunnery') ? 1.08 : 1) * (this.commanders[faction].active('bombard', this.tick) ? 1.2 : 1);
   }
 
   /** Sur sisteminin takım hareketleri için kullandığı emirler. */
@@ -251,6 +251,9 @@ export class Simulation {
     if (this.winner < 0) {
       this.updateApproach(t);
       this.melee.acquire(w, this.squads, t);
+      for (const s of this.squads) {
+        if (!s.type.siege && this.canCommand(s) && this.commanders[s.faction].active('advance', t)) s.speedMul *= 1.25;
+      }
       this.movement.update(w, this.squads, this.flow, TICK_DT);
       this.melee.strike(w, this.squads, t, this.pending, (sq, e) => this.combat.kill(w, sq, e, t, this.pending));
       this.defense.update(w, this.squads, t, this.combat);

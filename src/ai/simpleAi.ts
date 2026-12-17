@@ -114,7 +114,7 @@ export class SimpleAi {
       return;
     }
     const skills = leaders[faction][c.leader].skills;
-    const next = skills.findIndex(key => !c.unlocked.has(key));
+    const next = !c.unlocked.has(skills[6]) && c.points >= 2 ? 6 : skills.findIndex(key => !c.unlocked.has(key));
     if (next >= 0 && c.points >= costs[next]) {
       this.issue({kind:'commander', faction, leader:c.leader, slot:next});
     }
